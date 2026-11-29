@@ -396,6 +396,10 @@ export type Database = {
         };
         Returns: string;
       };
+      admin_find_analytics_consent_member: {
+        Args: { actor: string; actor_session: string; search_query: string };
+        Returns: Json;
+      };
       admin_notice: {
         Args: {
           actor: string;
@@ -461,6 +465,16 @@ export type Database = {
           target_email: string;
           withdraw_overseas_transfer?: boolean;
           withdraw_usage_analysis?: boolean;
+        };
+        Returns: Json;
+      };
+      admin_withdraw_analytics_consent_member: {
+        Args: {
+          actor: string;
+          actor_session: string;
+          target_user: string;
+          withdraw_overseas_transfer: boolean;
+          withdraw_usage_analysis: boolean;
         };
         Returns: Json;
       };
