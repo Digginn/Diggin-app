@@ -179,10 +179,7 @@ export function FolderScreen({
         />
       </View>
       {isError ? (
-        <ErrorState
-          message={"폴더를 불러오지 못했습니다.\n잠시 후 다시 시도해 주세요."}
-          onRetry={onRetry}
-        />
+        <ErrorState message={"폴더를 불러올 수 없습니다.\n다시 시도해 주세요."} onRetry={onRetry} />
       ) : hasFolders ? (
         <View className="flex-1">
           <View

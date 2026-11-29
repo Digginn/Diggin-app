@@ -144,7 +144,7 @@ export function AllScreen() {
         <EmptyState message={STATE_MESSAGES.allEmpty} />
       ) : isError ? (
         <ErrorState
-          message={STATE_MESSAGES.loadFailed}
+          message={STATE_MESSAGES.allLoadFailed}
           onRetry={() => {
             void list.refetch();
             void counts.refetch();
