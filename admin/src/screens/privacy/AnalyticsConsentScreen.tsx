@@ -27,13 +27,11 @@ const CONSENT_ITEMS = [
     key: "usage_analysis",
     title: "서비스 이용 기록 분석 동의",
     description: "앱 이용 기록 분석을 중단합니다.",
-    summary: "분석 동의",
   },
   {
     key: "overseas_transfer",
     title: "이용 기록의 국외 이전 동의",
     description: "이용 기록의 국외 이전(미국 Amplitude)을 중단합니다.",
-    summary: "국외 이전",
   },
 ] as const;
 const STATUS_LABELS: Record<AnalyticsConsentStatus, string> = {
@@ -255,7 +253,7 @@ export function AnalyticsConsentScreen({
             <strong>변경 사항 {selected.length}건</strong>
             <span>
               {selected.length
-                ? `${selected.map((item) => `${item.summary} 1건`).join(", ")} 철회`
+                ? `분석 동의 ${selected.length}건 철회`
                 : "철회할 항목을 선택해 주세요."}
             </span>
           </div>
