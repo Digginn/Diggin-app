@@ -499,10 +499,7 @@ test("조회 오류는 기존 목록과 FAB를 숨기고 재시도 콜백을 호
   assert.equal(findAll(tree, "Pressable").length, 0);
   // BUG-075 ALL·게시글 상세와 같은 공용 오류 화면을 쓴다.
   const errorState = findAll(tree, "ErrorState")[0];
-  assert.equal(
-    errorState.props.message,
-    "폴더를 불러오지 못했습니다.\n잠시 후 다시 시도해 주세요.",
-  );
+  assert.equal(errorState.props.message, "폴더를 불러올 수 없습니다.\n다시 시도해 주세요.");
   errorState.props.onRetry();
   assert.equal(retryCount, 1);
   assert.equal(
