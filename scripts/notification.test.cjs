@@ -50,6 +50,7 @@ test("상단 알림 버튼은 알림 화면으로 이동한다", () => {
       useState: (initial) => [initial, () => {}],
       useCallback: (callback) => callback,
       useLayoutEffect: () => {},
+      useRef: (initial) => ({ current: initial }),
       useEffect: () => {},
     },
     "react-native": { View: "View", Text: "Text", Pressable: "Pressable" },

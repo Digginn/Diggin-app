@@ -401,6 +401,8 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
   const listArgs = [];
   const deletedIds = [];
   const toasts = [];
+  const deletingRef = { current: false };
+  let pendingDelete;
   const items = [
     { id: "1", name: "첫 아이템", price: 0 },
     { id: "2", name: "둘째 아이템", price: 0 },
@@ -410,6 +412,7 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
     "react": {
       useCallback: (callback) => callback,
       useLayoutEffect: () => {},
+      useRef: () => deletingRef,
       useState: (initial) => {
         const index = cursor++;
         if (!(index in state)) state[index] = initial;
@@ -481,9 +484,10 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
     },
     "./mutations/useDeleteProducts": {
       useDeleteProducts: () => ({
-        mutate(ids, { onSuccess }) {
-          deletedIds.push(...ids);
-          onSuccess();
+        isPending: pendingDelete !== undefined,
+        mutate(ids, callbacks) {
+          assert.equal(pendingDelete, undefined, "삭제 요청은 한 번만 보낸다");
+          pendingDelete = { ids, ...callbacks };
         },
       }),
     },
@@ -575,7 +579,43 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
     deleteModal.primaryAction.onPress();
     assert.deepEqual(deletedIds, []);
     assert.equal(render().props.selectedIds.size, 1);
+    const confirmedDelete = confirmFrom("SelectionActionBar", "onDelete");
+    confirmedDelete.secondaryAction.onPress();
+    confirmedDelete.secondaryAction.onPress();
+    confirmedDelete.onRequestClose();
+    render();
+    const pendingModal = find((node) => node.type === "ActionModal" && node.props.visible).props;
+    assert.equal(
+      pendingModal.title,
+      deleteModal.title,
+      "삭제 시작 직후에도 뒤로가기로 닫히지 않는다",
+    );
+    assert.equal(pendingModal.secondaryAction.isDisabled, true);
+    assert.equal(pendingModal.primaryAction.isDisabled, true);
+    pendingModal.primaryAction.onPress();
+    const bar = find((node) => node.type === "SelectionActionBar").props;
+    assert.equal(bar.isDisabled, true);
+    bar.onAddToFolder();
+    render();
+    assert.equal(
+      find((node) => node.type === "AddItemsToFolderSheet"),
+      undefined,
+    );
+    assert.ok(find((node) => node.type === "ActionModal" && node.props.visible));
+
+    const failedDelete = pendingDelete;
+    pendingDelete = undefined;
+    failedDelete.onError();
+    failedDelete.onSettled();
+    assert.deepEqual([...render().props.selectedIds], ["1"], "실패하면 선택을 유지한다");
+    assert.equal(find((node) => node.type === "SelectionActionBar").props.isDisabled, false);
+
     confirmFrom("SelectionActionBar", "onDelete").secondaryAction.onPress();
+    const successfulDelete = pendingDelete;
+    pendingDelete = undefined;
+    deletedIds.push(...successfulDelete.ids);
+    successfulDelete.onSuccess();
+    successfulDelete.onSettled();
     assert.deepEqual(deletedIds, ["1"]);
     assert.equal(render().props.selectedIds, undefined);
   });
@@ -789,6 +829,7 @@ test("비회원 ALL은 개인 목록을 조회하지 않고 빈 상태를 보이
     "react": {
       useCallback: (callback) => callback,
       useLayoutEffect: () => {},
+      useRef: (initial) => ({ current: initial }),
       useState: (initial) => {
         const index = cursor++;
         if (!(index in state)) state[index] = initial;

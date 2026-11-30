@@ -5,17 +5,19 @@ import { Button } from "@/components/Button";
 
 type SelectionActionBarProps = {
   selectedCount: number;
+  isDisabled: boolean;
   onDelete: () => void;
   onAddToFolder: () => void;
 };
 
 export function SelectionActionBar({
   selectedCount,
+  isDisabled,
   onDelete,
   onAddToFolder,
 }: SelectionActionBarProps) {
   const { bottom } = useSafeAreaInsets();
-  const isEmpty = selectedCount === 0;
+  const isActionDisabled = isDisabled || selectedCount === 0;
 
   return (
     <View
@@ -23,12 +25,17 @@ export function SelectionActionBar({
       style={{ paddingBottom: Math.max(bottom, 32) }}
     >
       <View className="flex-1">
-        <Button variant="outline" isDisabled={isEmpty} hasDisabledOpacity onPress={onDelete}>
+        <Button
+          variant="outline"
+          isDisabled={isActionDisabled}
+          hasDisabledOpacity
+          onPress={onDelete}
+        >
           삭제
         </Button>
       </View>
       <View className="flex-1">
-        <Button isDisabled={isEmpty} hasDisabledOpacity onPress={onAddToFolder}>
+        <Button isDisabled={isActionDisabled} hasDisabledOpacity onPress={onAddToFolder}>
           폴더에 추가
         </Button>
       </View>

@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
-import { useCallback, useLayoutEffect, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 
 import { IconSearch } from "@/assets/images/appbar";
@@ -55,6 +55,7 @@ export function AllScreen() {
   const list = useProductList(sortOrder, wishLevel, "", !isGuest);
   const counts = useProductCounts("", !isGuest);
   const deleteProducts = useDeleteProducts();
+  const isDeletingRef = useRef(false);
   const items = list.data?.pages.flat() ?? [];
   const totalCount = counts.data?.total ?? 0;
   const shownCount = wishLevel ? (counts.data?.levels[wishLevel] ?? 0) : totalCount;
@@ -104,18 +105,11 @@ export function AllScreen() {
   }
 
   const handleCancel = useCallback(() => {
-    if (confirming || isFolderSheetOpen || itemSave.isBusy || deleteProducts.isPending) return;
+    if (confirming || isFolderSheetOpen || itemSave.isBusy || isDeletingRef.current) return;
     // 고른 게 없으면 되돌릴 것도 없으니 바로 빠져나간다.
     if (selectedCount === 0) exitSelectMode();
     else setConfirming("cancel");
-  }, [
-    confirming,
-    deleteProducts.isPending,
-    exitSelectMode,
-    isFolderSheetOpen,
-    itemSave.isBusy,
-    selectedCount,
-  ]);
+  }, [confirming, exitSelectMode, isFolderSheetOpen, itemSave.isBusy, selectedCount]);
   const backSwipeHandlers = useSelectionBack(isSelectMode && !isGuest, handleCancel);
 
   function handleMissingProducts(missingIds: readonly string[]) {
@@ -130,6 +124,9 @@ export function AllScreen() {
   }
 
   function handleDelete() {
+    // 다시 그리기 전에 들어온 뒤로가기나 연타도 삭제 요청과 겹치지 않게 막는다.
+    if (isDeletingRef.current || selectedCount === 0) return;
+    isDeletingRef.current = true;
     deleteProducts.mutate([...selectedIds], {
       onSuccess: () => {
         showToast(TOAST_MESSAGES.SELECT_DELETED, "success");
@@ -139,7 +136,14 @@ export function AllScreen() {
         setConfirming(null);
         showToast(TOAST_MESSAGES.SELECT_DELETE_FAILED, "error");
       },
+      onSettled: () => {
+        isDeletingRef.current = false;
+      },
     });
+  }
+
+  function closeDeleteConfirmation() {
+    if (!isDeletingRef.current) setConfirming(null);
   }
 
   return (
@@ -230,8 +234,13 @@ export function AllScreen() {
       {isSelectMode ? (
         <SelectionActionBar
           selectedCount={selectedCount}
-          onDelete={() => setConfirming("delete")}
-          onAddToFolder={() => setFolderSheetOpen(true)}
+          isDisabled={deleteProducts.isPending}
+          onDelete={() => {
+            if (!isDeletingRef.current) setConfirming("delete");
+          }}
+          onAddToFolder={() => {
+            if (!isDeletingRef.current) setFolderSheetOpen(true);
+          }}
         />
       ) : null}
 
@@ -306,7 +315,7 @@ export function AllScreen() {
 
       <ActionModal
         visible={confirming === "delete"}
-        onRequestClose={() => setConfirming(null)}
+        onRequestClose={closeDeleteConfirmation}
         type="2Btn"
         scrimOpacity={0.36}
         title={`${selectedCount}개 아이템을 삭제하시겠습니까?`}
@@ -318,7 +327,11 @@ export function AllScreen() {
           isDisabled: deleteProducts.isPending,
           onPress: handleDelete,
         }}
-        primaryAction={{ label: "취소", onPress: () => setConfirming(null) }}
+        primaryAction={{
+          label: "취소",
+          isDisabled: deleteProducts.isPending,
+          onPress: closeDeleteConfirmation,
+        }}
       />
       {guide.isVisible && <FirstVisitGuide kind="all" onClose={guide.dismiss} />}
     </View>
