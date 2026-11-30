@@ -14,7 +14,7 @@ import { ItemSaveFlow } from "@/components/ItemSaveFlow";
 import { ActionModal } from "@/components/modal";
 import { WishItemGrid } from "@/components/WishItemGrid";
 import { WishLevel } from "@/components/WishLevel";
-import { STATE_MESSAGES, TOAST_MESSAGES } from "@/constants/messages";
+import { selectFolderSavedMessage, STATE_MESSAGES, TOAST_MESSAGES } from "@/constants/messages";
 import { useFirstVisitGuide } from "@/hooks/useFirstVisitGuide";
 import { useItemSave } from "@/hooks/useItemSave";
 import { useLinkDetectionPause } from "@/hooks/useLinkDetectionPause";
@@ -25,7 +25,8 @@ import { useToast } from "@/hooks/useToast";
 import { ItemLinkSheet } from "@/screens/save/components/ItemLinkSheet";
 import type { WishItem, WishLevelKey } from "@/types/wish-item";
 
-import { DeleteBar } from "./components/DeleteBar";
+import { AddItemsToFolderSheet } from "./components/AddItemsToFolderSheet";
+import { SelectionActionBar } from "./components/SelectionActionBar";
 import { SelectModeBar } from "./components/SelectModeBar";
 import { SortLabel, type SortOrder } from "./components/SortLabel";
 import { WISH_LEVEL_HINT } from "./constants";
@@ -64,6 +65,7 @@ export function AllScreen() {
 
   const [isSelectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
+  const [isFolderSheetOpen, setFolderSheetOpen] = useState(false);
   const [confirming, setConfirming] = useState<"cancel" | "delete" | null>(null);
   const [isLinkSheetOpen, setLinkSheetOpen] = useState(false);
   // 열 때마다 입력을 비우려고 키를 바꾼다. 닫을 때 바꾸면 닫힘 애니메이션 없이 사라져 onDismiss 가 오지 않는다.
@@ -71,13 +73,13 @@ export function AllScreen() {
   // 링크 시트가 다 닫힌 뒤 불러올 링크. iOS 는 닫히는 중에 띄운 로딩 모달을 무시한다.
   const [pendingUrl, setPendingUrl] = useState<string | null>(null);
   const itemSave = useItemSave();
-  useLinkDetectionPause(isLinkSheetOpen || itemSave.isBusy);
+  useLinkDetectionPause(isLinkSheetOpen || isFolderSheetOpen || itemSave.isBusy);
   // 첫 진입 안내보다 감지 모달이 먼저 뜨면 안내가 가려져 빈 화면만 남는다.
   useLinkDetectionPause(guide.isPending, true);
 
   const selectedCount = selectedIds.size;
 
-  // 선택 모드에서는 DeleteBar 가 탭바 자리를 대신한다.
+  // 선택 모드에서는 하단 작업 바가 탭바 자리를 대신한다.
   useLayoutEffect(() => {
     navigation
       .getParent()
@@ -87,6 +89,7 @@ export function AllScreen() {
   function exitSelectMode() {
     setSelectMode(false);
     setSelectedIds(new Set());
+    setFolderSheetOpen(false);
     setConfirming(null);
   }
 
@@ -204,8 +207,23 @@ export function AllScreen() {
       )}
 
       {isSelectMode ? (
-        <DeleteBar selectedCount={selectedCount} onPress={() => setConfirming("delete")} />
+        <SelectionActionBar
+          selectedCount={selectedCount}
+          onDelete={() => setConfirming("delete")}
+          onAddToFolder={() => setFolderSheetOpen(true)}
+        />
       ) : null}
+
+      {isFolderSheetOpen && (
+        <AddItemsToFolderSheet
+          productIds={[...selectedIds]}
+          onClose={() => setFolderSheetOpen(false)}
+          onSuccess={(folderCount) => {
+            exitSelectMode();
+            showToast(selectFolderSavedMessage(folderCount), "success");
+          }}
+        />
+      )}
 
       <ItemLinkSheet
         key={`link-${linkSheetKey}`}
@@ -231,10 +249,11 @@ export function AllScreen() {
         visible={confirming === "cancel"}
         onRequestClose={() => setConfirming(null)}
         type="2Btn"
+        scrimOpacity={0.36}
         title="선택을 취소하시겠습니까?"
         description="선택한 아이템이 모두 해제됩니다."
-        secondaryAction={{ label: "계속 선택", onPress: () => setConfirming(null) }}
-        primaryAction={{ label: "선택 취소", onPress: exitSelectMode }}
+        secondaryAction={{ label: "선택 취소", onPress: exitSelectMode }}
+        primaryAction={{ label: "계속 선택", onPress: () => setConfirming(null) }}
       />
 
       {/* FOLDER 탭처럼 오류 화면에서는 FAB를 숨겨 오프라인에서 저장을 시작하지 못하게 한다(BUG-116).
@@ -267,16 +286,17 @@ export function AllScreen() {
         visible={confirming === "delete"}
         onRequestClose={() => setConfirming(null)}
         type="2Btn"
+        scrimOpacity={0.36}
         title={`${selectedCount}개 아이템을 삭제하시겠습니까?`}
         description={
           "삭제한 아이템은 복구할 수 없습니다.\n게시글·투표에 올린 아이템 정보는 유지됩니다."
         }
-        secondaryAction={{ label: "취소", onPress: () => setConfirming(null) }}
-        primaryAction={{
+        secondaryAction={{
           label: "삭제하기",
           isDisabled: deleteProducts.isPending,
           onPress: handleDelete,
         }}
+        primaryAction={{ label: "취소", onPress: () => setConfirming(null) }}
       />
       {guide.isVisible && <FirstVisitGuide kind="all" onClose={guide.dismiss} />}
     </View>

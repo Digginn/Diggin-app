@@ -390,7 +390,7 @@ test("폴더 선택하기는 폴더 목록이 없으면 다시 불러오고, 그
   assert.deepEqual(tree.find((node) => node.type === "FolderManageSheet").props.folders, folders);
 });
 
-test("저장 후 ALL로 오면 정렬·위시레벨 필터를 되돌리고 목록을 맨 위부터 다시 그린다", () => {
+test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", async (t) => {
   const state = [];
   let cursor = 0;
   let params = {};
@@ -399,6 +399,8 @@ test("저장 후 ALL로 오면 정렬·위시레벨 필터를 되돌리고 목�
   let isGuideVisible = false;
   let isCountsPending = false;
   const listArgs = [];
+  const deletedIds = [];
+  const toasts = [];
   const { AllScreen } = load("../src/screens/all/AllScreen.tsx", {
     "react": {
       useCallback: (callback) => callback,
@@ -434,6 +436,7 @@ test("저장 후 ALL로 오면 정렬·위시레벨 필터를 되돌리고 목�
     "@/constants/messages": {
       STATE_MESSAGES: {},
       TOAST_MESSAGES: {},
+      selectFolderSavedMessage: (count) => `폴더 ${count}개에 추가했습니다.`,
     },
     "@/hooks/useFirstVisitGuide": { useFirstVisitGuide: () => ({ isVisible: isGuideVisible }) },
     "@/hooks/useItemSave": { useItemSave: () => ({ start: () => {} }) },
@@ -454,13 +457,26 @@ test("저장 후 ALL로 오면 정렬·위시레벨 필터를 되돌리고 목�
         };
       },
     },
-    "@/hooks/useToast": { useToast: () => () => {} },
+    "@/hooks/useToast": {
+      useToast:
+        () =>
+        (...args) =>
+          toasts.push(args),
+    },
     "@/screens/save/components/ItemLinkSheet": { ItemLinkSheet: "ItemLinkSheet" },
-    "./components/DeleteBar": { DeleteBar: "DeleteBar" },
+    "./components/AddItemsToFolderSheet": { AddItemsToFolderSheet: "AddItemsToFolderSheet" },
+    "./components/SelectionActionBar": { SelectionActionBar: "SelectionActionBar" },
     "./components/SelectModeBar": { SelectModeBar: "SelectModeBar" },
     "./components/SortLabel": { SortLabel: "SortLabel" },
     "./constants": { WISH_LEVEL_HINT: "hint" },
-    "./mutations/useDeleteProducts": { useDeleteProducts: () => ({}) },
+    "./mutations/useDeleteProducts": {
+      useDeleteProducts: () => ({
+        mutate(ids, { onSuccess }) {
+          deletedIds.push(...ids);
+          onSuccess();
+        },
+      }),
+    },
   });
   let tree;
   const render = () => {
@@ -511,6 +527,77 @@ test("저장 후 ALL로 오면 정렬·위시레벨 필터를 되돌리고 목�
   render();
   assert.ok(nodes(tree).some((node) => node.type === "ErrorState"));
   assert.equal(fab(), undefined, "오프라인 오류 화면에서는 아이템 추가 FAB를 숨긴다");
+
+  await t.test("선택 취소·삭제 확인에서 Figma의 버튼 순서와 동작을 유지한다", () => {
+    isListError = false;
+    const find = (predicate) => nodes(tree).find(predicate);
+    function selectItem() {
+      render();
+      find(
+        (node) => node.type === "Pressable" && node.props.children?.props?.children === "선택",
+      ).props.onPress();
+      const currentGrid = render();
+      currentGrid.props.onItemPress(currentGrid.props.items[0]);
+    }
+    function confirmFrom(control, open) {
+      render();
+      find((node) => node.type === control).props[open]();
+      render();
+      return find((node) => node.type === "ActionModal" && node.props.visible).props;
+    }
+
+    selectItem();
+    const cancelModal = confirmFrom("SelectModeBar", "onCancel");
+    assert.equal(cancelModal.scrimOpacity, 0.36);
+    assert.equal(cancelModal.secondaryAction.label, "선택 취소");
+    assert.equal(cancelModal.primaryAction.label, "계속 선택");
+    cancelModal.primaryAction.onPress();
+    assert.equal(render().props.selectedIds.size, 1);
+    confirmFrom("SelectModeBar", "onCancel").secondaryAction.onPress();
+    assert.equal(render().props.selectedIds, undefined);
+
+    selectItem();
+    const deleteModal = confirmFrom("SelectionActionBar", "onDelete");
+    assert.equal(deleteModal.scrimOpacity, 0.36);
+    assert.equal(deleteModal.title, "1개 아이템을 삭제하시겠습니까?");
+    assert.equal(deleteModal.secondaryAction.label, "삭제하기");
+    assert.equal(deleteModal.primaryAction.label, "취소");
+    deleteModal.primaryAction.onPress();
+    assert.deepEqual(deletedIds, []);
+    assert.equal(render().props.selectedIds.size, 1);
+    confirmFrom("SelectionActionBar", "onDelete").secondaryAction.onPress();
+    assert.deepEqual(deletedIds, ["1"]);
+    assert.equal(render().props.selectedIds, undefined);
+  });
+
+  await t.test("폴더 시트를 닫으면 선택을 유지하고 저장이 완료되면 선택 모드를 종료한다", () => {
+    render();
+    nodes(tree)
+      .find((node) => node.type === "Pressable" && node.props.children?.props?.children === "선택")
+      .props.onPress();
+    const grid = render();
+    grid.props.onItemPress(grid.props.items[0]);
+
+    function openSheet() {
+      render();
+      nodes(tree)
+        .find((node) => node.type === "SelectionActionBar")
+        .props.onAddToFolder();
+      render();
+      return nodes(tree).find((node) => node.type === "AddItemsToFolderSheet").props;
+    }
+
+    const sheet = openSheet();
+    assert.deepEqual(Array.from(sheet.productIds), ["1"]);
+    sheet.onClose();
+    assert.deepEqual([...render().props.selectedIds], ["1"]);
+    assert.ok(!nodes(tree).some((node) => node.type === "AddItemsToFolderSheet"));
+
+    openSheet().onSuccess(2);
+    assert.equal(render().props.selectedIds, undefined);
+    assert.ok(!nodes(tree).some((node) => node.type === "AddItemsToFolderSheet"));
+    assert.deepEqual(toasts.at(-1), ["폴더 2개에 추가했습니다.", "success"]);
+  });
 });
 
 test("비회원 ALL은 개인 목록을 조회하지 않고 빈 상태를 보이며, 아이템 추가는 로그인 후 이어 연다", () => {
@@ -573,7 +660,8 @@ test("비회원 ALL은 개인 목록을 조회하지 않고 빈 상태를 보이
     },
     "@/hooks/useToast": { useToast: () => () => {} },
     "@/screens/save/components/ItemLinkSheet": { ItemLinkSheet: "ItemLinkSheet" },
-    "./components/DeleteBar": { DeleteBar: "DeleteBar" },
+    "./components/AddItemsToFolderSheet": { AddItemsToFolderSheet: "AddItemsToFolderSheet" },
+    "./components/SelectionActionBar": { SelectionActionBar: "SelectionActionBar" },
     "./components/SelectModeBar": { SelectModeBar: "SelectModeBar" },
     "./components/SortLabel": { SortLabel: "SortLabel" },
     "./constants": { WISH_LEVEL_HINT: "hint" },
