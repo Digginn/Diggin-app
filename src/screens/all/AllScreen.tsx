@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
-import { useLayoutEffect, useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 
 import { IconSearch } from "@/assets/images/appbar";
@@ -30,6 +30,7 @@ import { SelectionActionBar } from "./components/SelectionActionBar";
 import { SelectModeBar } from "./components/SelectModeBar";
 import { SortLabel, type SortOrder } from "./components/SortLabel";
 import { WISH_LEVEL_HINT } from "./constants";
+import { useSelectionBack } from "./hooks/useSelectionBack";
 import { useDeleteProducts } from "./mutations/useDeleteProducts";
 
 const EMPTY_LEVELS = { high: 0, medium: 0, low: 0 };
@@ -86,12 +87,12 @@ export function AllScreen() {
       ?.setOptions({ tabBarStyle: isSelectMode ? { display: "none" } : undefined });
   }, [navigation, isSelectMode]);
 
-  function exitSelectMode() {
+  const exitSelectMode = useCallback(() => {
     setSelectMode(false);
     setSelectedIds(new Set());
     setFolderSheetOpen(false);
     setConfirming(null);
-  }
+  }, []);
 
   function toggleItem(item: WishItem) {
     setSelectedIds((prev) => {
@@ -102,10 +103,30 @@ export function AllScreen() {
     });
   }
 
-  function handleCancel() {
+  const handleCancel = useCallback(() => {
+    if (confirming || isFolderSheetOpen || itemSave.isBusy || deleteProducts.isPending) return;
     // 고른 게 없으면 되돌릴 것도 없으니 바로 빠져나간다.
     if (selectedCount === 0) exitSelectMode();
     else setConfirming("cancel");
+  }, [
+    confirming,
+    deleteProducts.isPending,
+    exitSelectMode,
+    isFolderSheetOpen,
+    itemSave.isBusy,
+    selectedCount,
+  ]);
+  const backSwipeHandlers = useSelectionBack(isSelectMode && !isGuest, handleCancel);
+
+  function handleMissingProducts(missingIds: readonly string[]) {
+    const missing = new Set(missingIds);
+    const remaining = [...selectedIds].filter((id) => !missing.has(id));
+    if (remaining.length === 0) {
+      exitSelectMode();
+      showToast(TOAST_MESSAGES.SELECT_ITEMS_UNAVAILABLE, "error");
+    } else {
+      setSelectedIds(new Set(remaining));
+    }
   }
 
   function handleDelete() {
@@ -122,7 +143,7 @@ export function AllScreen() {
   }
 
   return (
-    <View className="flex-1 bg-gray-0">
+    <View className="flex-1 bg-gray-0" {...backSwipeHandlers}>
       {isSelectMode ? (
         <SelectModeBar selectedCount={selectedCount} onCancel={handleCancel} />
       ) : (
@@ -218,6 +239,7 @@ export function AllScreen() {
         <AddItemsToFolderSheet
           productIds={[...selectedIds]}
           onClose={() => setFolderSheetOpen(false)}
+          onMissingProducts={handleMissingProducts}
           onSuccess={(folderCount) => {
             exitSelectMode();
             showToast(selectFolderSavedMessage(folderCount), "success");

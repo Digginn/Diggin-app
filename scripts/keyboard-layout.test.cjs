@@ -102,6 +102,23 @@ test("iOS 시트는 기존 padding 처리와 최대 높이를 유지한다", () 
   );
 });
 
+test("iOS 시트에서 VoiceOver 종료 동작은 바깥 터치로 닫기를 꺼도 동작한다", () => {
+  let closed = false;
+  const tree = setup(
+    "components/BottomSheet.tsx",
+    "ios",
+  )({
+    isGrabberVisible: false,
+    isScrimClosable: false,
+    onRequestClose: () => {
+      closed = true;
+    },
+  });
+  const avoiding = nodes(tree).find((node) => node.type === "KeyboardAvoidingView");
+  avoiding.props.onAccessibilityEscape();
+  assert.equal(closed, true);
+});
+
 test("Android 입력 모달만 긴 신고·폴더 폼을 스크롤하고 iOS 구조는 유지한다", () => {
   for (const os of ["android", "ios"]) {
     const tree = setup("components/modal/Modal.tsx", os)({ isKeyboardAvoiding: true });

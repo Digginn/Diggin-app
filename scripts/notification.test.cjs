@@ -77,6 +77,7 @@ test("상단 알림 버튼은 알림 화면으로 이동한다", () => {
     "./components/SelectionActionBar": { SelectionActionBar: "SelectionActionBar" },
     "./components/SelectModeBar": { SelectModeBar: "SelectModeBar" },
     "./components/SortLabel": { SortLabel: "SortLabel" },
+    "./hooks/useSelectionBack": { useSelectionBack: () => {} },
     "@/screens/all/components/SortLabel": { SortLabel: "SortLabel" },
     "@/screens/all/constants": { WISH_LEVEL_HINT: "hint" },
     "@/hooks/useProductList": { useProductList: () => ({ isPending: false, data: undefined }) },

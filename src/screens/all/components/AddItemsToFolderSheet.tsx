@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ActivityIndicator, Text, View } from "react-native";
 
 import { addProductsToFolders, FolderError, folderKeys } from "@/api/folders";
-import { productKeys } from "@/api/products";
+import { fetchExistingProductIds, productKeys } from "@/api/products";
 import { Button } from "@/components/Button";
 import { TOAST_MESSAGES } from "@/constants/messages";
 import { useCreateFolder } from "@/hooks/useCreateFolder";
@@ -14,12 +14,23 @@ import { FolderManageSheet } from "@/screens/item-detail/components/FolderManage
 type AddItemsToFolderSheetProps = {
   productIds: readonly string[];
   onClose: () => void;
+  onMissingProducts: (ids: readonly string[]) => void;
   onSuccess: (folderCount: number) => void;
 };
+
+function isMissingProductError(error: unknown) {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "message" in error &&
+    error.message === "product_not_found"
+  );
+}
 
 export function AddItemsToFolderSheet({
   productIds,
   onClose,
+  onMissingProducts,
   onSuccess,
 }: AddItemsToFolderSheetProps) {
   const queryClient = useQueryClient();
@@ -27,6 +38,13 @@ export function AddItemsToFolderSheet({
   const createFolder = useCreateFolder();
   const add = useMutation({
     mutationFn: (folderIds: string[]) => addProductsToFolders(productIds, folderIds),
+    onError: async (error) => {
+      if (!isMissingProductError(error)) return;
+      const existingIds = await fetchExistingProductIds(productIds).catch(() => null);
+      if (!existingIds) return;
+      const missingIds = productIds.filter((id) => !existingIds.has(id));
+      if (missingIds.length > 0) onMissingProducts(missingIds);
+    },
     onSettled: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: productKeys.all }),
@@ -66,7 +84,13 @@ export function AddItemsToFolderSheet({
         onSuccess(folderIds.length);
       }}
       isCompleting={add.isPending}
-      errorMessage={add.isError ? TOAST_MESSAGES.SYS_002 : undefined}
+      errorMessage={
+        add.isError
+          ? isMissingProductError(add.error)
+            ? TOAST_MESSAGES.SELECT_ITEMS_UNAVAILABLE
+            : TOAST_MESSAGES.SYS_002
+          : undefined
+      }
       onErrorDismiss={add.reset}
       folderListFallback={
         folders.isPending ? (

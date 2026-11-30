@@ -481,29 +481,34 @@ test("새 상품의 소장템 선택에는 기존 폴더 삭제 안내가 없고
 
 test("폴더 생성 실패 안내와 기존 선택을 유지하고 재시도 성공한 폴더를 자동 선택한다", async () => {
   const render = folderHarness();
-  nodes(render(), "Pressable")
-    .find((row) => row.props.accessibilityLabel === "소장템")
-    .props.onPress();
-  nodes(render(), "Pressable")
-    .find((row) => row.props.accessibilityLabel === "새 폴더 만들기")
-    .props.onPress();
-  let modal = render({
+  let shouldFail = true;
+  const props = {
     onCreateFolder: async () => {
-      throw Error("limit");
+      if (shouldFail) throw Error("limit");
+      return { id: "2", name: "보존할 이름" };
     },
     getCreateErrorMessage: () => "50개 제한",
-  }).props.overlay;
+  };
+  nodes(render(props), "Pressable")
+    .find((row) => row.props.accessibilityLabel === "소장템")
+    .props.onPress();
+  nodes(render(props), "Pressable")
+    .find((row) => row.props.accessibilityLabel === "새 폴더 만들기")
+    .props.onPress();
+  let modal = render(props).props.overlay;
   assert.equal(await modal.props.onSubmit("보존할 이름"), false);
   assert.equal(
-    nodes(render().props.overlay.props.overlay, "FolderToast")[0].props.message,
+    nodes(render(props).props.overlay.props.overlay, "FolderToast")[0].props.message,
     "50개 제한",
   );
-  modal = render({ onCreateFolder: async () => ({ id: "2", name: "보존할 이름" }) }).props.overlay;
+  shouldFail = false;
+  modal = render(props).props.overlay;
   assert.equal(await modal.props.onSubmit("보존할 이름"), true);
   modal.props.onClose();
   let selected;
   await nodes(
     render({
+      ...props,
       onComplete: (ids) => {
         selected = ids;
       },

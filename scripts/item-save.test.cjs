@@ -401,6 +401,11 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
   const listArgs = [];
   const deletedIds = [];
   const toasts = [];
+  const items = [
+    { id: "1", name: "첫 아이템", price: 0 },
+    { id: "2", name: "둘째 아이템", price: 0 },
+  ];
+  let cancelFromBack;
   const { AllScreen } = load("../src/screens/all/AllScreen.tsx", {
     "react": {
       useCallback: (callback) => callback,
@@ -435,7 +440,7 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
     "@/components/WishLevel": { WishLevel: "WishLevel" },
     "@/constants/messages": {
       STATE_MESSAGES: {},
-      TOAST_MESSAGES: {},
+      TOAST_MESSAGES: { SELECT_ITEMS_UNAVAILABLE: "아이템을 찾을 수 없습니다." },
       selectFolderSavedMessage: (count) => `폴더 ${count}개에 추가했습니다.`,
     },
     "@/hooks/useFirstVisitGuide": { useFirstVisitGuide: () => ({ isVisible: isGuideVisible }) },
@@ -444,7 +449,7 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
     "@/hooks/useProductCounts": {
       useProductCounts: () => ({
         isPending: isCountsPending,
-        data: { total: 1, levels: { high: 0, medium: 0, low: 0 } },
+        data: { total: items.length, levels: { high: 0, medium: 0, low: 0 } },
       }),
     },
     "@/hooks/useProductList": {
@@ -453,7 +458,7 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
         return {
           isPending: isListPending,
           isError: isListError,
-          data: isListPending ? undefined : { pages: [[{ id: "1", name: "아이템", price: 0 }]] },
+          data: isListPending ? undefined : { pages: [items] },
         };
       },
     },
@@ -469,6 +474,11 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
     "./components/SelectModeBar": { SelectModeBar: "SelectModeBar" },
     "./components/SortLabel": { SortLabel: "SortLabel" },
     "./constants": { WISH_LEVEL_HINT: "hint" },
+    "./hooks/useSelectionBack": {
+      useSelectionBack: (enabled, cancel) => {
+        cancelFromBack = enabled ? cancel : undefined;
+      },
+    },
     "./mutations/useDeleteProducts": {
       useDeleteProducts: () => ({
         mutate(ids, { onSuccess }) {
@@ -598,6 +608,175 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
     assert.ok(!nodes(tree).some((node) => node.type === "AddItemsToFolderSheet"));
     assert.deepEqual(toasts.at(-1), ["폴더 2개에 추가했습니다.", "success"]);
   });
+
+  await t.test("시스템 뒤로가기는 선택 개수에 따라 취소 모달을 열거나 바로 종료한다", () => {
+    const enterSelection = () => {
+      render();
+      nodes(tree)
+        .find(
+          (node) => node.type === "Pressable" && node.props.children?.props?.children === "선택",
+        )
+        .props.onPress();
+      return render();
+    };
+    assert.equal(cancelFromBack, undefined);
+    enterSelection();
+    cancelFromBack();
+    assert.equal(render().props.selectedIds, undefined);
+
+    enterSelection().props.onItemPress(items[0]);
+    render();
+    cancelFromBack();
+    render();
+    const modal = nodes(tree).find(
+      (node) => node.type === "ActionModal" && node.props.visible,
+    ).props;
+    assert.equal(modal.title, "선택을 취소하시겠습니까?");
+    modal.primaryAction.onPress();
+    assert.deepEqual([...render().props.selectedIds], ["1"]);
+  });
+
+  await t.test("폴더 추가 중 없어진 아이템만 선택에서 제외하고 전부 사라지면 종료한다", () => {
+    render().props.onItemPress(items[1]);
+    render();
+    nodes(tree)
+      .find((node) => node.type === "SelectionActionBar")
+      .props.onAddToFolder();
+    const getSheet = () => nodes(tree).find((node) => node.type === "AddItemsToFolderSheet");
+    render();
+
+    assert.deepEqual(Array.from(getSheet().props.productIds), ["1", "2"]);
+    getSheet().props.onMissingProducts(["1"]);
+    assert.deepEqual([...render().props.selectedIds], ["2"]);
+    assert.deepEqual(Array.from(getSheet().props.productIds), ["2"]);
+
+    getSheet().props.onMissingProducts(["2"]);
+    assert.equal(render().props.selectedIds, undefined);
+    assert.equal(getSheet(), undefined);
+    assert.deepEqual(toasts.at(-1), ["아이템을 찾을 수 없습니다.", "error"]);
+  });
+});
+
+test("ALL 선택 모드의 Android 뒤로가기와 iOS 가장자리 스와이프를 처리한다", () => {
+  const platform = { OS: "android" };
+  let isFocused = true;
+  let backListener;
+  let removeBackListener;
+  let preventNavigation;
+  let cancelCount = 0;
+  const { useSelectionBack } = load("../src/screens/all/hooks/useSelectionBack.ts", {
+    "expo-router": {
+      useFocusEffect: (callback) => {
+        removeBackListener = callback();
+      },
+      useIsFocused: () => isFocused,
+    },
+    "expo-router/react-navigation": {
+      usePreventRemove: (enabled, callback) => {
+        preventNavigation = enabled ? callback : undefined;
+      },
+    },
+    "react": { useCallback: (callback) => callback, useMemo: (factory) => factory() },
+    "react-native": {
+      BackHandler: {
+        addEventListener: (name, callback) => {
+          assert.equal(name, "hardwareBackPress");
+          backListener = callback;
+          return { remove: () => (backListener = undefined) };
+        },
+      },
+      I18nManager: { isRTL: false },
+      PanResponder: { create: (handlers) => ({ panHandlers: handlers }) },
+      Platform: platform,
+      useWindowDimensions: () => ({ width: 390 }),
+    },
+  });
+  const onCancel = () => cancelCount++;
+  assert.equal(useSelectionBack(false, onCancel), undefined);
+  assert.equal(backListener, undefined);
+  assert.equal(preventNavigation, undefined);
+
+  assert.equal(useSelectionBack(true, onCancel), undefined);
+  assert.equal(backListener(), true);
+  preventNavigation();
+  assert.equal(cancelCount, 2);
+  removeBackListener();
+  assert.equal(backListener, undefined);
+
+  platform.OS = "ios";
+  const swipe = useSelectionBack(true, onCancel);
+  const fromEdge = { moveX: 36, dx: 22, dy: 4, numberActiveTouches: 1 };
+  assert.equal(swipe.onMoveShouldSetPanResponderCapture(null, fromEdge), true);
+  assert.equal(swipe.onMoveShouldSetPanResponderCapture(null, { ...fromEdge, moveX: 120 }), false);
+  assert.equal(swipe.onMoveShouldSetPanResponderCapture(null, { ...fromEdge, dy: 31 }), false);
+  swipe.onPanResponderRelease(null, { dx: 10, vx: 0 });
+  assert.equal(cancelCount, 2);
+  swipe.onPanResponderRelease(null, { dx: 50, vx: 0 });
+  assert.equal(cancelCount, 3);
+
+  isFocused = false;
+  assert.equal(useSelectionBack(true, onCancel), undefined);
+  assert.equal(preventNavigation, undefined);
+});
+
+test("폴더 일괄 추가는 없는 아이템만 조회해 반환하고 나머지로 다시 시도할 수 있다", async () => {
+  const { MutationObserver, QueryClient } = require("@tanstack/react-query");
+  const queryClient = new QueryClient();
+  const requests = [];
+  const missing = [];
+  const successes = [];
+  const productNotFound = { message: "product_not_found" };
+  const { AddItemsToFolderSheet } = load(
+    "../src/screens/all/components/AddItemsToFolderSheet.tsx",
+    {
+      "@tanstack/react-query": {
+        useMutation: (options) => {
+          const observer = new MutationObserver(queryClient, options);
+          return { mutateAsync: observer.mutate };
+        },
+        useQueryClient: () => queryClient,
+      },
+      "react-native": {},
+      "@/api/folders": {
+        addProductsToFolders: async (ids, folders) => {
+          requests.push([ids, folders]);
+          if (ids.includes("1")) throw productNotFound;
+        },
+        folderKeys: { all: ["folders"] },
+      },
+      "@/api/products": {
+        fetchExistingProductIds: async (ids) => {
+          assert.deepEqual(ids, ["1", "2"]);
+          return new Set(["2"]);
+        },
+        productKeys: { all: ["products"] },
+      },
+      "@/components/Button": { Button: "Button" },
+      "@/constants/messages": { TOAST_MESSAGES: {} },
+      "@/hooks/useCreateFolder": { useCreateFolder: () => ({}) },
+      "@/hooks/useFolders": { useFolders: () => ({ data: [{ id: "3" }] }) },
+      "@/screens/folder/constants/folderMessages": { FOLDER_MESSAGES: {} },
+      "@/screens/item-detail/components/FolderManageSheet": {
+        FolderManageSheet: "FolderManageSheet",
+      },
+    },
+  );
+
+  const render = (productIds) =>
+    AddItemsToFolderSheet({
+      productIds,
+      onMissingProducts: (ids) => missing.push(Array.from(ids)),
+      onSuccess: (count) => successes.push(count),
+    }).props;
+  await assert.rejects(render(["1", "2"]).onComplete(["3"]), (error) => error === productNotFound);
+  assert.deepEqual(missing, [["1"]]);
+  assert.deepEqual(successes, []);
+  await render(["2"]).onComplete(["3"]);
+  assert.deepEqual(requests, [
+    [["1", "2"], ["3"]],
+    [["2"], ["3"]],
+  ]);
+  assert.deepEqual(successes, [1]);
 });
 
 test("비회원 ALL은 개인 목록을 조회하지 않고 빈 상태를 보이며, 아이템 추가는 로그인 후 이어 연다", () => {
@@ -665,6 +844,7 @@ test("비회원 ALL은 개인 목록을 조회하지 않고 빈 상태를 보이
     "./components/SelectModeBar": { SelectModeBar: "SelectModeBar" },
     "./components/SortLabel": { SortLabel: "SortLabel" },
     "./constants": { WISH_LEVEL_HINT: "hint" },
+    "./hooks/useSelectionBack": { useSelectionBack: () => {} },
     "./mutations/useDeleteProducts": { useDeleteProducts: () => ({}) },
   });
   const render = () => {
