@@ -583,12 +583,25 @@ export type Database = {
         Returns: Json;
       };
       mark_notifications_checked: { Args: Record<PropertyKey, never>; Returns: string };
+      move_products_to_folder: {
+        Args: {
+          keep_other_folders?: boolean;
+          source_folder_id: number;
+          target_folder_id: number;
+          target_product_ids: number[];
+        };
+        Returns: undefined;
+      };
       record_withdrawal_survey: {
         Args: { custom_text: string; reasons: Database["public"]["Enums"]["withdrawal_reason"][] };
         Returns: undefined;
       };
       register_push_token: {
         Args: { new_platform: string; new_token: string };
+        Returns: undefined;
+      };
+      remove_products_from_folder: {
+        Args: { folder_id: number; target_product_ids: number[] };
         Returns: undefined;
       };
       report_community_content: {
