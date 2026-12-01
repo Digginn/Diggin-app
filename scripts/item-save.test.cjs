@@ -697,26 +697,44 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
   });
 });
 
-test("ALL 선택 모드의 Android 뒤로가기와 iOS 가장자리 스와이프를 처리한다", () => {
+test("ALL 선택 모드는 기기 뒤로가기와 앱의 화면 교체를 구분한다", () => {
   const platform = { OS: "android" };
   let isFocused = true;
   let backListener;
   let removeBackListener;
   let preventNavigation;
+  let replayNavigation;
   let cancelCount = 0;
+  let exitCount = 0;
+  const dispatchedActions = [];
+  const navigationRef = {
+    dispatch: (action) => {
+      assert.equal(preventNavigation, undefined, "선택 모드의 이동 방지가 해제된 뒤 다시 이동한다");
+      dispatchedActions.push(action);
+    },
+  };
+  const pendingAction = { current: null };
   const { useSelectionBack } = load("../src/screens/all/hooks/useSelectionBack.ts", {
     "expo-router": {
       useFocusEffect: (callback) => {
         removeBackListener = callback();
       },
       useIsFocused: () => isFocused,
+      useNavigationContainerRef: () => navigationRef,
     },
     "expo-router/react-navigation": {
       usePreventRemove: (enabled, callback) => {
         preventNavigation = enabled ? callback : undefined;
       },
     },
-    "react": { useCallback: (callback) => callback, useMemo: (factory) => factory() },
+    "react": {
+      useCallback: (callback) => callback,
+      useEffect: (callback) => {
+        replayNavigation = callback;
+      },
+      useMemo: (factory) => factory(),
+      useRef: () => pendingAction,
+    },
     "react-native": {
       BackHandler: {
         addEventListener: (name, callback) => {
@@ -732,30 +750,51 @@ test("ALL 선택 모드의 Android 뒤로가기와 iOS 가장자리 스와이프
     },
   });
   const onCancel = () => cancelCount++;
-  assert.equal(useSelectionBack(false, onCancel), undefined);
+  const onExit = () => exitCount++;
+  function SelectionBackHarness(isSelected) {
+    const handlers = useSelectionBack(isSelected, onCancel, onExit);
+    replayNavigation?.();
+    return handlers;
+  }
+  assert.equal(SelectionBackHarness(false), undefined);
   assert.equal(backListener, undefined);
   assert.equal(preventNavigation, undefined);
 
-  assert.equal(useSelectionBack(true, onCancel), undefined);
+  assert.equal(SelectionBackHarness(true), undefined);
   assert.equal(backListener(), true);
-  preventNavigation();
-  assert.equal(cancelCount, 2);
+  preventNavigation({ data: { action: { type: "GO_BACK" } } });
+  preventNavigation({ data: { action: { type: "POP" } } });
+  assert.equal(cancelCount, 3);
   removeBackListener();
   assert.equal(backListener, undefined);
 
   platform.OS = "ios";
-  const swipe = useSelectionBack(true, onCancel);
+  const swipe = SelectionBackHarness(true);
   const fromEdge = { moveX: 36, dx: 22, dy: 4, numberActiveTouches: 1 };
   assert.equal(swipe.onMoveShouldSetPanResponderCapture(null, fromEdge), true);
   assert.equal(swipe.onMoveShouldSetPanResponderCapture(null, { ...fromEdge, moveX: 120 }), false);
   assert.equal(swipe.onMoveShouldSetPanResponderCapture(null, { ...fromEdge, dy: 31 }), false);
   swipe.onPanResponderRelease(null, { dx: 10, vx: 0 });
-  assert.equal(cancelCount, 2);
-  swipe.onPanResponderRelease(null, { dx: 50, vx: 0 });
   assert.equal(cancelCount, 3);
+  swipe.onPanResponderRelease(null, { dx: 50, vx: 0 });
+  assert.equal(cancelCount, 4);
+
+  for (const [index, name] of ["index", "login"].entries()) {
+    SelectionBackHarness(true);
+    const action = { type: "REPLACE", target: "root-stack", payload: { name } };
+    preventNavigation({ data: { action } });
+    assert.equal(cancelCount, 4, "세션 만료·이용 정지 시 선택 취소 모달을 열지 않는다");
+    assert.equal(exitCount, index + 1);
+    assert.equal(dispatchedActions.length, index);
+
+    SelectionBackHarness(false);
+    SelectionBackHarness(false);
+    assert.equal(dispatchedActions.length, index + 1, "원래 이동은 한 번만 다시 실행한다");
+    assert.equal(dispatchedActions.at(-1), action);
+  }
 
   isFocused = false;
-  assert.equal(useSelectionBack(true, onCancel), undefined);
+  assert.equal(SelectionBackHarness(true), undefined);
   assert.equal(preventNavigation, undefined);
 });
 

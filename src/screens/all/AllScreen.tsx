@@ -110,7 +110,11 @@ export function AllScreen() {
     if (selectedCount === 0) exitSelectMode();
     else setConfirming("cancel");
   }, [confirming, exitSelectMode, isFolderSheetOpen, itemSave.isBusy, selectedCount]);
-  const backSwipeHandlers = useSelectionBack(isSelectMode && !isGuest, handleCancel);
+  const backSwipeHandlers = useSelectionBack(
+    isSelectMode && !isGuest,
+    handleCancel,
+    exitSelectMode,
+  );
 
   function handleMissingProducts(missingIds: readonly string[]) {
     const missing = new Set(missingIds);

@@ -1,6 +1,6 @@
-import { useFocusEffect, useIsFocused } from "expo-router";
-import { usePreventRemove } from "expo-router/react-navigation";
-import { useCallback, useMemo } from "react";
+import { useFocusEffect, useIsFocused, useNavigationContainerRef } from "expo-router";
+import { usePreventRemove, type NavigationAction } from "expo-router/react-navigation";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
   BackHandler,
   I18nManager,
@@ -14,12 +14,34 @@ const START_DISTANCE = 12;
 const COMPLETE_DISTANCE = 48;
 const COMPLETE_VELOCITY = 0.5;
 
-export function useSelectionBack(isSelectMode: boolean, onCancel: () => void) {
+export function useSelectionBack(
+  isSelectMode: boolean,
+  onCancel: () => void,
+  onExitSelectMode: () => void,
+) {
   const isFocused = useIsFocused();
+  const navigation = useNavigationContainerRef();
   const { width } = useWindowDimensions();
+  const pendingAction = useRef<NavigationAction | null>(null);
   const isEnabled = isSelectMode && isFocused;
 
-  usePreventRemove(isEnabled, onCancel);
+  usePreventRemove(isEnabled, ({ data: { action } }) => {
+    if (action.type === "GO_BACK" || action.type === "POP") {
+      onCancel();
+      return;
+    }
+    pendingAction.current = action;
+    onExitSelectMode();
+  });
+
+  useEffect(() => {
+    const action = pendingAction.current;
+    if (isSelectMode || !action) return;
+    pendingAction.current = null;
+    // 선택 모드의 이동 방지가 해제된 뒤 세션 만료·이용 정지 등에서 보낸 원래 이동을 실행한다.
+    navigation.dispatch(action);
+  }, [isSelectMode, navigation]);
+
   useFocusEffect(
     useCallback(() => {
       if (!isEnabled || Platform.OS !== "android") return;
