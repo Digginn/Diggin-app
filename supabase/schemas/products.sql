@@ -453,6 +453,72 @@ as $$
   select private.set_product_folders(target_product_id, folder_ids);
 $$;
 
+-- ALL에서 선택한 상품을 대상 폴더에 추가한다. 기존 소속은 그대로 둔다.
+create or replace function private.add_products_to_folders(
+  target_product_ids bigint[],
+  folder_ids bigint[]
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  current_user_id uuid := (select auth.uid());
+  locked_count bigint;
+begin
+  perform private.assert_account_access();
+  if coalesce(cardinality(target_product_ids), 0) = 0 or coalesce(cardinality(folder_ids), 0) = 0
+     or exists (select 1 from unnest(target_product_ids) as picked(id) where picked.id is null)
+     or exists (select 1 from unnest(folder_ids) as picked(id) where picked.id is null) then
+    raise exception 'invalid_folder_selection' using errcode = '22023';
+  end if;
+
+  -- 단건 변경과 같은 상품 행을 먼저 잠근다. 일괄 요청끼리는 ID 순서로 잠근다.
+  perform p.id from public.products p
+  where p.user_id = current_user_id and p.id = any(target_product_ids)
+  order by p.id for update;
+  get diagnostics locked_count = row_count;
+  if locked_count <> (select count(distinct picked.id) from unnest(target_product_ids) as picked(id)) then
+    raise exception 'product_not_found' using errcode = '22023';
+  end if;
+
+  -- 담는 동안 폴더 삭제와 last_added_at 변경을 직렬화한다.
+  perform f.id from public.folders f
+  where f.user_id = current_user_id and f.id = any(folder_ids)
+  order by f.id for no key update;
+  get diagnostics locked_count = row_count;
+  if locked_count <> (select count(distinct picked.id) from unnest(folder_ids) as picked(id)) then
+    raise exception 'folder_not_found' using errcode = '22023';
+  end if;
+
+  -- set_owned와 같이 소장템에 담기 전에 위시레벨을 비운다.
+  if exists (select 1 from public.folders f where f.id = any(folder_ids) and f.kind = 'owned') then
+    update public.products p set wish_level = null
+    where p.user_id = current_user_id and p.id = any(target_product_ids) and p.wish_level is not null;
+  end if;
+
+  insert into public.product_folders (product_id, folder_id, user_id)
+  select p.id, f.id, current_user_id
+  from public.products p cross join public.folders f
+  where p.user_id = current_user_id and p.id = any(target_product_ids)
+    and f.user_id = current_user_id and f.id = any(folder_ids)
+  on conflict (product_id, folder_id) do nothing;
+end;
+$$;
+
+create or replace function public.add_products_to_folders(
+  target_product_ids bigint[],
+  folder_ids bigint[]
+)
+returns void
+language sql
+security invoker
+set search_path = ''
+as $$
+  select private.add_products_to_folders(target_product_ids, folder_ids);
+$$;
+
 revoke execute on function private.normalize_product() from public, anon, authenticated;
 revoke execute on function private.is_restricted_product(text, text[]) from public, anon;
 grant execute on function private.is_restricted_product(text, text[]) to authenticated;
@@ -471,6 +537,10 @@ revoke execute on function public.save_product(text, text, text, integer, text, 
 revoke execute on function public.set_owned(bigint, boolean, boolean, public.wish_level) from public, anon;
 revoke execute on function public.set_product_folders(bigint, bigint[]) from public, anon;
 grant execute on function public.set_product_folders(bigint, bigint[]) to authenticated;
+revoke execute on function private.add_products_to_folders(bigint[], bigint[]),
+  public.add_products_to_folders(bigint[], bigint[]) from public, anon, service_role;
+grant execute on function private.add_products_to_folders(bigint[], bigint[]),
+  public.add_products_to_folders(bigint[], bigint[]) to authenticated;
 grant execute on function public.save_product(text, text, text, integer, text, public.wish_level, bigint[], text[]) to authenticated;
 grant execute on function public.set_owned(bigint, boolean, boolean, public.wish_level) to authenticated;
 
@@ -481,7 +551,7 @@ revoke all on table public.products from anon, authenticated;
 grant select, delete on table public.products to authenticated;
 grant update (name, brand, price, wish_level) on table public.products to authenticated;
 
--- 일반 폴더 담기·빼기만 앱이 직접 한다. 나의 소장템은 set_owned로만 바꾼다.
+-- 앱은 일반 폴더에만 직접 담거나 뺀다. 나의 소장템 변경은 RPC가 처리한다.
 revoke all on table public.product_folders from anon, authenticated;
 grant select, delete on table public.product_folders to authenticated;
 grant insert (product_id, folder_id) on table public.product_folders to authenticated;

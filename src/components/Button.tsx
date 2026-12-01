@@ -2,8 +2,14 @@ import { clsx } from "clsx";
 import { Children, cloneElement, Fragment, isValidElement, type ReactNode } from "react";
 import { Pressable, Text } from "react-native";
 
-export type ButtonVariant = "primary" | "secondary";
+export type ButtonVariant = "primary" | "secondary" | "outline";
 export type ButtonSize = "regular" | "large";
+
+const backgroundClasses: Record<ButtonVariant, string> = {
+  primary: "bg-gray-900",
+  secondary: "bg-gray-100",
+  outline: "bg-gray-0",
+};
 
 type ButtonProps = {
   children: ReactNode;
@@ -11,6 +17,7 @@ type ButtonProps = {
   variant?: ButtonVariant;
   size?: ButtonSize;
   isDisabled?: boolean;
+  hasDisabledOpacity?: boolean;
   bgColor?: string;
   accessibilityLabel?: string;
   className?: string;
@@ -22,14 +29,16 @@ export function Button({
   variant = "primary",
   size = "regular",
   isDisabled = false,
+  hasDisabledOpacity = false,
   bgColor,
   accessibilityLabel,
   className,
 }: ButtonProps) {
+  const isMuted = isDisabled && !hasDisabledOpacity;
   const textClassName = clsx(
     "text-center",
     size === "large" ? "font-label-18-semibold" : "font-label-16-semibold",
-    isDisabled ? "text-gray-500" : variant === "primary" ? "text-gray-0" : "text-gray-900",
+    isMuted ? "text-gray-500" : variant === "primary" ? "text-gray-0" : "text-gray-900",
   );
 
   function renderChildren(nodes: ReactNode): ReactNode {
@@ -58,8 +67,9 @@ export function Button({
       className={clsx(
         "h-12 flex-row items-center justify-center gap-3 self-stretch rounded px-5",
         !isDisabled && "active:opacity-75",
-        !bgColor &&
-          (isDisabled ? "bg-gray-200" : variant === "primary" ? "bg-gray-900" : "bg-gray-100"),
+        isDisabled && hasDisabledOpacity && "opacity-40",
+        variant === "outline" && "border-field border-gray-900",
+        !bgColor && (isMuted ? "bg-gray-200" : backgroundClasses[variant]),
         className,
       )}
       style={bgColor ? { backgroundColor: bgColor } : undefined}

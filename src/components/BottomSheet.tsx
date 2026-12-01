@@ -245,6 +245,7 @@ export function BottomSheet({
     >
       <KeyboardAvoidingView
         enabled={isKeyboardAvoiding}
+        onAccessibilityEscape={onRequestClose}
         // edge-to-edge에서는 OS resize만으로 모달이 올라오지 않을 수 있다.
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         className="justify-end"

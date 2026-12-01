@@ -105,6 +105,21 @@ export async function deleteProducts(ids: readonly string[]) {
   if (error) throw error;
 }
 
+export async function fetchExistingProductIds(ids: readonly string[]) {
+  const existingIds = new Set<string>();
+  // 삭제된 선택 항목을 찾을 때 현재 목록의 필터나 페이지 범위에 의존하지 않는다.
+  const batchSize = 100;
+  for (let offset = 0; offset < ids.length; offset += batchSize) {
+    const { data, error } = await supabase
+      .from("products")
+      .select("id")
+      .in("id", ids.slice(offset, offset + batchSize).map(Number));
+    if (error) throw error;
+    for (const { id } of data) existingIds.add(String(id));
+  }
+  return existingIds;
+}
+
 /** needsImage는 이미지를 아직 읽지 않은 CSV 상품이다. 상세 화면을 열면 이미지를 읽는다. */
 export type ProductDetail = { values: ItemSaveValues; isOwned: boolean; needsImage: boolean };
 

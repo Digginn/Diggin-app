@@ -184,3 +184,14 @@ export async function saveProductFolders(productId: string, folderIds: readonly 
   });
   if (error) throw error;
 }
+
+export async function addProductsToFolders(
+  productIds: readonly string[],
+  folderIds: readonly string[],
+) {
+  const { error } = await supabase.rpc("add_products_to_folders", {
+    target_product_ids: productIds.map(Number),
+    folder_ids: folderIds.map(Number),
+  });
+  if (error) throw error;
+}

@@ -370,6 +370,10 @@ export type Database = {
     Functions: {
       accept_policy: { Args: { target_policy_id: number }; Returns: undefined };
       acknowledge_sanction_notice: { Args: { sanction_id: number }; Returns: undefined };
+      add_products_to_folders: {
+        Args: { folder_ids: number[]; target_product_ids: number[] };
+        Returns: undefined;
+      };
       admin_console: {
         Args: {
           actor: string;

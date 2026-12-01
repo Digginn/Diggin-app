@@ -119,7 +119,8 @@ report_reason의 앞 4개는 `src/components/modal/ReportModal.tsx`의 사유 �
 - `fill_product_image(target_product_id, product_image_url?)` → 저장된 image_url (#200): CSV 상품 이미지를 앱이 기기에서 읽어 한 번만 채운다. 본인 상품이고 `image_url`과 `image_checked_at`이 모두 null일 때만 바꾸며, 주소는 https·2048자 이하만 받는다(`invalid_image_url`). 이미지를 못 찾았으면 인자 없이 불러 시도 시각만 남긴다. 이미 채웠거나 시도한 상품은 바꾸지 않고 현재 값을 돌려주며, 남의 상품은 `product_not_found`(42501), 이용 중단 계정은 `assert_account_access`로 막는다.
 - `set_owned(product_id, is_owned, keep_other_folders = true, new_wish_level?)`: 소장 추가 시 위시레벨을 비우고 나의 소장템에 담는다. `keep_other_folders = false`면 다른 폴더에서 뺀다(MSG-PDT-009). 해제할 때 `new_wish_level`을 안 넘기면 위시레벨 미선택(null)으로 둔다(10/17 결정, PDT-008 필수 여부는 PM 확인 중).
 - `set_product_folders(product_id, folder_ids)`: 폴더 관리 시트의 최종 선택을 한 트랜잭션으로 반영한다. 상품 행을 잠그고, 내 폴더가 아니면 `folder_not_found`로 아무것도 바꾸지 않는다. 나의 소장템이 바뀌면 `set_owned` 규칙을 따른다.
-- product_folders: 앱은 일반 폴더만 직접 담기(insert)·빼기(delete). 나의 소장템은 `set_owned`로만. 담으면 `folders.last_added_at`을 담은 시각으로 바꾸고, 빼도 되돌리지 않는다.
+- `add_products_to_folders(target_product_ids, folder_ids)`: ALL에서 선택한 아이템을 선택한 폴더에 한 번에 추가한다(#261). 기존 소속을 유지하고 이미 담긴 관계는 건너뛴다. 요청 전체를 검증해 내 상품이나 내 폴더가 아닌 항목이 하나라도 섞이면 전부 거부한다. 나의 소장템을 선택하면 위시레벨을 비운다.
+- product_folders: 앱은 일반 폴더만 직접 담기(insert)·빼기(delete). 나의 소장템은 서버 RPC에서 처리한다. 담으면 `folders.last_added_at`을 담은 시각으로 바꾸고, 빼도 되돌리지 않는다.
 - 소장템 상품에 위시레벨을 넣거나, 위시레벨 있는 상품을 소장템에 담으면 `owned_product_wish_level`(P0001)로 막는다.
 
 ## 5-2. 구현된 영역 요약 (#69 CSV 저장)
@@ -184,7 +185,7 @@ import_failures
 
 - products 앱 grant: select, delete, update(name, brand, price, wish_level). insert는 RPC `save_product`로만(상품과 폴더 관계를 한 트랜잭션에, 중복 URL이면 기존 id 반환).
 - 상품명·브랜드 초과: 직접 입력·수정은 거부, 자동 추출·CSV는 상한까지 자른다(이모지 중간에서 자르지 않음).
-- 나의 소장템에 든 상품에 wish_level을 넣으면 트리거로 막는다. 소장 추가·해제는 RPC `set_owned`로만(PDT-008).
+- 나의 소장템에 든 상품에 wish_level을 넣으면 트리거로 막는다. 단건 소장 추가·해제는 `set_owned`, ALL의 일괄 소장 추가는 `add_products_to_folders`로 처리한다(PDT-008, #261).
 - product_folders insert 시 folders.last_added_at을 now()로 갱신하고, 빼거나 지워도 되돌리지 않는다(FLD-001 "상품 삭제는 순서를 바꾸지 않는다"). 많이 담은 순은 관계 개수로 센다.
 - 복합 FK라 남의 폴더에 내 상품을 넣는 행은 DB가 거부한다.
 - 보존된 CSV 원본 버킷명이 있으면 현재 표시 이름으로 재사용하고, 없으면 원본 버킷명이 기존 일반 폴더명과 정확히 같을 때 재사용한다. 반복되는 같은 원본 버킷명은 하나의 폴더에 담는다. 신규 이름은 공백 포함 7자로 자르고, 잘린 결과만 기존 폴더나 다른 버킷에 배정된 이름과 겹치면 2부터 번호를 붙이되 번호도 7자 안에 포함한다. CSV로 새로 만든 폴더의 원본명은 `csv_source_name`에 저장한다. 과거에 원본을 보존하지 않은 긴 버킷명은 추측해 연결하지 않는다. 직접 만든 일반 폴더와 CSV가 만든 일반 폴더를 합해 계정당 50개이며 나의 소장템은 제외한다. 기존 폴더 재사용은 한도와 무관하게 허용하고, 새로 만들 수 없는 버킷의 상품은 ALL에만 저장한다.
