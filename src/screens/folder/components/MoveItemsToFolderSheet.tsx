@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 
 import {
@@ -29,7 +29,10 @@ type MoveItemsToFolderSheetProps = {
 
 function isKeepOtherFoldersRequired(error: unknown) {
   return (
-    error instanceof Object && "message" in error && error.message === KEEP_OTHER_FOLDERS_REQUIRED
+    typeof error === "object" &&
+    error !== null &&
+    "message" in error &&
+    error.message === KEEP_OTHER_FOLDERS_REQUIRED
   );
 }
 
@@ -46,6 +49,8 @@ export function MoveItemsToFolderSheet({
   const createFolder = useCreateFolder();
   // 나의 소장템으로 옮길 때 다른 일반 폴더에도 든 아이템이 있으면 유지 여부를 묻는다(MSG-PDT-009).
   const [pendingTargetId, setPendingTargetId] = useState<string | null>(null);
+  // Modal이 닫히며 다시 그려지기 전에 들어온 두 번째 탭이 같은 이동을 또 보내지 않게 한다.
+  const pendingTargetRef = useRef<string | null>(null);
   const move = useMutation({
     mutationFn: ({ targetId, keep }: { targetId: string; keep?: boolean }) =>
       moveProductsToFolder(productIds, sourceFolderId, targetId, keep),
@@ -69,9 +74,14 @@ export function MoveItemsToFolderSheet({
     onSuccess(folders.data?.find((folder) => folder.id === targetId)?.name ?? "");
   }
 
+  function ask(targetId: string | null) {
+    pendingTargetRef.current = targetId;
+    setPendingTargetId(targetId);
+  }
+
   function choose(keep: boolean) {
-    const targetId = pendingTargetId;
-    setPendingTargetId(null);
+    const targetId = pendingTargetRef.current;
+    ask(null);
     if (targetId) move.mutate({ targetId, keep }, { onSuccess: () => finish(targetId) });
   }
 
@@ -113,7 +123,7 @@ export function MoveItemsToFolderSheet({
         } catch (error) {
           if (!isKeepOtherFoldersRequired(error)) throw error;
           move.reset();
-          setPendingTargetId(targetId);
+          ask(targetId);
           return;
         }
         finish(targetId);
@@ -137,7 +147,7 @@ export function MoveItemsToFolderSheet({
             description={"나의 소장템에 추가한 후,\n기존 폴더의 아이템을 유지할지 선택해 주세요."}
             secondaryAction={{ label: "유지하기", onPress: () => choose(true) }}
             primaryAction={{ label: "삭제하기", onPress: () => choose(false) }}
-            onRequestClose={() => setPendingTargetId(null)}
+            onRequestClose={() => ask(null)}
           />
         )
       }

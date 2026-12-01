@@ -723,3 +723,78 @@ test("공용 Card는 가격 없음과 0원을 구분하고 로컬 썸네일을 �
   assert.equal(texts[1].props.children, "1,234,567,890");
   assert.equal(texts[2].props.children, "원");
 });
+
+test("폴더 이동의 소장템 유지 여부 Modal은 연속으로 눌러도 이동을 한 번만 요청한다", async () => {
+  const state = [];
+  const refs = [];
+  let cursor = 0;
+  let refCursor = 0;
+  const requests = [];
+  const { MoveItemsToFolderSheet } = load(
+    "../src/screens/folder/components/MoveItemsToFolderSheet.tsx",
+    {
+      "react": {
+        useState: (initial) => {
+          const index = cursor++;
+          if (!(index in state)) state[index] = initial;
+          return [state[index], (next) => (state[index] = next)];
+        },
+        useRef: (initial) => (refs[refCursor++] ??= { current: initial }),
+      },
+      "react-native": { ActivityIndicator: "ActivityIndicator", Text: "Text", View: "View" },
+      "@tanstack/react-query": {
+        useQueryClient: () => ({}),
+        useMutation: () => ({
+          isPending: false,
+          isError: false,
+          reset: () => {},
+          mutateAsync: () => Promise.reject(new Error("keep_other_folders_required")),
+          mutate: (variables) => requests.push(variables),
+        }),
+      },
+      "@/api/folders": {
+        FolderError: class {},
+        folderKeys: { all: ["folders"], list: () => ["folders", "list"] },
+        KEEP_OTHER_FOLDERS_REQUIRED: "keep_other_folders_required",
+        moveProductsToFolder: () => {},
+      },
+      "@/api/products": { fetchExistingProductIds: () => {}, productKeys: { all: ["products"] } },
+      "@/components/Button": { Button: "Button" },
+      "@/components/modal": { ActionModal: "ActionModal" },
+      "@/constants/messages": { TOAST_MESSAGES: {} },
+      "@/hooks/useCreateFolder": { useCreateFolder: () => ({}) },
+      "@/hooks/useFolders": {
+        useFolders: () => ({ data: [{ id: "owned", name: "나의 소장템", isOwnedItems: true }] }),
+      },
+      "@/screens/all/components/AddItemsToFolderSheet": { isMissingProductError: () => false },
+      "@/screens/folder/constants/folderMessages": {
+        FOLDER_MESSAGES: {},
+        moveItemsErrorMessage: () => "",
+      },
+      "@/screens/item-detail/components/FolderManageSheet": {
+        FolderManageSheet: "FolderManageSheet",
+      },
+    },
+  );
+  const render = () => {
+    cursor = 0;
+    refCursor = 0;
+    return MoveItemsToFolderSheet({
+      productIds: ["1", "2"],
+      sourceFolderId: "pants",
+      onClose: () => {},
+      onMissingProducts: () => {},
+      onSuccess: () => {},
+    });
+  };
+  assert.equal(render().props.overlay, undefined, "물을 때만 시트의 새 폴더 모달을 대신한다");
+  await render().props.onComplete(["owned"]);
+  const modal = render().props.overlay;
+  assert.equal(modal.props.title, "기존 폴더에서도 삭제할까요?");
+  modal.props.secondaryAction.onPress();
+  modal.props.secondaryAction.onPress();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].targetId, "owned");
+  assert.equal(requests[0].keep, true);
+  assert.equal(render().props.overlay, undefined);
+});
