@@ -8,6 +8,8 @@ type SelectionActionBarProps = {
   isDisabled: boolean;
   onDelete: () => void;
   onAddToFolder: () => void;
+  /** 폴더 상세는 같은 자리에 '폴더 이동'을 둔다. */
+  folderActionLabel?: string;
 };
 
 export function SelectionActionBar({
@@ -15,6 +17,7 @@ export function SelectionActionBar({
   isDisabled,
   onDelete,
   onAddToFolder,
+  folderActionLabel = "폴더에 추가",
 }: SelectionActionBarProps) {
   const { bottom } = useSafeAreaInsets();
   const isActionDisabled = isDisabled || selectedCount === 0;
@@ -36,7 +39,7 @@ export function SelectionActionBar({
       </View>
       <View className="flex-1">
         <Button isDisabled={isActionDisabled} hasDisabledOpacity onPress={onAddToFolder}>
-          폴더에 추가
+          {folderActionLabel}
         </Button>
       </View>
     </View>

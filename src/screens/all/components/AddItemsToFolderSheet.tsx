@@ -18,7 +18,7 @@ type AddItemsToFolderSheetProps = {
   onSuccess: (folderCount: number) => void;
 };
 
-function isMissingProductError(error: unknown) {
+export function isMissingProductError(error: unknown) {
   return (
     typeof error === "object" &&
     error !== null &&

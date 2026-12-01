@@ -195,3 +195,29 @@ export async function addProductsToFolders(
   });
   if (error) throw error;
 }
+
+/** FLD-013 나의 소장템으로 옮길 때 다른 일반 폴더 소속을 정하지 않았으면 서버가 이 오류로 되묻는다. */
+export const KEEP_OTHER_FOLDERS_REQUIRED = "keep_other_folders_required";
+
+export async function moveProductsToFolder(
+  productIds: readonly string[],
+  sourceFolderId: string,
+  targetFolderId: string,
+  keepOtherFolders?: boolean,
+) {
+  const { error } = await supabase.rpc("move_products_to_folder", {
+    target_product_ids: productIds.map(Number),
+    source_folder_id: Number(sourceFolderId),
+    target_folder_id: Number(targetFolderId),
+    keep_other_folders: keepOtherFolders,
+  });
+  if (error) throw error;
+}
+
+export async function removeProductsFromFolder(productIds: readonly string[], folderId: string) {
+  const { error } = await supabase.rpc("remove_products_from_folder", {
+    target_product_ids: productIds.map(Number),
+    folder_id: Number(folderId),
+  });
+  if (error) throw error;
+}

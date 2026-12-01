@@ -87,8 +87,22 @@ function loadFolderDetailRoute({
       ...React,
       useState: (initial) => [initial, () => {}],
       useEffect: (effect) => effect(),
+      useCallback: (callback) => callback,
+      useRef: (initial) => ({ current: initial }),
     },
     "react-native": { View: "View" },
+    "@tanstack/react-query": {
+      useMutation: () => ({ mutate: () => {}, isPending: false }),
+      useQueryClient: () => ({}),
+    },
+    "@/api/folders": { folderKeys: { all: ["folders"] }, removeProductsFromFolder: () => {} },
+    "@/api/products": { fetchExistingProductIds: () => {}, productKeys: { all: ["products"] } },
+    "@/screens/all/components/AddItemsToFolderSheet": { isMissingProductError: () => false },
+    "@/screens/all/components/SelectionActionBar": { SelectionActionBar: "SelectionActionBar" },
+    "@/screens/all/hooks/useSelectionBack": { useSelectionBack: () => undefined },
+    "@/screens/folder/components/MoveItemsToFolderSheet": {
+      MoveItemsToFolderSheet: "MoveItemsToFolderSheet",
+    },
     "@/components/app-bar": { AppBar: "AppBar" },
     "@/components/ErrorState": { ErrorState: "ErrorState" },
     "@/components/Loading": { Spinner: "Spinner" },
@@ -105,7 +119,11 @@ function loadFolderDetailRoute({
     },
     "@/screens/folder/components/FolderNameModal": { FolderNameModal: "FolderNameModal" },
     "@/screens/folder/components/FolderToast": { FolderToast: "FolderToast" },
-    "@/screens/folder/constants/folderMessages": { FOLDER_MESSAGES: {} },
+    "@/screens/folder/constants/folderMessages": {
+      FOLDER_MESSAGES: {},
+      moveItemsSuccessMessage: () => "",
+      removeItemsSuccessMessage: () => "",
+    },
     "@/screens/folder/mutations/useDeleteFolder": {
       useDeleteFolder: () => ({ mutate: () => {}, isPending: false }),
     },
@@ -377,6 +395,22 @@ test("폴더 관리는 소장템을 상단에 구분하고 다중 선택·새 �
   assert.equal(tree.props.isCloseConfirmed, true);
   assert.equal(findAll(tree, "Button").length, 2);
   assert.ok(findAll(tree, "Button").every((button) => button.props.isDisabled));
+
+  // FLD-013 폴더 이동은 1개만 고르고 지금 폴더는 고를 수 없으며, 소장템도 시트에서 묻지 않는다.
+  state.length = 0;
+  const move = { mode: "move-items", disabledFolderId: "pants", onBack: () => {} };
+  tree = render(move);
+  assert.equal(row(tree, "바지").props.disabled, true);
+  assert.ok(row(tree, "바지").props.className.includes("opacity-40"));
+  assert.equal(findAll(tree, "Button")[1].props.isDisabled, true);
+  row(tree, "선물 리스트").props.onPress();
+  row(render(move), "나의 소장템").props.onPress();
+  tree = render(move);
+  assert.equal(row(tree, "선물 리스트").props.accessibilityState.checked, false);
+  assert.equal(row(tree, "나의 소장템").props.accessibilityState.checked, true);
+  assert.equal(tree.props.overlay.props.visible, false);
+  await findAll(tree, "Button")[1].props.onPress();
+  assert.deepEqual(Array.from(completed), ["owned"]);
 });
 
 test("폴더 상세는 3열·정렬·카드 동작을 유지하고 오류 화면으로 목록을 가리지 않는다", async () => {
@@ -425,6 +459,7 @@ test("폴더 상세는 3열·정렬·카드 동작을 유지하고 오류 화면
     "@/components/EmptyState": { EmptyState: "EmptyState" },
     "@/components/ProductImageFiller": { onVisibleItemsChanged: () => {} },
     "@/components/WishLevel": { WishLevel: "WishLevel" },
+    "@/screens/all/components/SelectModeBar": { SelectModeBar: "SelectModeBar" },
   });
   const items = Array.from({ length: 4 }, (_, index) => ({
     id: String(index),
@@ -452,6 +487,42 @@ test("폴더 상세는 3열·정렬·카드 동작을 유지하고 오류 화면
   list.props.renderItem({ item: items[0] }).props.onPress();
   assert.equal(selected, items[0]);
   assert.equal(list.props.renderItem({ item: null }).type, "View");
+  // FLD-012 아이템이 있으면 '선택'을 두고, 선택 중에는 상단을 선택 바로 바꾸고 카드는 선택·해제만 한다.
+  let started = false;
+  const startButton = findAll(render({ onStartSelect: () => (started = true) }), "Pressable").find(
+    (node) => findAll(node, "Text").some((text) => text.props.children === "선택"),
+  );
+  startButton.props.onPress();
+  assert.equal(started, true);
+  const toggled = [];
+  const selecting = render({
+    selectedIds: new Set(["1"]),
+    onStartSelect: () => {},
+    onToggleItem: (item) => toggled.push(item.id),
+    footer: "Footer",
+  });
+  assert.equal(findAll(selecting, "SelectModeBar")[0].props.selectedCount, 1);
+  assert.equal(findAll(selecting, "AppBar").length, 0);
+  assert.equal(
+    findAll(selecting, "Pressable").some((node) =>
+      findAll(node, "Text").some((text) => text.props.children === "선택"),
+    ),
+    false,
+  );
+  const selectingList = findAll(selecting, "FlatList")[0];
+  assert.equal(selectingList.props.extraData.has("1"), true);
+  assert.equal(selectingList.props.renderItem({ item: items[1] }).props.select, "selected");
+  assert.equal(selectingList.props.renderItem({ item: items[0] }).props.select, "unselected");
+  selected = undefined;
+  selectingList.props.renderItem({ item: items[0] }).props.onPress();
+  assert.deepEqual(toggled, ["0"]);
+  assert.equal(selected, undefined, "선택 중에는 아이템 상세로 가지 않는다");
+  assert.equal(
+    findAll(selecting, "View").find((node) => node.props.pointerEvents === "none") !== undefined,
+    true,
+    "선택 중에는 위시레벨·정렬을 막는다",
+  );
+  assert.equal(findAll(selecting, "SafeAreaView")[0].props.edges.length, 0);
   // BUG-056 빈 폴더는 목록·개수 대신 폴더명을 넣은 Empty State를 보여 준다.
   const empty = render({ items: [], isEmpty: true });
   assert.equal(findAll(empty, "FlatList").length, 0);
