@@ -1,41 +1,70 @@
+.analytics-consent-page {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 100dvh;
+}
+.analytics-consent-page > .report-main {
+  flex: 1;
+}
 .analytics-consent-header > div {
   /* 다른 관리 화면의 경로 표시 줄 높이만큼 제목을 내린다. */
   padding-top: 23px;
 }
+.analytics-consent-columns {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-7);
+}
 .analytics-consent-card {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-  width: 640px;
-  max-width: 100%;
-  padding: 32px;
+  gap: var(--space-7);
+  min-width: 0;
+  padding: 28px;
   border: 1px solid var(--gray-200);
   border-radius: var(--radius-l);
   background: var(--gray-0);
 }
-.analytics-consent-label {
+.analytics-consent-search {
+  flex: none;
+  width: 440px;
+}
+.analytics-consent-detail {
+  flex: 1;
+}
+.analytics-consent-title {
+  margin: 0;
   padding: 0;
-  font: var(--label-l1);
-  line-height: normal;
-  letter-spacing: 0;
+  color: var(--gray-900);
+  font:
+    600 16px/1.4 Pretendard,
+    sans-serif;
+  letter-spacing: var(--tracking);
+}
+.analytics-consent-search-row {
+  display: flex;
+  gap: var(--space-3);
 }
 .analytics-consent-input {
-  width: 100%;
-  height: var(--control-height);
+  flex: 1;
+  min-width: 0;
+  height: 40px;
   padding: 0 var(--space-5);
-  /* 시안 값 그대로이며 대응하는 색 토큰이 없다. */
-  border: 1px solid #d9d9d9;
+  border: 1px solid var(--gray-300);
   border-radius: var(--radius-s);
   outline: none;
   background: var(--gray-0);
   color: var(--gray-900);
   font: var(--body-b3);
-  line-height: normal;
-  letter-spacing: 0;
+  letter-spacing: var(--tracking);
 }
 .analytics-consent-input::placeholder {
   color: var(--gray-500);
   opacity: 1;
+}
+.analytics-consent-input::-webkit-search-cancel-button {
+  display: none;
 }
 .analytics-consent-input:focus-visible {
   border-color: var(--gray-900);
@@ -48,9 +77,91 @@
 .analytics-consent-input--error:focus-visible {
   border-color: var(--error);
 }
-.analytics-consent-items {
+.analytics-consent-error {
+  margin-top: var(--space-2);
+  color: var(--error);
+  font: var(--caption-c2);
+  letter-spacing: var(--tracking);
+}
+.analytics-consent-section {
   display: flex;
   flex-direction: column;
+  gap: var(--space-4);
+}
+.analytics-consent-member {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  margin: 0;
+  padding: var(--space-7);
+  border-radius: var(--radius-l);
+  background: var(--gray-50);
+}
+.analytics-consent-member > div {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.analytics-consent-member dt {
+  flex: none;
+  width: 64px;
+  color: var(--gray-600);
+  font: var(--caption-c2);
+}
+.analytics-consent-member dd {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--gray-900);
+  font: var(--body-b3);
+  overflow-wrap: anywhere;
+}
+.analytics-consent-nickname {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.analytics-consent-nickname strong {
+  font: var(--label-l1);
+}
+.analytics-consent-provider {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  overflow: hidden;
+  border-radius: 8px;
+}
+.analytics-consent-provider--apple {
+  padding: 0 0.5px 1px 0;
+  background: #000;
+}
+.analytics-consent-provider--google {
+  background: var(--gray-0);
+}
+.analytics-consent-provider--kakao img {
+  /* 시안 그대로 원본을 가로로 키워 원 안에 말풍선만 보이게 한다. */
+  width: 116.04%;
+  max-width: none;
+  height: 100%;
+}
+.analytics-consent-provider-label {
+  color: var(--gray-600);
+  font: var(--caption-c2);
+}
+.analytics-consent-member .analytics-consent-muted {
+  color: var(--gray-500);
+}
+.analytics-consent-divider {
+  width: 100%;
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background: var(--gray-200);
+}
+.analytics-consent-items {
   gap: var(--space-3);
   min-width: 0;
   margin: 0;
@@ -60,16 +171,64 @@
 .analytics-consent-items > legend {
   /* float이 없으면 legend가 테두리 위에 얹혀 gap을 받지 않는다. */
   float: left;
+  margin-bottom: var(--space-4);
 }
-.analytics-consent-error {
-  color: var(--error);
+.analytics-consent-item {
+  position: relative;
+}
+.analytics-consent-badge {
+  position: absolute;
+  top: 50%;
+  right: 27px;
+  min-width: 60px;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-s);
+  background: var(--gray-100);
+  color: var(--gray-600);
+  font: var(--label-l3);
+  letter-spacing: var(--tracking);
+  text-align: center;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.analytics-consent-badge--agreed {
+  background: var(--reviewing-bg);
+  color: var(--reviewing-text);
+}
+.analytics-consent-bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-6);
+  height: 72px;
+  padding: 0 40px;
+  border-top: 1px solid var(--gray-200);
+  background: var(--gray-0);
+}
+.analytics-consent-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--gray-600);
   font: var(--caption-c2);
   letter-spacing: var(--tracking);
 }
-.analytics-consent-actions {
-  display: flex;
-  justify-content: flex-end;
-  padding-top: var(--space-3);
+.analytics-consent-summary strong {
+  color: var(--gray-900);
+  font:
+    600 16px/1.4 Pretendard,
+    sans-serif;
+}
+.analytics-consent-screen .admin-toast-position {
+  /* 시안처럼 본문 영역 가운데, 하단 바(72px) 위 18px에 띄운다. */
+  left: calc(var(--sidebar-width) + (100vw - var(--sidebar-width)) / 2);
+  bottom: 90px;
+}
+.logout-dialog__icon.analytics-consent-danger {
+  background: var(--error-bg);
+  color: var(--error);
 }
 .analytics-consent-loading {
   display: flex;
@@ -87,5 +246,17 @@
 @media (prefers-reduced-motion: reduce) {
   .analytics-consent-loading {
     animation: none;
+  }
+}
+@media (max-width: 1100px) {
+  .analytics-consent-columns {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .analytics-consent-search {
+    width: auto;
+  }
+  .analytics-consent-bar {
+    padding: 0 24px;
   }
 }

@@ -77,3 +77,31 @@ test("일반 회원은 실제 로컬 관리자 API에서 차단된다", async ({
   await expect(page.getByRole("alert")).toContainText("관리자 권한이 없습니다");
   await expect(page.locator(".report-row")).toHaveCount(0);
 });
+
+test("분석 동의 철회 화면에서 닉네임·이메일로 실제 회원을 찾는다", async ({ page }) => {
+  await login(page);
+  await expect(page.locator(".report-row").first()).toBeVisible();
+  await page.getByRole("link", { name: "분석 동의 철회" }).click();
+  const searchButton = page.getByRole("button", { name: "검색", exact: true });
+  async function search(query: string) {
+    // 개발 모드 StrictMode가 진입 직후 화면을 다시 붙이는 순간에 입력하면 값이 사라져 다시 입력한다.
+    await expect(async () => {
+      await page.getByRole("searchbox").fill(query);
+      await expect(searchButton).toBeEnabled({ timeout: 300 });
+    }).toPass();
+    await searchButton.click();
+  }
+  await search("없는디기123");
+  await expect(page.getByRole("alert")).toHaveText("일치하는 회원이 없습니다.");
+  await expect(page.getByRole("button", { name: "처리하기" })).toBeDisabled();
+  await search("AUTHOR@diggin.local");
+  await expect(page.getByText("느긋한디기12", { exact: true })).toBeVisible();
+  await search("느긋한디기12");
+  await expect(page.getByText("author@diggin.local", { exact: true })).toBeVisible();
+  // 예시 회원은 동의 이력이 없어 두 항목 모두 미동의이고 고를 수 없다.
+  await expect(page.locator(".analytics-consent-badge")).toHaveText(["미동의", "미동의"]);
+  await expect(page.getByRole("checkbox")).toHaveCount(2);
+  for (const checkbox of await page.getByRole("checkbox").all())
+    await expect(checkbox).toBeDisabled();
+  await expect(page.getByText("철회할 항목을 선택해 주세요.")).toBeVisible();
+});

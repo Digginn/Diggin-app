@@ -86,6 +86,42 @@ reset role;
 select is((select reason from private.amplitude_deletion_jobs where user_id='15600000-0000-0000-0000-000000000006'),'consent_withdrawn','이전 빌드 수집분을 위해 이메일 철회는 항상 삭제 요청');
 delete from private.amplitude_deletion_jobs where user_id='15600000-0000-0000-0000-000000000006';
 
+-- 회원 검색 화면(#257): 닉네임·이메일로 찾고 회원 ID로 철회한다.
+insert into auth.users(id,email,raw_app_meta_data) values
+ ('15600000-0000-0000-0000-000000000007','relay156@privaterelay.appleid.com','{"provider":"apple"}');
+update public.profiles set nickname='동의회원156' where id='15600000-0000-0000-0000-000000000002';
+update public.profiles set nickname='애플회원156' where id='15600000-0000-0000-0000-000000000007';
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"15600000-0000-0000-0000-000000000002","role":"authenticated"}';
+select throws_ok($$select public.admin_find_analytics_consent_member('15600000-0000-0000-0000-000000000001','15600000-0000-0000-0001-000000000001','동의회원156')$$,'42501',null,'앱은 회원 검색을 부를 수 없음');
+select throws_ok($$select public.admin_withdraw_analytics_consent_member('15600000-0000-0000-0000-000000000001','15600000-0000-0000-0001-000000000001','15600000-0000-0000-0000-000000000002',true,true)$$,'42501',null,'앱은 회원 ID 철회를 부를 수 없음');
+reset role;
+set local role service_role;
+select throws_ok($$select public.admin_find_analytics_consent_member('15600000-0000-0000-0000-000000000002',gen_random_uuid(),'동의회원156')$$,'42501','admin_required','운영자가 아니면 검색 거부');
+select throws_ok($$select public.admin_find_analytics_consent_member('15600000-0000-0000-0000-000000000001','15600000-0000-0000-0001-000000000001','  ')$$,'22023','invalid_search_query','빈 검색어 거부');
+select is(public.admin_find_analytics_consent_member('15600000-0000-0000-0000-000000000001','15600000-0000-0000-0001-000000000001','없는회원156'),null,'일치하는 회원이 없으면 null');
+select is(public.admin_find_analytics_consent_member('15600000-0000-0000-0000-000000000001','15600000-0000-0000-0001-000000000001',' 동의회원156 '),jsonb_build_object(
+  'user_id','15600000-0000-0000-0000-000000000002','nickname','동의회원156','provider',null,'email','agree156@test.invalid',
+  'usage_analysis','agreed','overseas_transfer','withdrawn'),'닉네임으로 찾고 동의했다 철회한 항목은 withdrawn');
+select is(public.admin_find_analytics_consent_member('15600000-0000-0000-0000-000000000001','15600000-0000-0000-0001-000000000001','AGREE156@test.invalid')->>'user_id','15600000-0000-0000-0000-000000000002','이메일은 대소문자와 관계없이 일치');
+select is(public.admin_find_analytics_consent_member('15600000-0000-0000-0000-000000000001','15600000-0000-0000-0001-000000000001','동의회원')->>'user_id',null,'닉네임 일부로는 찾지 않음');
+select is(public.admin_find_analytics_consent_member('15600000-0000-0000-0000-000000000001','15600000-0000-0000-0001-000000000001','never156@test.invalid') - 'user_id' - 'nickname' - 'provider' - 'email',
+  '{"usage_analysis":"withdrawn","overseas_transfer":"none"}'::jsonb,'동의한 적 없는 항목은 none');
+select is(public.admin_find_analytics_consent_member('15600000-0000-0000-0000-000000000001','15600000-0000-0000-0001-000000000001','애플회원156') - 'user_id' - 'nickname',
+  '{"provider":"apple","email":null,"usage_analysis":"none","overseas_transfer":"none"}'::jsonb,'Apple 회원은 이메일을 보여 주지 않음');
+reset role;
+select is((select subject_ids from private.admin_console_access_logs where resource='analytics_consent' order by id desc limit 1),array['15600000-0000-0000-0000-000000000007']::uuid[],'검색해 본 회원을 조회 기록에 남김');
+set local role service_role;
+select throws_ok($$select public.admin_find_analytics_consent_member('15600000-0000-0000-0000-000000000001','15600000-0000-0000-0001-000000000001','mail156@test.invalid')$$,'P0001','user_email_conflict','같은 이메일 계정이 둘이면 고르지 않음');
+select throws_ok($$select public.admin_withdraw_analytics_consent_member('15600000-0000-0000-0000-000000000002',gen_random_uuid(),'15600000-0000-0000-0000-000000000002',true,false)$$,'42501','admin_required','운영자가 아니면 철회 거부');
+select throws_ok($$select public.admin_withdraw_analytics_consent_member('15600000-0000-0000-0000-000000000001','15600000-0000-0000-0001-000000000001',gen_random_uuid(),true,false)$$,'P0002','user_not_found','없는 회원 ID');
+select throws_ok($$select public.admin_withdraw_analytics_consent_member('15600000-0000-0000-0000-000000000001','15600000-0000-0000-0001-000000000001','15600000-0000-0000-0000-000000000002',false,false)$$,'22023','invalid_analytics_consent','철회할 항목이 없으면 거부');
+select is(public.admin_withdraw_analytics_consent_member('15600000-0000-0000-0000-000000000001','15600000-0000-0000-0001-000000000001','15600000-0000-0000-0000-000000000002',true,false)
+  - 'user_id' - 'nickname' - 'provider' - 'email','{"usage_analysis":"withdrawn","overseas_transfer":"withdrawn"}'::jsonb,'철회 후 바뀐 상태를 돌려줌');
+reset role;
+select is((select count(*)::int from private.analytics_consent_logs where user_id='15600000-0000-0000-0000-000000000002' and source='operator' and item='usage_analysis'),2,'회원 ID 철회도 운영자 기록');
+select is((select count(*)::int from private.amplitude_deletion_jobs where user_id='15600000-0000-0000-0000-000000000002' and completed_at is null),1,'대기 중인 삭제 요청은 하나만 둠');
+
 -- 삭제 대기열 처리
 set local role service_role;
 select set_config('test.claim',(public.claim_amplitude_deletions()->>'claim_id'),true);

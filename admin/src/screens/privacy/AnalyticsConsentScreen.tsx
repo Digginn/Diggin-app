@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
-import { withdrawAnalyticsConsent, type AnalyticsConsentItems } from "../../api/moderation";
+import {
+  findAnalyticsConsentMember,
+  shortId,
+  withdrawAnalyticsConsent,
+  type AnalyticsConsentItems,
+  type AnalyticsConsentMember,
+  type AnalyticsConsentStatus,
+} from "../../api/moderation";
+import appleLogo from "../../assets/provider-apple.svg";
+import googleLogo from "../../assets/provider-google.svg";
+import kakaoLogo from "../../assets/provider-kakao.png";
 import { AdminBtn } from "../../components/AdminBtn";
 import { AdminIcon } from "../../components/AdminIcon";
 import { AdminSidebar } from "../../components/AdminSidebar";
@@ -12,6 +22,28 @@ import "./analytics-consent.css";
 
 const NO_ITEMS: AnalyticsConsentItems = { usage_analysis: false, overseas_transfer: false };
 const TEMPORARY_ERROR = "일시적인 오류로 처리하지 못했습니다. 다시 시도해 주세요.";
+const CONSENT_ITEMS = [
+  {
+    key: "usage_analysis",
+    title: "서비스 이용 기록 분석 동의",
+    description: "앱 이용 기록 분석을 중단합니다.",
+  },
+  {
+    key: "overseas_transfer",
+    title: "이용 기록의 국외 이전 동의",
+    description: "이용 기록의 국외 이전(미국 Amplitude)을 중단합니다.",
+  },
+] as const;
+const STATUS_LABELS: Record<AnalyticsConsentStatus, string> = {
+  agreed: "동의 중",
+  none: "미동의",
+  withdrawn: "철회 완료",
+};
+const PROVIDERS: Record<string, { label: string; logo: string }> = {
+  kakao: { label: "Kakao", logo: kakaoLogo },
+  google: { label: "Google", logo: googleLogo },
+  apple: { label: "Apple", logo: appleLogo },
+};
 
 export function AnalyticsConsentScreen({
   email: adminEmail,
@@ -20,8 +52,10 @@ export function AnalyticsConsentScreen({
   email: string;
   onLogout: () => Promise<void>;
 }) {
-  const [email, setEmail] = useState("");
+  const [query, setQuery] = useState("");
+  const [member, setMember] = useState<AnalyticsConsentMember | null>(null);
   const [items, setItems] = useState(NO_ITEMS);
+  const [isSearching, setIsSearching] = useState(false);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -35,21 +69,40 @@ export function AnalyticsConsentScreen({
     () => setToast((current) => ({ ...current, isVisible: false })),
     [],
   );
-  const canSubmit = Boolean(email.trim()) && (items.usage_analysis || items.overseas_transfer);
+  const selected = CONSENT_ITEMS.filter((item) => items[item.key]);
+  const canSubmit = member !== null && selected.length > 0;
+  const provider = member?.provider ? PROVIDERS[member.provider] : undefined;
 
   function showToast(message: string, variant: "success" | "error") {
     setToast((current) => ({ id: current.id + 1, message, variant, isVisible: true }));
   }
 
+  async function search() {
+    setIsSearching(true);
+    setError("");
+    try {
+      const found = await findAnalyticsConsentMember(query.trim());
+      setMember(found);
+      setItems(NO_ITEMS);
+      if (!found) setError("일치하는 회원이 없습니다.");
+    } catch (failure) {
+      setMember(null);
+      setItems(NO_ITEMS);
+      setError(errorMessage(failure));
+    } finally {
+      setIsSearching(false);
+    }
+  }
+
   async function withdraw() {
+    if (!member) return;
     setIsConfirmOpen(false);
     setIsSubmitting(true);
     setError("");
     try {
-      await withdrawAnalyticsConsent(email.trim(), items);
-      setEmail("");
+      setMember(await withdrawAnalyticsConsent(member.user_id, items));
       setItems(NO_ITEMS);
-      showToast("동의 철회 완료 · 분석 데이터 삭제 요청이 접수되었습니다.", "success");
+      showToast("동의 철회 완료 · 분석 데이터 삭제 요청 접수", "success");
     } catch (failure) {
       // 입력값 문제·없는 회원은 사유를, 그 밖의 실패는 시안의 일시 오류 안내를 보여 준다.
       setError(
@@ -64,88 +117,163 @@ export function AnalyticsConsentScreen({
   }
 
   return (
-    <div className="report-screen">
+    <div className="report-screen analytics-consent-screen">
       <AdminSidebar
         email={adminEmail}
         activePage="analytics-consent"
         reportsHref="#/reports"
         onLogout={onLogout}
       />
-      <main className="report-main">
-        <header className="report-page-header analytics-consent-header">
-          <div>
-            <h1>서비스 이용 기록 분석 동의 철회</h1>
-            <p className="report-page-description">
-              개인정보 처리방침에 따라 회원이 요청한 동의 항목의 철회를 처리합니다.
-              {error && (
+      <div className="analytics-consent-page">
+        <main className="report-main">
+          <header className="report-page-header analytics-consent-header">
+            <div>
+              <h1>분석 동의 철회</h1>
+              <p className="report-page-description">
+                개인정보 처리방침에 따라 회원이 요청한 동의 항목의 철회를 처리합니다.
+              </p>
+            </div>
+          </header>
+          <div className="analytics-consent-columns">
+            <form
+              className="analytics-consent-card analytics-consent-search"
+              noValidate
+              role="search"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (query.trim() && !isSearching && !isSubmitting) void search();
+              }}
+            >
+              <label className="analytics-consent-title" htmlFor="analytics-consent-query">
+                회원 검색
+              </label>
+              <div>
+                <div className="analytics-consent-search-row">
+                  <input
+                    id="analytics-consent-query"
+                    className={`analytics-consent-input ${error ? "analytics-consent-input--error" : ""}`}
+                    type="search"
+                    autoComplete="off"
+                    maxLength={320}
+                    placeholder="닉네임 또는 이메일로 검색해 주세요."
+                    value={query}
+                    disabled={isSubmitting}
+                    aria-invalid={Boolean(error)}
+                    aria-describedby={error ? "analytics-consent-error" : undefined}
+                    onChange={(event) => {
+                      setQuery(event.target.value);
+                      setError("");
+                    }}
+                  />
+                  <AdminBtn
+                    type="submit"
+                    variant={query.trim() && !isSubmitting ? "outline" : "disabled"}
+                    aria-busy={isSearching}
+                  >
+                    검색
+                  </AdminBtn>
+                </div>
+                {error && (
+                  <p id="analytics-consent-error" className="analytics-consent-error" role="alert">
+                    {error}
+                  </p>
+                )}
+              </div>
+            </form>
+            <section className="analytics-consent-card analytics-consent-detail">
+              {member && (
                 <>
-                  <br />
-                  직전 요청은 처리 중 오류로 완료되지 않았습니다.
+                  <div className="analytics-consent-section">
+                    <h2 className="analytics-consent-title">회원 정보</h2>
+                    <dl className="analytics-consent-member">
+                      <div>
+                        <dt>닉네임</dt>
+                        <dd className="analytics-consent-nickname">
+                          <strong>{member.nickname}</strong>
+                          {provider && (
+                            <>
+                              <span
+                                className={`analytics-consent-provider analytics-consent-provider--${member.provider}`}
+                              >
+                                <img src={provider.logo} alt="" />
+                              </span>
+                              <span className="analytics-consent-provider-label">
+                                {provider.label}
+                              </span>
+                            </>
+                          )}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>회원 ID</dt>
+                        <dd title={member.user_id}>{shortId(member.user_id)}</dd>
+                      </div>
+                      <div>
+                        <dt>이메일</dt>
+                        <dd className={member.email ? undefined : "analytics-consent-muted"}>
+                          {member.email ?? "Apple 계정은 확인 불가"}
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
+                  <hr className="analytics-consent-divider" />
                 </>
               )}
-            </p>
+              <fieldset className="analytics-consent-section analytics-consent-items">
+                <legend className="analytics-consent-title">철회할 동의</legend>
+                {CONSENT_ITEMS.map((item) => {
+                  const status = member?.[item.key];
+                  return (
+                    <div key={item.key} className="analytics-consent-item">
+                      <CheckOption
+                        title={item.title}
+                        description={item.description}
+                        checked={items[item.key]}
+                        disabled={status !== "agreed" || isSubmitting}
+                        onChange={(event) =>
+                          setItems({ ...items, [item.key]: event.target.checked })
+                        }
+                      />
+                      {status && (
+                        <span
+                          className={`analytics-consent-badge ${status === "agreed" ? "analytics-consent-badge--agreed" : ""}`}
+                        >
+                          {STATUS_LABELS[status]}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </fieldset>
+            </section>
           </div>
-        </header>
-        <form
-          className="analytics-consent-card"
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (canSubmit && !isSubmitting) setIsConfirmOpen(true);
-          }}
-        >
-          <label className="analytics-consent-label" htmlFor="analytics-consent-email">
-            회원 이메일
-          </label>
-          <input
-            id="analytics-consent-email"
-            className={`analytics-consent-input ${error ? "analytics-consent-input--error" : ""}`}
-            type="email"
-            autoComplete="off"
-            maxLength={320}
-            placeholder="철회를 요청한 회원의 가입 이메일을 입력해 주세요."
-            value={email}
-            disabled={isSubmitting}
-            aria-invalid={Boolean(error)}
-            aria-describedby={error ? "analytics-consent-error" : undefined}
-            onChange={(event) => setEmail(event.target.value)}
-          />
-          <fieldset className="analytics-consent-items" disabled={isSubmitting}>
-            <legend className="analytics-consent-label">철회할 동의</legend>
-            <CheckOption
-              title="서비스 이용 기록 분석 동의"
-              description="앱 이용 기록 분석을 중단합니다."
-              checked={items.usage_analysis}
-              onChange={(event) => setItems({ ...items, usage_analysis: event.target.checked })}
-            />
-            <CheckOption
-              title="이용 기록의 국외 이전 동의"
-              description="이용 기록의 국외 이전(미국 Amplitude)을 중단합니다."
-              checked={items.overseas_transfer}
-              onChange={(event) => setItems({ ...items, overseas_transfer: event.target.checked })}
-            />
-          </fieldset>
-          {error && (
-            <p id="analytics-consent-error" className="analytics-consent-error" role="alert">
-              {error}
-            </p>
+        </main>
+        <footer className="analytics-consent-bar">
+          <div className="analytics-consent-summary">
+            <strong>변경 사항 {selected.length}건</strong>
+            <span>
+              {selected.length
+                ? `분석 동의 ${selected.length}건 철회`
+                : "철회할 항목을 선택해 주세요."}
+            </span>
+          </div>
+          {isSubmitting ? (
+            <AdminBtn variant="disabled" aria-busy="true">
+              <span className="analytics-consent-loading">
+                <AdminIcon asset="button-loading" size={20} />
+              </span>
+              처리 중
+            </AdminBtn>
+          ) : (
+            <AdminBtn
+              variant={canSubmit ? "primary" : "disabled"}
+              onClick={() => setIsConfirmOpen(true)}
+            >
+              처리하기
+            </AdminBtn>
           )}
-          <div className="analytics-consent-actions">
-            {isSubmitting ? (
-              <AdminBtn variant="disabled" aria-busy="true">
-                <span className="analytics-consent-loading">
-                  <AdminIcon asset="button-loading" size={20} />
-                </span>
-                처리 중
-              </AdminBtn>
-            ) : (
-              <AdminBtn type="submit" variant={canSubmit ? "primary" : "disabled"}>
-                처리하기
-              </AdminBtn>
-            )}
-          </div>
-        </form>
-      </main>
+        </footer>
+      </div>
       <WithdrawConfirmDialog
         isOpen={isConfirmOpen}
         onCancel={() => setIsConfirmOpen(false)}
@@ -195,7 +323,7 @@ function WithdrawConfirmDialog({
       }}
     >
       <div className="logout-dialog__head">
-        <span className="logout-dialog__icon">
+        <span className="logout-dialog__icon analytics-consent-danger">
           <AdminIcon asset="dialog-unlock" size={22} />
         </span>
         <h2 id={titleId}>선택한 동의를 철회하시겠습니까?</h2>

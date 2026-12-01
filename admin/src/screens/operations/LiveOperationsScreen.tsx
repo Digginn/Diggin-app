@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   ACCOUNT_STATUS,
   REASONS,
+  shortId,
   type Member,
   type PageResult,
   type SanctionRecord,
@@ -221,10 +222,6 @@ function dateParts(value: string) {
     short,
     date: `${parts.year}.${parts.month}.${parts.day}`,
   };
-}
-
-function shortId(id: string) {
-  return id.replace(/^(.{4}).*(.{5})$/, "$1…$2");
 }
 
 function sanctionLabel(row: SanctionRecord) {

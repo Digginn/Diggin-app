@@ -154,8 +154,43 @@ begin
 end;
 $$;
 
+-- 운영자 철회 공통 처리. 고르지 않은 항목은 현재 상태를 유지한다.
+create or replace function private.withdraw_analytics_consent(
+  target_user uuid, actor uuid, withdraw_usage_analysis boolean, withdraw_overseas_transfer boolean
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  previous jsonb;
+  state jsonb;
+begin
+  if not coalesce(withdraw_usage_analysis or withdraw_overseas_transfer, false) then
+    raise exception 'invalid_analytics_consent' using errcode = '22023';
+  end if;
+  -- 읽기 전에 잠가야 앱에서 동시에 철회한 값을 덮어쓰지 않는다.
+  perform 1 from public.profiles where id = target_user for update;
+  if not found then
+    raise exception 'user_not_found' using errcode = 'P0002';
+  end if;
+  previous := private.analytics_consent_state(target_user);
+  state := private.record_analytics_consent(
+    target_user,
+    (previous ->> 'usage_analysis')::boolean and not coalesce(withdraw_usage_analysis, false),
+    (previous ->> 'overseas_transfer')::boolean and not coalesce(withdraw_overseas_transfer, false),
+    'operator', actor
+  );
+  -- 한 항목만 철회해도 수집이 멈춘다. 동의 이력이 없는 이전 빌드 수집분도 지워야 해 항상 삭제를 요청한다.
+  perform private.enqueue_amplitude_deletion(target_user, 'consent_withdrawn');
+  return state;
+end;
+$$;
+
 -- 이메일 철회 요청. 운영자는 요청 메일 주소로 회원을 찾는다. 같은 이메일 계정이 둘 이상이면 고르지 않고 거부한다.
 -- 관리자 화면에서 고른 항목만 철회한다(#233). 항목을 넘기지 않는 이전 호출은 두 항목을 모두 철회한다.
+-- 회원 검색 화면(#257) 배포 전 관리자 웹이 쓰는 계약이라 남겨 둔다.
 create or replace function private.admin_withdraw_analytics_consent(
   actor uuid, actor_session uuid, target_email text,
   withdraw_usage_analysis boolean default true, withdraw_overseas_transfer boolean default true
@@ -167,8 +202,6 @@ set search_path = ''
 as $$
 declare
   matches uuid[];
-  previous jsonb;
-  state jsonb;
 begin
   perform private.assert_moderator(actor, actor_session);
   if target_email is null or btrim(target_email) !~ '^[^[:space:]@]+@[^[:space:]@]+$' then
@@ -187,18 +220,113 @@ begin
   if cardinality(matches) > 1 then
     raise exception 'user_email_conflict' using errcode = 'P0001';
   end if;
-  -- 고르지 않은 항목은 현재 상태를 유지한다. 읽기 전에 잠가야 앱에서 동시에 철회한 값을 덮어쓰지 않는다.
-  perform 1 from public.profiles where id = matches[1] for update;
-  previous := private.analytics_consent_state(matches[1]);
-  state := private.record_analytics_consent(
-    matches[1],
-    (previous ->> 'usage_analysis')::boolean and not coalesce(withdraw_usage_analysis, false),
-    (previous ->> 'overseas_transfer')::boolean and not coalesce(withdraw_overseas_transfer, false),
-    'operator', actor
+  return jsonb_build_object('user_id', matches[1]) || private.withdraw_analytics_consent(
+    matches[1], actor, withdraw_usage_analysis, withdraw_overseas_transfer
   );
-  -- 한 항목만 철회해도 수집이 멈춘다. 동의 이력이 없는 이전 빌드 수집분도 지워야 해 항상 삭제를 요청한다.
-  perform private.enqueue_amplitude_deletion(matches[1], 'consent_withdrawn');
-  return jsonb_build_object('user_id', matches[1]) || state;
+end;
+$$;
+
+-- 관리자 화면의 항목별 상태. 동의했다가 철회한 항목은 withdrawn, 동의한 적 없으면 none이다.
+create or replace function private.analytics_consent_status(target_user uuid, consent_item text)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case
+    when (
+      select log.is_agreed from private.analytics_consent_logs as log
+      where log.user_id = target_user and log.item = consent_item
+      order by log.created_at desc, log.id desc limit 1
+    ) then 'agreed'
+    when exists (
+      select 1 from private.analytics_consent_logs as log
+      where log.user_id = target_user and log.item = consent_item and log.is_agreed
+    ) then 'withdrawn'
+    else 'none'
+  end;
+$$;
+
+-- Apple은 이메일 가리기로 받은 중계 주소일 수 있어 이메일을 보여 주지 않는다.
+create or replace function private.analytics_consent_member(target_user uuid)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'user_id', profile.id,
+    'nickname', profile.nickname,
+    'provider', account.raw_app_meta_data ->> 'provider',
+    'email', case when account.raw_app_meta_data ->> 'provider' = 'apple' then null else account.email end,
+    'usage_analysis', private.analytics_consent_status(profile.id, 'usage_analysis'),
+    'overseas_transfer', private.analytics_consent_status(profile.id, 'overseas_transfer')
+  )
+  from public.profiles as profile
+  join auth.users as account on account.id = profile.id
+  where profile.id = target_user;
+$$;
+
+-- 닉네임 또는 이메일 완전 일치(대소문자 무시)로 회원 1명을 찾는다(#257). 없으면 null이다.
+-- 닉네임에는 @가 들어갈 수 없어 닉네임과 이메일이 서로 겹치지 않는다.
+create or replace function private.admin_find_analytics_consent_member(
+  actor uuid, actor_session uuid, search_query text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  matches uuid[];
+begin
+  perform private.assert_moderator(actor, actor_session);
+  if search_query is null or btrim(search_query) = '' or length(search_query) > 320 then
+    raise exception 'invalid_search_query' using errcode = '22023';
+  end if;
+  select array_agg(profile.id) into matches
+  from public.profiles as profile
+  join auth.users as account on account.id = profile.id
+  where lower(profile.nickname) = lower(btrim(search_query))
+    or lower(account.email) = lower(btrim(search_query));
+  if matches is null then
+    return null;
+  end if;
+  if cardinality(matches) > 1 then
+    raise exception 'user_email_conflict' using errcode = 'P0001';
+  end if;
+  -- 이메일과 동의 상태를 보여 주므로 다른 관리자 조회처럼 누가 어떤 회원을 봤는지 남긴다.
+  insert into private.admin_console_access_logs (admin_id, resource, session_ip, subject_ids)
+  values (
+    actor, 'analytics_consent',
+    (select s.ip from auth.sessions as s where s.id = actor_session and s.user_id = actor),
+    array[matches[1]]
+  );
+  return private.analytics_consent_member(matches[1]);
+end;
+$$;
+
+-- 검색한 회원 ID로 철회하고 바뀐 회원 정보를 돌려준다(#257).
+create or replace function private.admin_withdraw_analytics_consent_member(
+  actor uuid, actor_session uuid, target_user uuid,
+  withdraw_usage_analysis boolean, withdraw_overseas_transfer boolean
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.assert_moderator(actor, actor_session);
+  if target_user is null then
+    raise exception 'user_not_found' using errcode = 'P0002';
+  end if;
+  perform private.withdraw_analytics_consent(
+    target_user, actor, withdraw_usage_analysis, withdraw_overseas_transfer
+  );
+  return private.analytics_consent_member(target_user);
 end;
 $$;
 
@@ -305,6 +433,31 @@ as $$
   );
 $$;
 
+create or replace function public.admin_find_analytics_consent_member(
+  actor uuid, actor_session uuid, search_query text
+)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$
+  select private.admin_find_analytics_consent_member(actor, actor_session, search_query);
+$$;
+
+create or replace function public.admin_withdraw_analytics_consent_member(
+  actor uuid, actor_session uuid, target_user uuid,
+  withdraw_usage_analysis boolean, withdraw_overseas_transfer boolean
+)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$
+  select private.admin_withdraw_analytics_consent_member(
+    actor, actor_session, target_user, withdraw_usage_analysis, withdraw_overseas_transfer
+  );
+$$;
+
 create or replace function public.claim_amplitude_deletions()
 returns jsonb
 language sql
@@ -326,6 +479,8 @@ $$;
 revoke execute on function private.analytics_consent_state(uuid), private.analytics_fully_agreed(jsonb),
   private.enqueue_amplitude_deletion(uuid, text),
   private.record_analytics_consent(uuid, boolean, boolean, text, uuid),
+  private.withdraw_analytics_consent(uuid, uuid, boolean, boolean),
+  private.analytics_consent_status(uuid, text), private.analytics_consent_member(uuid),
   private.enqueue_amplitude_deletion_on_profile_delete()
   from public, anon, authenticated, service_role;
 revoke execute on function private.get_analytics_consent(), public.get_analytics_consent(),
@@ -336,11 +491,19 @@ grant execute on function private.get_analytics_consent(), public.get_analytics_
   to authenticated;
 revoke execute on function private.admin_withdraw_analytics_consent(uuid, uuid, text, boolean, boolean),
   public.admin_withdraw_analytics_consent(uuid, uuid, text, boolean, boolean),
+  private.admin_find_analytics_consent_member(uuid, uuid, text),
+  public.admin_find_analytics_consent_member(uuid, uuid, text),
+  private.admin_withdraw_analytics_consent_member(uuid, uuid, uuid, boolean, boolean),
+  public.admin_withdraw_analytics_consent_member(uuid, uuid, uuid, boolean, boolean),
   private.claim_amplitude_deletions(), public.claim_amplitude_deletions(),
   private.finish_amplitude_deletions(uuid, boolean, text), public.finish_amplitude_deletions(uuid, boolean, text)
   from public, anon, authenticated;
 grant execute on function private.admin_withdraw_analytics_consent(uuid, uuid, text, boolean, boolean),
   public.admin_withdraw_analytics_consent(uuid, uuid, text, boolean, boolean),
+  private.admin_find_analytics_consent_member(uuid, uuid, text),
+  public.admin_find_analytics_consent_member(uuid, uuid, text),
+  private.admin_withdraw_analytics_consent_member(uuid, uuid, uuid, boolean, boolean),
+  public.admin_withdraw_analytics_consent_member(uuid, uuid, uuid, boolean, boolean),
   private.claim_amplitude_deletions(), public.claim_amplitude_deletions(),
   private.finish_amplitude_deletions(uuid, boolean, text), public.finish_amplitude_deletions(uuid, boolean, text)
   to service_role;
