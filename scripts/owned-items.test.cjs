@@ -49,6 +49,8 @@ test("소장 카드는 썸네일만 흰색 40%로 덮고 배지·선택 체크·
   assert.equal(tree.props.accessibilityLabel, "코트, 나의 소장템");
   tree.props.onPress();
   assert.equal(presses, 1);
+  const onLongPress = () => {};
+  assert.equal(Card({ ...props, onLongPress }).props.onLongPress, onLongPress);
   assert.equal(nodes(Card(props), "@/assets/images/icon-basket-check-white.svg").length, 0);
 });
 
@@ -62,8 +64,11 @@ test("그리드는 소장 여부를 카드에 전달하고, 탭을 다시 누르
     "@/components/ProductImageFiller": { onVisibleItemsChanged: () => {} },
   });
   const item = { id: "owned", name: "코트", price: 1, isOwned: true };
-  const tree = WishItemGrid({ items: [item] });
+  const longPressed = [];
+  const tree = WishItemGrid({ items: [item], onItemLongPress: (item) => longPressed.push(item) });
   assert.equal(tree.props.renderItem({ item }).props.isOwned, true);
+  tree.props.renderItem({ item }).props.onLongPress();
+  assert.deepEqual(longPressed, [item]);
   assert.equal(scrollTargets.length, 1);
   assert.equal(tree.props.ref, scrollTargets[0], "목록에 붙인 ref로 맨 위로 올린다");
 });

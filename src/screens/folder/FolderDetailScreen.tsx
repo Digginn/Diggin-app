@@ -63,7 +63,7 @@ type FolderDetailScreenProps = {
   onOpenItem?: (item: FolderDetailItem) => void;
   /** FLD-012 선택 모드. 있으면 상단을 선택 바로 바꾸고 카드를 탭하면 선택·해제한다. */
   selectedIds?: ReadonlySet<string>;
-  onStartSelect?: () => void;
+  onStartSelect?: (itemId?: string) => void;
   onToggleItem?: (item: FolderDetailItem) => void;
   onCancelSelect?: () => void;
   /** 선택 모드 하단 버튼 바. 자체적으로 하단 안전 영역을 띄운다. */
@@ -213,7 +213,7 @@ export function FolderDetailScreen({
                   accessibilityRole="button"
                   className="active:opacity-75"
                   hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-                  onPress={onStartSelect}
+                  onPress={() => onStartSelect()}
                 >
                   <Text className="text-gray-900 font-label-14">선택</Text>
                 </Pressable>
@@ -282,6 +282,11 @@ export function FolderDetailScreen({
                         : onOpenItem
                           ? () => onOpenItem(item)
                           : undefined
+                    }
+                    onLongPress={
+                      onStartSelect
+                        ? () => (isSelectMode ? onToggleItem?.(item) : onStartSelect(item.id))
+                        : undefined
                     }
                   />
                 ) : (

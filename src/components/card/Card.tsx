@@ -27,6 +27,8 @@ type CardProps = {
   /** FLD-004 나의 소장템 폴더 안에서는 배지만 붙이고 흰색 Dim은 끈다. */
   hasOwnedDim?: boolean;
   onPress?: () => void;
+  /** 길게 누르는 도중 선택 모드로 바뀌어도 유지해야 손을 뗄 때 onPress가 실행되지 않는다. */
+  onLongPress?: () => void;
   select?: CardSelectState;
   className?: string;
 };
@@ -40,6 +42,7 @@ export function Card({
   isOwned = false,
   hasOwnedDim = true,
   onPress,
+  onLongPress,
   select = "none",
   className,
 }: CardProps) {
@@ -49,15 +52,17 @@ export function Card({
   const thumbnail = suppliedSource && suppliedSource !== failedSource ? suppliedSource : undefined;
   const isSelectMode = select !== "none";
   const isSelected = select === "selected";
+  const isInteractive = Boolean(onPress || onLongPress);
 
   return (
     <Pressable
-      accessibilityRole={isSelectMode ? "checkbox" : onPress ? "button" : undefined}
+      accessibilityRole={isSelectMode ? "checkbox" : isInteractive ? "button" : undefined}
       accessibilityState={isSelectMode ? { checked: isSelected } : undefined}
-      accessibilityLabel={isOwned ? `${name}, 나의 소장템` : onPress ? name : undefined}
-      className={clsx("gap-2", onPress && "active:opacity-75", className)}
-      disabled={!onPress}
+      accessibilityLabel={isOwned ? `${name}, 나의 소장템` : isInteractive ? name : undefined}
+      className={clsx("gap-2", isInteractive && "active:opacity-75", className)}
+      disabled={!isInteractive}
       onPress={onPress}
+      onLongPress={onLongPress}
     >
       {thumbnail ? (
         <StyledImage
