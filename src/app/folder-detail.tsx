@@ -81,6 +81,8 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
   const backSwipeHandlers = useSelectionBack(selectedIds !== null, handleCancel, exitSelectMode);
 
   function handleMissingProducts(missingIds: readonly string[]) {
+    // 조회하는 동안 선택 모드를 끝냈으면 늦게 온 결과로 다시 알리지 않는다.
+    if (!selectedIdsRef.current) return;
     const remaining = [...(selectedIdsRef.current ?? [])].filter((id) => !missingIds.includes(id));
     if (remaining.length === 0) {
       exitSelectMode();
@@ -104,7 +106,14 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
         if (isMissingProductError(error)) {
           const existingIds = await fetchExistingProductIds(ids).catch(() => null);
           const missingIds = existingIds ? ids.filter((id) => !existingIds.has(id)) : [];
-          if (missingIds.length > 0) return handleMissingProducts(missingIds);
+          if (!selectedIdsRef.current) return;
+          if (missingIds.length > 0) {
+            handleMissingProducts(missingIds);
+            // 선택이 남으면 handleMissingProducts가 알리지 않아, 남은 아이템으로 다시 하라고 알린다.
+            if ([...(selectedIdsRef.current ?? [])].some((id) => !missingIds.includes(id)))
+              showToast(TOAST_MESSAGES.SELECT_ITEMS_UNAVAILABLE, "error");
+            return;
+          }
         }
         showToast(TOAST_MESSAGES.SELECT_DELETE_FAILED, "error");
       },

@@ -809,6 +809,7 @@ test("폴더 상세 삭제 실패 복구 중 바꾼 선택은 유지하고 사�
   let refCursor = 0;
   let removeCallbacks;
   let resolveLookup;
+  const toasts = [];
   const route = load("../src/app/folder-detail.tsx", {
     "react": {
       ...React,
@@ -850,8 +851,8 @@ test("폴더 상세 삭제 실패 복구 중 바꾼 선택은 유지하고 사�
     "@/components/Loading": { Spinner: "Spinner" },
     "@/components/modal": { ActionModal: "ActionModal" },
     "@/hooks/useFolders": { useFolders: () => ({}) },
-    "@/hooks/useToast": { useToast: () => () => {} },
-    "@/constants/messages": { TOAST_MESSAGES: {} },
+    "@/hooks/useToast": { useToast: () => (message) => toasts.push(message) },
+    "@/constants/messages": { TOAST_MESSAGES: { SELECT_ITEMS_UNAVAILABLE: "볼 수 없는 아이템" } },
     "@/screens/folder/components/FolderNameModal": { FolderNameModal: "FolderNameModal" },
     "@/screens/folder/constants/folderMessages": {
       FOLDER_MESSAGES: {},
@@ -891,4 +892,5 @@ test("폴더 상세 삭제 실패 복구 중 바꾼 선택은 유지하고 사�
   resolveLookup(new Set(["B", "C"]));
   await failing;
   assert.deepEqual([...screen().selectedIds], ["C"]);
+  assert.deepEqual(toasts, ["볼 수 없는 아이템"], "남은 아이템이 있어도 실패 이유를 알린다");
 });
