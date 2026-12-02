@@ -614,7 +614,7 @@ test("폴더 이름 모달은 공백 포함 30글자로 검증하고 초과 입�
             ];
           },
         };
-      if (name === "react-native") return { Text: "Text", View: "View" };
+      if (name === "react-native") return { Platform: { OS: "android" }, Text: "Text", View: "View" };
       if (name.endsWith("/Field")) return { TextField: "TextField", HelperText: "HelperText" };
       if (name.endsWith("/modal")) return { ActionModal: "ActionModal" };
       return require(name);
@@ -645,9 +645,12 @@ test("폴더 이름 모달은 공백 포함 30글자로 검증하고 초과 입�
   assert.equal(tree.props.isPrimaryDisabled, true);
   assert.equal(tree.props.scrimOpacity, 0.36);
   assert.equal(findAll(tree, "TextField")[0].props.value, "새 폴더");
+  assert.equal(findAll(tree, "TextField")[0].props.growsTo, 88);
+  assert.equal(findAll(tree, "TextField")[0].props.submitBehavior, "submit");
   assert.equal(findAll(tree, "Text").at(-1).props.children.join(""), "4/30");
-  findAll(tree, "TextField")[0].props.onChangeText("주말 데일리 코디템");
+  findAll(tree, "TextField")[0].props.onChangeText("주말\r\n데일리\u2028코디템");
   tree = render();
+  assert.equal(findAll(tree, "TextField")[0].props.value, "주말 데일리 코디템");
   assert.equal(findAll(tree, "Text").at(-1).props.children.join(""), "10/30");
   findAll(tree, "TextField")[0].props.onChangeText("  가족👨‍👩‍👧‍👦 여행  ");
   tree = render();
@@ -660,6 +663,7 @@ test("폴더 이름 모달은 공백 포함 30글자로 검증하고 초과 입�
   assert.equal(findAll(tree, "TextField")[0].props.value, longName);
   assert.equal(findAll(tree, "TextField")[0].props.isError, true);
   assert.equal(findAll(tree, "Text").at(-1).props.children.join(""), "31/30");
+  assert.match(findAll(tree, "Text").at(-1).props.className, /text-semantic-error/);
   assert.equal(tree.props.isPrimaryDisabled, true);
   await tree.props.primaryAction.onPress();
   assert.equal(submitted, undefined);
@@ -671,6 +675,7 @@ test("폴더 이름 모달은 공백 포함 30글자로 검증하고 초과 입�
   findAll(tree, "TextField")[0].props.onChangeText(`  ${maxName}  `);
   tree = render();
   assert.equal(findAll(tree, "Text").at(-1).props.children.join(""), "30/30");
+  assert.doesNotMatch(findAll(tree, "Text").at(-1).props.className, /text-semantic-error/);
   await tree.props.primaryAction.onPress();
   assert.equal(submitted, maxName);
   assert.equal(closed, true);
@@ -682,6 +687,7 @@ test("폴더 이름 모달은 공백 포함 30글자로 검증하고 초과 입�
   assert.equal(tree.props.isPrimaryDisabled, false);
   assert.equal(tree.props.keyboardGap, 24);
   assert.equal(tree.props.onShow, undefined);
+  assert.equal(findAll(tree, "TextField")[0].props.growsTo, 88);
   assert.equal(findAll(tree, "Text").at(-1).props.children.join(""), "6/30");
   findAll(tree, "TextField")[0].props.onChangeText(longName);
   tree = render({ initialName: "기존 폴더명" });

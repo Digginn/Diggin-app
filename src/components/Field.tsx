@@ -140,6 +140,7 @@ export function TextField({
   const isActive = isFocused || inputValue.length > 0;
   const scroll = useScrollIndicator();
   const isDisabled = props.editable === false;
+  const hasCustomScrollIndicator = !!growsTo && Platform.OS !== "ios" && Platform.OS !== "web";
   const borderClassName = isError
     ? "border-semantic-error"
     : isDisabled
@@ -174,20 +175,20 @@ export function TextField({
           onBlur?.(event);
         }}
         onChangeText={handleChangeText}
-        onContentSizeChange={growsTo ? scroll.handleContentSizeChange : props.onContentSizeChange}
+        onContentSizeChange={hasCustomScrollIndicator ? scroll.handleContentSizeChange : props.onContentSizeChange}
         onFocus={(event) => {
           setIsFocused(true);
           onFocus?.(event);
         }}
-        onLayout={growsTo ? scroll.handleLayout : props.onLayout}
-        onScroll={growsTo ? scroll.handleScroll : props.onScroll}
+        onLayout={hasCustomScrollIndicator ? scroll.handleLayout : props.onLayout}
+        onScroll={hasCustomScrollIndicator ? scroll.handleScroll : props.onScroll}
         placeholder={placeholder}
         placeholderTextColor={colors.gray[400]}
         textAlignVertical={growsTo ? "top" : props.textAlignVertical}
         value={inputValue}
       />
-      {/* iOS 는 입력칸이 자기 막대를 그리고 RN 에 끌 옵션이 없어서, 같이 그리면 막대가 둘이 된다. */}
-      {growsTo && Platform.OS !== "ios" ? <ScrollIndicator {...scroll.bar} /> : null}
+      {/* iOS와 웹은 입력칸이 기본 스크롤바를 그린다. */}
+      {hasCustomScrollIndicator ? <ScrollIndicator {...scroll.bar} /> : null}
     </View>
   );
 }

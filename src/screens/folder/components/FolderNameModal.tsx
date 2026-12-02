@@ -1,5 +1,5 @@
 import { type ReactNode, useRef, useState } from "react";
-import { Text, type TextInput, View } from "react-native";
+import { Platform, Text, type TextInput, View } from "react-native";
 import { splitGraphemes } from "unicode-segmenter/grapheme";
 
 import { HelperText, TextField } from "@/components/Field";
@@ -7,6 +7,7 @@ import { ActionModal } from "@/components/modal";
 
 const INITIAL_FOLDER_NAME = "새 폴더";
 const MAX_FOLDER_NAME_LENGTH = 30;
+const MAX_FOLDER_NAME_FIELD_HEIGHT = 88;
 // Android에서는 모달 창의 포커스가 준비된 뒤 입력 포커스를 요청해야 키보드가 열립니다.
 const INPUT_FOCUS_DELAY_MS = 200;
 
@@ -87,17 +88,23 @@ export function FolderNameModal({ initialName, onClose, onSubmit, overlay }: Fol
             accessibilityLabel={isEditing ? "수정한 폴더 이름" : "폴더 이름"}
             value={name}
             className="pr-16"
+            growsTo={MAX_FOLDER_NAME_FIELD_HEIGHT}
+            inputClassName={
+              Platform.OS === "web" ? "max-h-[66px] !leading-[22px] [field-sizing:content]" : undefined
+            }
             isError={isOverNameLimit || submitError !== null}
             onChangeText={(text) => {
-              setName(text);
+              setName(text.replace(/\r\n|[\r\n\u2028\u2029]/g, " "));
               setHasEditedName(true);
               setSubmitError(null);
             }}
             returnKeyType="done"
+            submitBehavior="submit"
+            blurOnSubmit
             onSubmitEditing={handleSubmit}
           />
           <View pointerEvents="none" className="absolute inset-y-0 right-4 justify-center">
-            <Text className="text-gray-600 font-note">
+            <Text className={`font-note ${isOverNameLimit ? "text-semantic-error" : "text-gray-600"}`}>
               {characterCount}/{MAX_FOLDER_NAME_LENGTH}
             </Text>
           </View>

@@ -162,11 +162,11 @@ begin
       folder_ids := folder_ids || jsonb_build_object(source_name, target_folder_id);
       continue;
     end if;
-    -- 기존 폴더는 현재 표시 이름을 재사용하고, CSV에서 새로 만드는 이름만 7자로 제한한다.
+    -- 기존 폴더는 현재 이름을 재사용한다. 신규 이름은 30자 안에서 배정한다.
     if mapping->'reuseExisting' = 'true'::jsonb then
       raise exception 'csv_folder_conflict' using errcode = '40001';
     end if;
-    if not private.folder_name_within_limit(final_name, 7) then
+    if not private.folder_name_within_limit(final_name, 30) then
       raise exception 'invalid_folder_mapping' using errcode = '22023';
     end if;
     -- 조회 뒤 다른 요청이 같은 후보 이름을 만들었으면 클라이언트가 최신 목록으로 다시 계산한다.

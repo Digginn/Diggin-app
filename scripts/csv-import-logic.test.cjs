@@ -309,14 +309,14 @@ test("기존 ALL 중복은 상품 정보를 건드리지 않고 누락 관계만
   assert.equal(repeated.duplicateCount, 1);
 });
 
-test("폴더명은 공통 7자 규칙으로 자르고 소장템 이름 충돌도 숫자로 해소한다", () => {
+test("30자 이하의 원본 이름을 그대로 쓰고 소장템 이름 충돌은 숫자로 해소한다", () => {
   const result = plan([
-    product({ 버킷명: " 맥북 파우치 16inch,삭스/레그워머 🧦,헤어핀/헤어밴드,나의 소장템 " }),
+    product({ 버킷명: " 여름휴가때입을거,맥북 파우치 16inch,삭스/레그워머 🧦,나의 소장템 " }),
   ]);
   assert.deepEqual(result.products[0].folderNames, [
-    "맥북 파우치",
-    "삭스/레그워머",
-    "헤어핀/헤어밴",
+    "여름휴가때입을거",
+    "맥북 파우치 16inch",
+    "삭스/레그워머 🧦",
     "나의 소장템2",
   ]);
   assert.equal(result.products[0].isOwned, false);
@@ -334,30 +334,40 @@ test("상품명·브랜드명은 NFC와 앞뒤 공백 제거 후 100자·30자�
   assert.equal(plan([product({ 브랜드명: " " })]).products[0].brand, null);
 });
 
-test("다른 원본 버킷의 7자 후보 충돌은 2부터 해소하고 같은 원본은 매핑을 재사용한다", () => {
+test("다른 원본 버킷의 30자 후보 충돌은 2부터 해소하고 같은 원본은 매핑을 재사용한다", () => {
+  const prefix = "가".repeat(30);
+  const firstSource = `${prefix}-첫 번째`;
+  const secondSource = `${prefix}-두 번째`;
+  const secondName = `${prefix.slice(1)}2`;
+  const thirdName = `${prefix.slice(1)}3`;
   const result = plan([
-    product({ 버킷명: "abcdefg-one,abcdefg-two,abcdef2" }),
-    product({ "버킷명": " abcdefg-one ,abcdefg-two", "상품 링크": "https://krw.example/item/2" }),
+    product({ 버킷명: `${firstSource},${secondSource},${secondName}` }),
+    product({ "버킷명": ` ${firstSource} ,${secondSource}`, "상품 링크": "https://krw.example/item/2" }),
   ]);
   assert.deepEqual(result.folderMappings, [
-    { sourceName: "abcdefg-one", folderName: "abcdefg" },
-    { sourceName: "abcdefg-two", folderName: "abcdef2" },
-    { sourceName: "abcdef2", folderName: "abcdef3" },
+    { sourceName: firstSource, folderName: prefix },
+    { sourceName: secondSource, folderName: secondName },
+    { sourceName: secondName, folderName: thirdName },
   ]);
-  assert.deepEqual(result.products[0].folderNames, ["abcdefg", "abcdef2", "abcdef3"]);
-  assert.deepEqual(result.products[1].folderNames, ["abcdefg", "abcdef2"]);
-  assert.deepEqual(result.foldersToCreate, ["abcdefg", "abcdef2", "abcdef3"]);
+  assert.deepEqual(result.products[0].folderNames, [prefix, secondName, thirdName]);
+  assert.deepEqual(result.products[1].folderNames, [prefix, secondName]);
+  assert.deepEqual(result.foldersToCreate, [prefix, secondName, thirdName]);
 });
 
-test("기존 폴더와 충돌 시 가장 작은 번호를 쓰고 두 자리 번호도 총 7자에 맞춘다", () => {
-  const rows = [product({ 버킷명: "abcdefg-long" })];
-  const first = plan(rows, { ...OPTIONS, existingFolderNames: ["abcdefg", "abcdef2", "abcdef4"] });
-  assert.equal(first.products[0].folderNames[0], "abcdef3");
+test("기존 폴더와 충돌 시 가장 작은 번호를 쓰고 두 자리 번호도 총 30자에 맞춘다", () => {
+  const prefix = "가".repeat(30);
+  const rows = [product({ 버킷명: `${prefix} 최신` })];
+  const numberedName = (number) => prefix.slice(0, 30 - String(number).length) + number;
+  const first = plan(rows, {
+    ...OPTIONS,
+    existingFolderNames: [prefix, numberedName(2), numberedName(4)],
+  });
+  assert.equal(first.products[0].folderNames[0], numberedName(3));
   const second = plan(rows, {
     ...OPTIONS,
-    existingFolderNames: ["abcdefg", ...Array.from({ length: 8 }, (_, i) => `abcdef${i + 2}`)],
+    existingFolderNames: [prefix, ...Array.from({ length: 8 }, (_, i) => numberedName(i + 2))],
   });
-  assert.equal(second.products[0].folderNames[0], "abcde10");
+  assert.equal(second.products[0].folderNames[0], numberedName(10));
   assert.equal(second.folderFailures.length, 0);
 });
 
@@ -434,12 +444,15 @@ test("45개에서 신규 버킷 7개 중 5개만 생성하고 기존 폴더는 �
 });
 
 test("잘린 이름이 기존 폴더와 같으면 번호를 붙이고 원본 일치는 기존 폴더로 보낸다", () => {
-  const result = plan([product({ 버킷명: "abcdefg-long,abcdefg,abcdef2" })], {
+  const prefix = "가".repeat(30);
+  const secondName = `${prefix.slice(1)}2`;
+  const thirdName = `${prefix.slice(1)}3`;
+  const result = plan([product({ 버킷명: `${prefix} 추가,${prefix},${secondName}` })], {
     ...OPTIONS,
-    existingFolderNames: ["abcdefg", "abcdef2"],
+    existingFolderNames: [prefix, secondName],
   });
-  assert.deepEqual(result.products[0].folderNames, ["abcdef3", "abcdefg", "abcdef2"]);
-  assert.deepEqual(result.foldersToCreate, ["abcdef3"]);
+  assert.deepEqual(result.products[0].folderNames, [thirdName, prefix, secondName]);
+  assert.deepEqual(result.foldersToCreate, [thirdName]);
 });
 
 test("긴 원본 버킷은 50개 한도에서도 저장된 현재 이름으로 재사용한다", () => {
@@ -455,10 +468,10 @@ test("긴 원본 버킷은 50개 한도에서도 저장된 현재 이름으로 �
   assert.deepEqual(result.folderFailures, []);
 });
 
-test("이모지·한글 조합을 중간에서 끊지 않고 모든 폴더 후보를 7자로 제한한다", () => {
+test("이모지 조합을 중간에서 끊지 않고 모든 폴더 후보를 30자로 제한한다", () => {
   const family = "👨‍👩‍👧‍👦";
-  const result = plan([product({ 버킷명: family.repeat(8) })]);
-  assert.equal(result.products[0].folderNames[0], family.repeat(7));
+  const result = plan([product({ 버킷명: family.repeat(31) })]);
+  assert.equal(result.products[0].folderNames[0], family.repeat(30));
 });
 
 test("50개 한도 초과는 상품과 성공한 관계·소장 상태를 유지하고 실패 관계만 수집한다", () => {
@@ -498,20 +511,23 @@ test("50개 한도 초과는 상품과 성공한 관계·소장 상태를 유지
 });
 
 test("동일 Import 재시도는 이전 매핑을 유지하고 남은 폴더 관계만 계획한다", () => {
-  const rows = [product({ 버킷명: "abcdefg-first,abcdefg-second" })];
-  const original = plan(rows, { ...OPTIONS, existingFolderNames: ["abcdefg"] });
+  const prefix = "가".repeat(30);
+  const secondName = `${prefix.slice(1)}2`;
+  const thirdName = `${prefix.slice(1)}3`;
+  const rows = [product({ 버킷명: `${prefix}-first,${prefix}-second` })];
+  const original = plan(rows, { ...OPTIONS, existingFolderNames: [prefix] });
   const replay = plan(rows, {
     ...OPTIONS,
-    existingFolderNames: ["abcdefg", "abcdef2"],
+    existingFolderNames: [prefix, secondName],
     previousFolderMappings: original.folderMappings,
     existingProducts: [
-      { id: "existing", url: rows[0]["상품 링크"], folderNames: ["abcdef2"], isOwned: false },
+      { id: "existing", url: rows[0]["상품 링크"], folderNames: [secondName], isOwned: false },
     ],
   });
   assert.equal(replay.newProductCount, 0);
-  assert.deepEqual(replay.foldersToCreate, ["abcdef3"]);
+  assert.deepEqual(replay.foldersToCreate, [thirdName]);
   assert.deepEqual(replay.existingProductUpdates, [
-    { productId: "existing", addFolderNames: ["abcdef3"], addOwnedFolder: false },
+    { productId: "existing", addFolderNames: [thirdName], addOwnedFolder: false },
   ]);
   assert.deepEqual(replay.folderMappings, original.folderMappings);
 });
