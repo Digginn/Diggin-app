@@ -154,7 +154,7 @@ export async function importCsv(
   }
   let isFolderLimitConfirmed = false;
 
-  // 폴더 이름이 조회 이후 바뀌면 전체 트랜잭션이 취소된다. 최신 목록으로 최대 두 번 재계산한다.
+  // 조회한 폴더가 바뀌거나 삭제되면 최신 목록으로 최대 두 번 재계산한다.
   for (let attempt = 0; attempt < 3; attempt++) {
     const { data: folders, error: folderError } = await supabase
       .from("folders")
@@ -162,12 +162,13 @@ export async function importCsv(
       .eq("user_id", auth.user.id)
       .eq("kind", "custom");
     if (folderError) throw folderError;
+    const existingFolderNames = folders.map((folder) => folder.name);
     const prepared = prepareCsvImport(
       { name: asset.name, bytes },
       {
         ...options,
         importedAt: pending.importedAt,
-        existingFolderNames: folders.map((folder) => folder.name),
+        existingFolderNames,
         previousFolderMappings: folders.flatMap((folder) =>
           folder.csv_source_name === null
             ? []
@@ -195,7 +196,11 @@ export async function importCsv(
             userId: auth.user.id,
             totalCount: plan.totalCount,
             products: plan.products,
-            folderMappings: plan.folderMappings,
+            folderMappings: plan.folderMappings.map((mapping) =>
+              existingFolderNames.includes(mapping.folderName)
+                ? { ...mapping, reuseExisting: true }
+                : mapping,
+            ),
             failures: plan.failures,
             duplicates: plan.duplicates,
           } satisfies Json,

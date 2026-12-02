@@ -56,9 +56,10 @@ private  API에 노출하지 않는 곳. 앱은 RPC로만 접근한다.
 
 ### 3-3. 글자 수와 문자열
 
-- 화면 기준 글자 수는 `private.char_count(text)`로 센다. 앱(unicode-segmenter)과 같게 👍🏻, 가족 이모지, 국기, 1️⃣ 같은 키캡을 1자로 센다. 폴더명·게시글·투표 질문·댓글에 쓴다.
+- 폴더명은 앱에 고정된 `unicode-segmenter`와 같은 확장 자소 경계 규칙을 쓰는 `private.folder_name_within_limit(text, integer)`로 검사한다. 앱의 `trim()`과 같은 앞뒤 공백을 제거한 뒤 NFC로 정규화한다. 기존에 저장된 이름은 보존하고, 새 폴더와 이름 변경부터 적용한다. 라이브러리 버전 변경 시 `node scripts/generate-folder-grapheme-data.mjs`로 DB 속성 데이터를 갱신한다.
+- 게시글·투표 질문·댓글은 `private.char_count(text)`로 센다. 👍🏻, 가족 이모지, 국기, 1️⃣ 같은 키캡을 1자로 센다.
 - 상품명·브랜드명은 명세가 "NFC 정규화 후 문자 수"라서 `char_length`로 센다.
-- 사용자 입력 문자열은 before insert/update 트리거에서 `normalize(btrim(...), NFC)`로 정리한 뒤 제약으로 검사한다(예: `private.normalize_folder_name()`).
+- 사용자 입력 문자열은 before insert/update 트리거에서 `normalize(btrim(...), NFC)`로 정리한다. 폴더의 `private.normalize_folder_name()`은 같은 트리거에서 글자 수도 검사한다.
 
 ### 3-4. 마이그레이션과 데이터
 

@@ -86,6 +86,12 @@ select is((select count(*)::text from public.folders), current_setting('test.fol
 select throws_ok($$select public.import_csv(gen_random_uuid(), pg_temp.csv_plan('[]',
   '[{"sourceName":"abcdefg-long","folderName":"abcdefg"}]'))$$, '40001', 'csv_folder_conflict', '조회 뒤 폴더 이름이 바뀌면 최신 매핑을 요청한다');
 delete from public.folders where csv_source_name='abcdefg-long';
+select throws_ok($$select public.import_csv(gen_random_uuid(), pg_temp.csv_plan('[]',
+  '[{"sourceName":"abcdefg-long","folderName":"가을에 입을 데일리 코디템","reuseExisting":true}]'))$$,
+  '40001', 'csv_folder_conflict', '조회 뒤 긴 기존 폴더를 삭제하면 최신 목록에서 재계산을 요청한다');
+select throws_ok($$select public.import_csv(gen_random_uuid(), pg_temp.csv_plan('[]',
+  '[{"sourceName":"abcdefg-long","folderName":"abcdefg","reuseExisting":"true"}]'))$$,
+  '22023', 'invalid_folder_mapping', '기존 폴더 표시에는 JSON 불리언만 허용한다');
 select lives_ok($$select public.import_csv(gen_random_uuid(), pg_temp.csv_plan(
   '[{"rowNumber":2,"name":"삭제 후","url":"https://shop.test/renamed","savedAt":"2026-10-12T00:00:00Z","isOwned":false,"sourceFolderNames":["abcdefg-long"]}]',
   '[{"sourceName":"abcdefg-long","folderName":"abcdefg"}]'))$$, '폴더를 삭제한 뒤 재업로드하면 다시 만들 수 있다');

@@ -175,7 +175,7 @@ test("새 요청으로 재업로드해도 저장된 원본 버킷의 폴더를 �
   });
   await run();
   assert.deepEqual(calls[0].import_plan.folderMappings, [
-    { sourceName: "abcdefg-long", folderName: "바꾼이름" },
+    { sourceName: "abcdefg-long", folderName: "바꾼이름", reuseExisting: true },
   ]);
   assert.deepEqual(calls[0].import_plan.products[0].folderNames, ["바꾼이름"]);
 });
@@ -307,6 +307,27 @@ test("서버가 동시 폴더 이름 충돌을 알리면 최신 폴더 목록으
   assert.equal(calls[0].request_id, calls[1].request_id);
   assert.equal(calls[0].import_plan.folderMappings[0].folderName, "abcdefg");
   assert.equal(calls[1].import_plan.folderMappings[0].folderName, "abcdef2");
+});
+
+test("재사용할 긴 폴더가 삭제되면 같은 요청에서 새 폴더명으로 다시 계산한다", async () => {
+  const oldName = "가을에 입을 데일리 코디템";
+  const { run, calls } = setup({
+    folders: (attempt) => (attempt === 0 ? [oldName] : []),
+    sources: { [oldName]: "abcdefg-long" },
+    rpc: (_, attempt) =>
+      attempt === 1
+        ? { data: null, error: { code: "40001", message: "csv_folder_conflict" } }
+        : { data: { importedCount: 1, excludedProducts: [], folderFailures: [] }, error: null },
+  });
+  const result = await run();
+  assert.equal(result.importedCount, 1);
+  assert.equal(calls[0].request_id, calls[1].request_id);
+  assert.deepEqual(calls[0].import_plan.folderMappings, [
+    { sourceName: "abcdefg-long", folderName: oldName, reuseExisting: true },
+  ]);
+  assert.deepEqual(calls[1].import_plan.folderMappings, [
+    { sourceName: "abcdefg-long", folderName: "abcdefg" },
+  ]);
 });
 
 test("폴더 한도로 제외된 원본도 서버에 전달하고 경고를 상품 실패로 바꾸지 않는다", async () => {

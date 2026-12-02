@@ -140,6 +140,7 @@ begin
     if source_name is null or btrim(source_name) = '' or source_name <> normalize(btrim(source_name), NFC)
       or final_name is null or final_name = '' or final_name <> normalize(btrim(final_name), NFC)
       or final_name = '나의 소장템'
+      or (mapping ? 'reuseExisting' and jsonb_typeof(mapping->'reuseExisting') <> 'boolean')
       or folder_ids ? source_name or folder_errors ? source_name then
       raise exception 'invalid_folder_mapping' using errcode = '22023';
     end if;
@@ -162,7 +163,10 @@ begin
       continue;
     end if;
     -- 기존 폴더는 현재 표시 이름을 재사용하고, CSV에서 새로 만드는 이름만 7자로 제한한다.
-    if private.char_count(final_name) > 7 then
+    if mapping->'reuseExisting' = 'true'::jsonb then
+      raise exception 'csv_folder_conflict' using errcode = '40001';
+    end if;
+    if not private.folder_name_within_limit(final_name, 7) then
       raise exception 'invalid_folder_mapping' using errcode = '22023';
     end if;
     -- 조회 뒤 다른 요청이 같은 후보 이름을 만들었으면 클라이언트가 최신 목록으로 다시 계산한다.
