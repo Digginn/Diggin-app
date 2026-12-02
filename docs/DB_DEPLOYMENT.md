@@ -90,7 +90,7 @@ PR #262의 `20261130150035_add_products_to_folders.sql`이 먼저 적용되어 P
 
 CI에서 `python3 scripts/validate_csv_migration_recovery.py --analytics-consent`로 누락 이력을 임시 DB에 재현하고 실제 배포 스크립트로 복구한 뒤 전체 pgTAP·lint·Advisors를 검증한다.
 
-복구 PR을 승인·병합해 새 develop 배포를 실행한 뒤 분석 동의 버전의 원격 적용 이력과 Auth·Edge Functions 후속 배포 성공을 확인한다. 기존 실패 실행은 수정 전 스크립트를 사용한다.
+사용자 지시에 따라 복구 PR #267에 팀원 승인 예외를 적용한다. CI 통과 후 develop에 병합해 새 배포를 실행하고, 분석 동의 버전의 원격 적용 이력과 Auth·Edge Functions 후속 배포 성공을 확인한다. 기존 실패 실행은 수정 전 스크립트를 사용한다.
 
 ## 실패했을 때
 
