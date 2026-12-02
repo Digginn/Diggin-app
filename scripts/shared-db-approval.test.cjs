@@ -9,6 +9,7 @@ const script = workflow.match(/          script: \|\r?\n([\s\S]*?)(?=\r?\n      
   .replace(/^ {12}/gm, "");
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 const guard = new AsyncFunction("github", "context", "core", script);
+const analyticsRecoveryBranch = "fix/257-analytics-consent-migration-recovery";
 
 test("지정된 사용자 승인 예외만 허용하고 다른 PR·직접 push의 승인 검사를 유지한다", async () => {
   for (const scenario of [
@@ -34,6 +35,13 @@ test("지정된 사용자 승인 예외만 허용하고 다른 PR·직접 push�
     { number: 190, head: "fix/189-shared-db-migration-recovery", sha: "other-commit", allowed: false },
     { number: 190, head: "fix/189-shared-db-migration-recovery", base: "main", allowed: false },
     { number: 191, head: "fix/189-shared-db-migration-recovery", allowed: false },
+    { number: 267, head: analyticsRecoveryBranch, allowed: true },
+    { number: 267, head: "other-branch", allowed: false },
+    { number: 267, head: analyticsRecoveryBranch, owner: "other-owner", allowed: false },
+    { number: 267, head: analyticsRecoveryBranch, merged: false, allowed: false },
+    { number: 267, head: analyticsRecoveryBranch, sha: "other-commit", allowed: false },
+    { number: 267, head: analyticsRecoveryBranch, base: "main", allowed: false },
+    { number: 268, head: analyticsRecoveryBranch, allowed: false },
   ]) {
     const owner = scenario.owner ?? "Digginn";
     const failures = [];
