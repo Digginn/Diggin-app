@@ -11,6 +11,8 @@ from deploy_shared_db import (
     ANALYTICS_CONSENT_BASELINE,
     ANALYTICS_CONSENT_RECOVERY,
     CSV_RECOVERY,
+    FOLDER_NAME_BASELINE,
+    FOLDER_NAME_RECOVERY,
     NOTICE_BASELINE,
     NOTICE_RECOVERY,
     PROFANITY_BASELINE,
@@ -21,7 +23,7 @@ from deploy_shared_db import (
 )
 
 
-def validate(profanity=False, notices=False, analytics_consent=False):
+def validate(profanity=False, notices=False, analytics_consent=False, folder_name=False):
     root = Path(__file__).resolve().parent.parent
     baseline = PROFANITY_BASELINE if profanity else RECOVERY_BASELINE
     recovery = PROFANITY_RECOVERY if profanity else CSV_RECOVERY
@@ -29,6 +31,8 @@ def validate(profanity=False, notices=False, analytics_consent=False):
         baseline, recovery = NOTICE_BASELINE, NOTICE_RECOVERY
     if analytics_consent:
         baseline, recovery = ANALYTICS_CONSENT_BASELINE, ANALYTICS_CONSENT_RECOVERY
+    if folder_name:
+        baseline, recovery = FOLDER_NAME_BASELINE, FOLDER_NAME_RECOVERY
     with tempfile.TemporaryDirectory(prefix="diggin-csv-recovery-") as temporary:
         workdir = Path(temporary)
         project = workdir / "supabase"
@@ -91,5 +95,6 @@ if __name__ == "__main__":
     mode.add_argument("--profanity", action="store_true", help="Reproduce the direct-block-first history")
     mode.add_argument("--notices", action="store_true", help="Reproduce the admin-console-first history")
     mode.add_argument("--analytics-consent", action="store_true", help="Reproduce the bulk-folder-add-first history")
+    mode.add_argument("--folder-name", action="store_true", help="Reproduce the bulk-folder-move/remove-first history")
     args = parser.parse_args()
-    validate(args.profanity, args.notices, args.analytics_consent)
+    validate(args.profanity, args.notices, args.analytics_consent, args.folder_name)
