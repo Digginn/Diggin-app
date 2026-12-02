@@ -553,6 +553,7 @@ test("폴더 상세는 3열·정렬·카드 동작을 유지하고 오류 화면
   const appBar = React.Children.toArray(tree.props.children).find(
     (node) => node.props.isTitleLeftAligned,
   );
+  assert.equal(appBar.props.isTitleWrapping, true);
   const headerButtons = React.Children.toArray(appBar.props.right.props.children);
   assert.equal(headerButtons.length, 2);
   assert.equal(headerButtons[1].props.accessibilityLabel, "폴더 상세 더보기");
@@ -597,6 +598,7 @@ test("폴더 상세는 3열·정렬·카드 동작을 유지하고 오류 화면
   assert.equal(menu.props.placement, "header");
   assert.equal(menu.props.anchor.x, 311);
   assert.equal(menu.props.anchor.y, 50);
+  assert.equal(menu.props.anchor.height, 48);
   menu.props.onEdit();
   menu.props.onDelete();
   assert.equal(edited, true);

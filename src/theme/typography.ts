@@ -36,6 +36,8 @@ export const typography = {
   "name-s": { weight: "Medium", size: 10, ratio: 1.2 },
 
   "nickname": { weight: "Bold", size: 14, ratio: 1.5, tracking: -1 },
+  "folder-name": { weight: "Bold", size: 14, ratio: 1.5, tracking: -1 },
+  "folder-name-compact": { weight: "Bold", size: 12, ratio: 1.5, tracking: -1 },
   "note": { weight: "Regular", size: 13, ratio: 1.4, tracking: -1 },
   "meta": { weight: "Medium", size: 12, ratio: 1.4, tracking: -2 },
   "tag": { weight: "Medium", size: 11, ratio: 1.5, tracking: -1 },

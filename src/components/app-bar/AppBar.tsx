@@ -25,6 +25,7 @@ type AppBarProps = {
   logo?: ReactNode;
   onBack?: () => void;
   isTitleLeftAligned?: boolean;
+  isTitleWrapping?: boolean;
   backIcon?: SvgIcon;
   backIconSize?: number;
   colorScheme?: "light" | "dark";
@@ -41,6 +42,7 @@ function AppBarRoot({
   logo,
   onBack,
   isTitleLeftAligned = false,
+  isTitleWrapping = false,
   backIcon = IconBack,
   backIconSize = 48,
   colorScheme = "light",
@@ -54,8 +56,11 @@ function AppBarRoot({
 
   return (
     <View className={isDark ? "bg-gray-1000" : "bg-gray-0"} style={{ paddingTop: insets.top }}>
-      <View className="relative flex-row items-center" style={{ height: BAR_HEIGHT }}>
-        <View className="absolute left-0 h-full justify-center">
+      <View
+        className={`relative flex-row ${isTitleWrapping ? "min-h-12 items-start" : "items-center"}`}
+        style={isTitleWrapping ? undefined : { height: BAR_HEIGHT }}
+      >
+        <View className={isTitleWrapping ? "shrink-0" : "absolute left-0 h-full justify-center"}>
           {left === "back" && (
             <IconButton
               icon={backIcon}
@@ -75,16 +80,24 @@ function AppBarRoot({
 
         <View
           pointerEvents="none"
-          className={`absolute h-full justify-center ${isTitleLeftAligned ? "items-start" : "items-center"}`}
-          style={{
-            left: isTitleLeftAligned ? 48 : SIDE_SLOT,
-            right: isTitleLeftAligned ? SIDE_SLOT + 12 : SIDE_SLOT,
-          }}
+          className={
+            isTitleWrapping
+              ? "min-h-12 min-w-0 flex-1 justify-center"
+              : `absolute h-full justify-center ${isTitleLeftAligned ? "items-start" : "items-center"}`
+          }
+          style={
+            isTitleWrapping
+              ? undefined
+              : {
+                  left: isTitleLeftAligned ? 48 : SIDE_SLOT,
+                  right: isTitleLeftAligned ? SIDE_SLOT + 12 : SIDE_SLOT,
+                }
+          }
         >
           {progress === undefined ? (
             title ? (
               <Text
-                numberOfLines={1}
+                numberOfLines={isTitleWrapping ? undefined : 1}
                 className={`${isDark ? "text-gray-0" : "text-gray-900"} ${titleClassName ?? (isTitleLeftAligned ? "font-h2" : isDark ? "font-label-20-medium" : "font-label-20")}`}
               >
                 {title}
@@ -106,7 +119,15 @@ function AppBarRoot({
           )}
         </View>
 
-        <View className="absolute right-3 h-full flex-row items-center">{right}</View>
+        <View
+          className={
+            isTitleWrapping
+              ? "shrink-0 flex-row items-center pr-3"
+              : "absolute right-3 h-full flex-row items-center"
+          }
+        >
+          {right}
+        </View>
       </View>
     </View>
   );

@@ -169,6 +169,7 @@ export function FolderDetailScreen({
         <AppBar
           title={folderName}
           isTitleLeftAligned
+          isTitleWrapping
           onBack={onBack}
           right={
             <>
@@ -295,7 +296,7 @@ export function FolderDetailScreen({
       {isMenuOpen && (
         <FolderMenu
           placement="header"
-          anchor={{ x: width - 64, y: insets.top, width: 48, height: 56 }}
+          anchor={{ x: width - 64, y: insets.top, width: 48, height: 48 }}
           onClose={() => setIsMenuOpen(false)}
           onEdit={onEditFolder}
           onDelete={onDeleteFolder}
