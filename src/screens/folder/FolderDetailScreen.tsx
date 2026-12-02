@@ -1,8 +1,9 @@
 import { type ImageSource } from "expo-image";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
   FlatList,
+  type GestureResponderHandlers,
   Keyboard,
   Pressable,
   RefreshControl,
@@ -21,6 +22,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { onVisibleItemsChanged } from "@/components/ProductImageFiller";
 import { REFRESH_TINT, RefreshArea } from "@/components/RefreshArea";
 import { WishLevel } from "@/components/WishLevel";
+import { SelectModeBar } from "@/screens/all/components/SelectModeBar";
 import type { WishLevelKey } from "@/types/wish-item";
 
 import { FolderMenu } from "./components/FolderMenu";
@@ -59,6 +61,14 @@ type FolderDetailScreenProps = {
   onEditFolder?: () => void;
   onDeleteFolder?: () => void;
   onOpenItem?: (item: FolderDetailItem) => void;
+  /** FLD-012 선택 모드. 있으면 상단을 선택 바로 바꾸고 카드를 탭하면 선택·해제한다. */
+  selectedIds?: ReadonlySet<string>;
+  onStartSelect?: () => void;
+  onToggleItem?: (item: FolderDetailItem) => void;
+  onCancelSelect?: () => void;
+  /** 선택 모드 하단 버튼 바. 자체적으로 하단 안전 영역을 띄운다. */
+  footer?: ReactNode;
+  panHandlers?: GestureResponderHandlers;
 };
 
 const SEARCH_DELAY_MS = 300;
@@ -92,7 +102,14 @@ export function FolderDetailScreen({
   onEditFolder,
   onDeleteFolder,
   onOpenItem,
+  selectedIds,
+  onStartSelect,
+  onToggleItem,
+  onCancelSelect,
+  footer,
+  panHandlers,
 }: FolderDetailScreenProps) {
+  const isSelectMode = selectedIds !== undefined;
   const [isSearching, setIsSearching] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState("");
@@ -117,9 +134,11 @@ export function FolderDetailScreen({
   ];
 
   return (
-    <SafeAreaView edges={["bottom"]} className="flex-1 bg-gray-0">
+    <SafeAreaView edges={footer ? [] : ["bottom"]} className="flex-1 bg-gray-0" {...panHandlers}>
       <StatusBar style="dark" />
-      {isSearching ? (
+      {isSelectMode ? (
+        <SelectModeBar selectedCount={selectedIds.size} onCancel={() => onCancelSelect?.()} />
+      ) : isSearching ? (
         <SearchBar
           value={searchQuery}
           onChangeText={setSearchQuery}
@@ -182,11 +201,28 @@ export function FolderDetailScreen({
       ) : (
         <>
           <View className="gap-2 px-4 pt-4">
-            <Text className="text-gray-1000 font-label-12-semibold">
-              {hasSearchResults ? "검색된 아이템" : "저장한 아이템"}{" "}
-              {(hasSearchResults ? items.length : savedItemCount).toLocaleString("ko-KR")}개
-            </Text>
-            <View className="h-12 flex-row items-center justify-between">
+            <View className="h-[21px] flex-row items-center justify-between">
+              <Text className="text-gray-1000 font-label-12-semibold">
+                {hasSearchResults ? "검색된 아이템" : "저장한 아이템"}{" "}
+                {(hasSearchResults ? items.length : savedItemCount).toLocaleString("ko-KR")}개
+              </Text>
+              {/* ALL과 같이 아이템이 있을 때만 두고, 선택 중에는 상단 바가 취소를 맡는다. */}
+              {onStartSelect && !isSelectMode && items.length > 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  className="active:opacity-75"
+                  hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
+                  onPress={onStartSelect}
+                >
+                  <Text className="text-gray-900 font-label-14">선택</Text>
+                </Pressable>
+              ) : null}
+            </View>
+            {/* FLD-012 선택 중에는 위시레벨 필터와 정렬을 막는다. */}
+            <View
+              className="h-12 flex-row items-center justify-between"
+              pointerEvents={isSelectMode ? "none" : "auto"}
+            >
               <View className="h-12 justify-center">
                 {isOwnedFolder ? null : (
                   <WishLevel
@@ -215,6 +251,7 @@ export function FolderDetailScreen({
               className="flex-1"
               numColumns={3}
               data={rows}
+              extraData={selectedIds}
               keyExtractor={(item, index) => item?.id ?? `filler-${index}`}
               columnWrapperClassName="gap-3"
               contentContainerClassName="gap-5 px-4 pb-6"
@@ -235,7 +272,16 @@ export function FolderDetailScreen({
                     {...item}
                     hasOwnedDim={!isOwnedFolder}
                     className="flex-1"
-                    onPress={onOpenItem ? () => onOpenItem(item) : undefined}
+                    select={
+                      isSelectMode ? (selectedIds.has(item.id) ? "selected" : "unselected") : "none"
+                    }
+                    onPress={
+                      isSelectMode
+                        ? () => onToggleItem?.(item)
+                        : onOpenItem
+                          ? () => onOpenItem(item)
+                          : undefined
+                    }
                   />
                 ) : (
                   <View className="flex-1" />
@@ -245,6 +291,7 @@ export function FolderDetailScreen({
           </RefreshArea>
         </>
       )}
+      {footer}
       {isMenuOpen && (
         <FolderMenu
           placement="header"
