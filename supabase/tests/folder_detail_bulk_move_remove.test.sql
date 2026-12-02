@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(17);
+select plan(19);
 
 insert into auth.users (id, email) values
   ('26400000-0000-0000-0000-000000000001', 'move-a@test.dev'),
@@ -110,6 +110,17 @@ select lives_ok(
   '다른 일반 폴더 소속이 없으면 유지 여부 없이 소장템으로 옮긴다'
 );
 
+-- 다른 기기에서 이미 원래 폴더에서 빠진 상품을 옛 목록에서 옮겨도 다른 소속을 건드리지 않는다.
+select public.add_products_to_folders(array[p1], array[target]) from ids;
+select lives_ok(
+  $$ select public.move_products_to_folder(array[p1], source, owned, false) from ids $$,
+  '원래 폴더에 없는 상품을 옮기는 요청도 실패하지 않는다'
+);
+select ok(
+  exists (select 1 from public.product_folders pf join ids on pf.product_id = ids.p1 and pf.folder_id = ids.target),
+  '원래 폴더에 없던 상품은 다른 일반 폴더 소속이 지워지지 않는다'
+);
+
 select lives_ok(
   $$ select public.remove_products_from_folder(array[p1, p2], owned) from ids $$,
   '소장템에서 선택한 상품을 뺀다'
@@ -119,7 +130,7 @@ select is(
     (select count(*) from public.product_folders),
     (select count(*) from public.products),
     (select count(*) from public.products where wish_level is null))::text),
-  row(0::bigint, 2::bigint, 2::bigint)::text, '폴더 관계만 지워지고 상품과 비워진 위시레벨은 그대로다'
+  row(1::bigint, 2::bigint, 2::bigint)::text, '폴더 관계만 지워지고 다른 폴더 소속·상품·비워진 위시레벨은 그대로다'
 );
 
 select * from finish();

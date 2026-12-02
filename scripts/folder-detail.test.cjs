@@ -391,6 +391,9 @@ test("폴더 관리는 소장템을 상단에 구분하고 다중 선택·새 �
   )[0].props.onPress();
   assert.equal(submittingRef.current, false);
 
+  // 시트 밖(소장템 유지 여부 Modal)에서 보낸 요청이 진행 중이어도 닫지 않는다.
+  render({ ...saving, isCompleting: true }).props.onRequestClose();
+  assert.equal(closeCount, 1);
   tree = render({ isCompleting: true, onBack: () => {} });
   assert.equal(tree.props.isCloseConfirmed, true);
   assert.equal(findAll(tree, "Button").length, 2);
@@ -797,4 +800,95 @@ test("폴더 이동의 소장템 유지 여부 Modal은 연속으로 눌러도 �
   assert.equal(requests[0].targetId, "owned");
   assert.equal(requests[0].keep, true);
   assert.equal(render().props.overlay, undefined);
+});
+
+test("폴더 상세 삭제 실패 복구 중 바꾼 선택은 유지하고 사라진 아이템만 뺀다", async () => {
+  const state = [];
+  const refs = [];
+  let cursor = 0;
+  let refCursor = 0;
+  let removeCallbacks;
+  let resolveLookup;
+  const route = load("../src/app/folder-detail.tsx", {
+    "react": {
+      ...React,
+      useState: (initial) => {
+        const index = cursor++;
+        if (!(index in state)) state[index] = initial;
+        return [
+          state[index],
+          (next) => (state[index] = typeof next === "function" ? next(state[index]) : next),
+        ];
+      },
+      useRef: (initial) => (refs[refCursor++] ??= { current: initial }),
+      useEffect: (effect) => effect(),
+      useCallback: (callback) => callback,
+    },
+    "react-native": { View: "View" },
+    "@tanstack/react-query": {
+      useMutation: () => ({
+        isPending: false,
+        mutate: (_ids, callbacks) => (removeCallbacks = callbacks),
+      }),
+      useQueryClient: () => ({}),
+    },
+    "@/api/folders": { folderKeys: { all: ["folders"] }, removeProductsFromFolder: () => {} },
+    "@/api/products": {
+      fetchExistingProductIds: () => new Promise((resolve) => (resolveLookup = resolve)),
+      productKeys: { all: ["products"] },
+    },
+    "@/screens/all/components/AddItemsToFolderSheet": {
+      isMissingProductError: (error) => error.message === "product_not_found",
+    },
+    "@/screens/all/components/SelectionActionBar": { SelectionActionBar: "SelectionActionBar" },
+    "@/screens/all/hooks/useSelectionBack": { useSelectionBack: () => undefined },
+    "@/screens/folder/components/MoveItemsToFolderSheet": {
+      MoveItemsToFolderSheet: "MoveItemsToFolderSheet",
+    },
+    "@/components/app-bar": { AppBar: "AppBar" },
+    "@/components/ErrorState": { ErrorState: "ErrorState" },
+    "@/components/Loading": { Spinner: "Spinner" },
+    "@/components/modal": { ActionModal: "ActionModal" },
+    "@/hooks/useFolders": { useFolders: () => ({}) },
+    "@/hooks/useToast": { useToast: () => () => {} },
+    "@/constants/messages": { TOAST_MESSAGES: {} },
+    "@/screens/folder/components/FolderNameModal": { FolderNameModal: "FolderNameModal" },
+    "@/screens/folder/constants/folderMessages": {
+      FOLDER_MESSAGES: {},
+      moveItemsSuccessMessage: () => "",
+      removeItemsSuccessMessage: () => "",
+    },
+    "@/screens/folder/mutations/useDeleteFolder": { useDeleteFolder: () => ({}) },
+    "@/screens/folder/mutations/useRenameFolder": { useRenameFolder: () => ({}) },
+    "@/screens/folder/queries/useFolderItems": {
+      useFolderItems: () => ({ data: undefined, isError: false }),
+    },
+    "@/screens/folder/queries/useFolderCounts": { useFolderCounts: () => ({ data: undefined }) },
+    "expo-router": { useLocalSearchParams: () => ({ id: "3" }), useRouter: () => ({}) },
+    "@/screens/folder/FolderDetailScreen": { FolderDetailScreen: "FolderDetailScreen" },
+    "@/components/MemberOnly": { MemberOnly: "MemberOnly" },
+  });
+  const render = () => {
+    cursor = 0;
+    refCursor = 0;
+    const entry = route.default().props.children;
+    const content = entry.type(entry.props);
+    return React.Children.toArray(content.type(content.props).props.children);
+  };
+  const screen = () => render().find((node) => node.type === "FolderDetailScreen").props;
+  screen().onStartSelect();
+  screen().onToggleItem({ id: "A" });
+  screen().onToggleItem({ id: "B" });
+  screen().footer.props.onDelete();
+  render()
+    .find((node) => node.type === "ActionModal" && node.props.visible)
+    .props.secondaryAction.onPress();
+  const failing = removeCallbacks.onError(new Error("product_not_found"));
+  // 사라진 아이템을 조회하는 동안 B를 해제하고 C를 고른다.
+  screen().onToggleItem({ id: "B" });
+  screen().onToggleItem({ id: "C" });
+  render();
+  resolveLookup(new Set(["B", "C"]));
+  await failing;
+  assert.deepEqual([...screen().selectedIds], ["C"]);
 });

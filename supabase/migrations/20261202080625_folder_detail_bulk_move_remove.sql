@@ -15,6 +15,7 @@ declare
   current_user_id uuid := (select auth.uid());
   locked_count bigint;
   is_owned_target boolean;
+  moving_ids bigint[];
 begin
   perform private.assert_account_access();
   if coalesce(cardinality(target_product_ids), 0) = 0
@@ -40,32 +41,40 @@ begin
     raise exception 'folder_not_found' using errcode = '22023';
   end if;
 
+  -- 다른 기기에서 이미 원래 폴더에서 빠진 상품은 건드리지 않는다. 옛 목록에서 보낸 요청이 다른 소속을 지우지 않게 한다.
+  moving_ids := array(
+    select pf.product_id from public.product_folders pf
+    where pf.folder_id = source_folder_id and pf.product_id = any(target_product_ids)
+  );
+  if cardinality(moving_ids) = 0 then
+    return;
+  end if;
+
   select f.kind = 'owned' into is_owned_target from public.folders f where f.id = target_folder_id;
   if is_owned_target then
     if keep_other_folders is null and exists (
       select 1 from public.product_folders pf
       join public.folders f on f.id = pf.folder_id
-      where pf.product_id = any(target_product_ids) and f.kind = 'custom' and pf.folder_id <> source_folder_id
+      where pf.product_id = any(moving_ids) and f.kind = 'custom' and pf.folder_id <> source_folder_id
     ) then
       raise exception 'keep_other_folders_required' using errcode = 'P0001';
     end if;
     update public.products p set wish_level = null
-    where p.user_id = current_user_id and p.id = any(target_product_ids) and p.wish_level is not null;
+    where p.user_id = current_user_id and p.id = any(moving_ids) and p.wish_level is not null;
     if not coalesce(keep_other_folders, true) then
       delete from public.product_folders pf
       using public.folders f
-      where f.id = pf.folder_id and f.kind = 'custom' and pf.product_id = any(target_product_ids);
+      where f.id = pf.folder_id and f.kind = 'custom' and pf.product_id = any(moving_ids);
     end if;
   end if;
 
   -- 나의 소장템에서 빼면 소장 해제다. 위시레벨은 비운 채로 둔다(PDT-008).
   delete from public.product_folders pf
-  where pf.folder_id = source_folder_id and pf.product_id = any(target_product_ids);
+  where pf.folder_id = source_folder_id and pf.product_id = any(moving_ids);
 
   insert into public.product_folders (product_id, folder_id, user_id)
-  select p.id, target_folder_id, current_user_id
-  from public.products p
-  where p.user_id = current_user_id and p.id = any(target_product_ids)
+  select moving.id, target_folder_id, current_user_id
+  from unnest(moving_ids) as moving(id)
   on conflict (product_id, folder_id) do nothing;
 end;
 $function$;

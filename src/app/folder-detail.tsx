@@ -55,6 +55,11 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
   const [isMoveSheetOpen, setMoveSheetOpen] = useState(false);
   const isRemovingRef = useRef(false);
   const selectedCount = selectedIds?.size ?? 0;
+  // 삭제된 아이템을 다시 조회하는 동안 바꾼 선택을 덮지 않게, 응답 시점의 선택을 읽는다.
+  const selectedIdsRef = useRef(selectedIds);
+  useEffect(() => {
+    selectedIdsRef.current = selectedIds;
+  }, [selectedIds]);
   const remove = useMutation({
     mutationFn: (ids: string[]) => removeProductsFromFolder(ids, folderId),
     onSettled: () =>
@@ -76,7 +81,7 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
   const backSwipeHandlers = useSelectionBack(selectedIds !== null, handleCancel, exitSelectMode);
 
   function handleMissingProducts(missingIds: readonly string[]) {
-    const remaining = [...(selectedIds ?? [])].filter((id) => !missingIds.includes(id));
+    const remaining = [...(selectedIdsRef.current ?? [])].filter((id) => !missingIds.includes(id));
     if (remaining.length === 0) {
       exitSelectMode();
       showToast(TOAST_MESSAGES.SELECT_ITEMS_UNAVAILABLE, "error");

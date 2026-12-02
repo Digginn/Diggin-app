@@ -97,7 +97,8 @@ export function FolderManageSheet({
   }
 
   function close() {
-    if (!isSubmittingRef.current) onClose();
+    // 시트 밖에서 보낸 요청(소장템 유지 여부 Modal 등)도 isCompleting으로 막는다.
+    if (!isSubmittingRef.current && !isCompleting) onClose();
   }
 
   return (
