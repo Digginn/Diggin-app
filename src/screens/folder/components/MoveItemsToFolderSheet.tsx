@@ -24,7 +24,8 @@ type MoveItemsToFolderSheetProps = {
   sourceFolderId: string;
   onClose: () => void;
   onMissingProducts: (ids: readonly string[]) => void;
-  onSuccess: (folderName: string) => void;
+  /** movedCount는 서버가 실제로 옮긴 개수다. 0이면 모두 이미 빠진 아이템이다. */
+  onSuccess: (folderName: string, movedCount: number) => void;
 };
 
 function isKeepOtherFoldersRequired(error: unknown) {
@@ -70,8 +71,8 @@ export function MoveItemsToFolderSheet({
           ]),
   });
 
-  function finish(targetId: string) {
-    onSuccess(folders.data?.find((folder) => folder.id === targetId)?.name ?? "");
+  function finish(targetId: string, movedCount: number) {
+    onSuccess(folders.data?.find((folder) => folder.id === targetId)?.name ?? "", movedCount);
   }
 
   function ask(targetId: string | null) {
@@ -82,7 +83,8 @@ export function MoveItemsToFolderSheet({
   function choose(keep: boolean) {
     const targetId = pendingTargetRef.current;
     ask(null);
-    if (targetId) move.mutate({ targetId, keep }, { onSuccess: () => finish(targetId) });
+    if (targetId)
+      move.mutate({ targetId, keep }, { onSuccess: (movedCount) => finish(targetId, movedCount) });
   }
 
   async function handleCreateFolder(name: string) {
@@ -118,15 +120,16 @@ export function MoveItemsToFolderSheet({
         return FOLDER_MESSAGES.createError;
       }}
       onComplete={async ([targetId]) => {
+        let movedCount: number;
         try {
-          await move.mutateAsync({ targetId });
+          movedCount = await move.mutateAsync({ targetId });
         } catch (error) {
           if (!isKeepOtherFoldersRequired(error)) throw error;
           move.reset();
           ask(targetId);
           return;
         }
-        finish(targetId);
+        finish(targetId, movedCount);
       }}
       isCompleting={move.isPending}
       errorMessage={

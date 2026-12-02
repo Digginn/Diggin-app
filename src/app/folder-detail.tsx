@@ -55,11 +55,12 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
   const [isMoveSheetOpen, setMoveSheetOpen] = useState(false);
   const isRemovingRef = useRef(false);
   const selectedCount = selectedIds?.size ?? 0;
-  // 삭제된 아이템을 다시 조회하는 동안 바꾼 선택을 덮지 않게, 응답 시점의 선택을 읽는다.
-  const selectedIdsRef = useRef(selectedIds);
+  // 선택 모드에 들어갈 때마다 번호를 바꾼다. 늦게 온 응답은 보낸 때의 번호와 지금 선택을 확인한 뒤에만 반영한다.
+  const [selectionId, setSelectionId] = useState(0);
+  const latest = useRef({ selectedIds, selectionId });
   useEffect(() => {
-    selectedIdsRef.current = selectedIds;
-  }, [selectedIds]);
+    latest.current = { selectedIds, selectionId };
+  }, [selectedIds, selectionId]);
   const remove = useMutation({
     mutationFn: (ids: string[]) => removeProductsFromFolder(ids, folderId),
     onSettled: () =>
@@ -80,42 +81,48 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
   }, [confirming, exitSelectMode, isMoveSheetOpen, selectedCount]);
   const backSwipeHandlers = useSelectionBack(selectedIds !== null, handleCancel, exitSelectMode);
 
-  function handleMissingProducts(missingIds: readonly string[]) {
-    // 조회하는 동안 선택 모드를 끝냈으면 늦게 온 결과로 다시 알리지 않는다.
-    if (!selectedIdsRef.current) return;
-    const remaining = [...(selectedIdsRef.current ?? [])].filter((id) => !missingIds.includes(id));
-    if (remaining.length === 0) {
-      exitSelectMode();
+  /** 사라진 아이템만 선택에서 뺀다. 남은 선택이 없으면 선택 모드를 끝내고 알린다. */
+  function handleMissingProducts(
+    missingIds: readonly string[],
+    forSelection: number,
+    { notifyRemaining = false } = {},
+  ) {
+    const current = latest.current;
+    if (!current.selectedIds || current.selectionId !== forSelection) return;
+    const remaining = [...current.selectedIds].filter((id) => !missingIds.includes(id));
+    if (remaining.length === 0) exitSelectMode();
+    else setSelectedIds(new Set(remaining));
+    if (remaining.length === 0 || notifyRemaining)
       showToast(TOAST_MESSAGES.SELECT_ITEMS_UNAVAILABLE, "error");
-    } else {
-      setSelectedIds(new Set(remaining));
-    }
+  }
+
+  /** 서버가 처리한 개수가 0이면 모두 이미 빠진 아이템이라 완료 대신 알린다. */
+  function finishSelection(processedCount: number, successMessage: string) {
+    exitSelectMode();
+    if (processedCount === 0) showToast(TOAST_MESSAGES.SELECT_ITEMS_UNAVAILABLE, "error");
+    else showToast(successMessage, "success");
   }
 
   function handleRemove() {
     if (isRemovingRef.current || !selectedIds?.size) return;
     isRemovingRef.current = true;
     const ids = [...selectedIds];
+    const forSelection = selectionId;
     remove.mutate(ids, {
-      onSuccess: () => {
-        showToast(removeItemsSuccessMessage(ids.length), "success");
-        exitSelectMode();
-      },
+      onSuccess: (removedCount) =>
+        finishSelection(removedCount, removeItemsSuccessMessage(ids.length)),
       onError: async (error) => {
         setConfirming(null);
         if (isMissingProductError(error)) {
           const existingIds = await fetchExistingProductIds(ids).catch(() => null);
           const missingIds = existingIds ? ids.filter((id) => !existingIds.has(id)) : [];
-          if (!selectedIdsRef.current) return;
           if (missingIds.length > 0) {
-            handleMissingProducts(missingIds);
-            // 선택이 남으면 handleMissingProducts가 알리지 않아, 남은 아이템으로 다시 하라고 알린다.
-            if ([...(selectedIdsRef.current ?? [])].some((id) => !missingIds.includes(id)))
-              showToast(TOAST_MESSAGES.SELECT_ITEMS_UNAVAILABLE, "error");
-            return;
+            // 선택이 남아도 왜 삭제되지 않았는지 알린다.
+            return handleMissingProducts(missingIds, forSelection, { notifyRemaining: true });
           }
         }
-        showToast(TOAST_MESSAGES.SELECT_DELETE_FAILED, "error");
+        if (latest.current.selectionId === forSelection)
+          showToast(TOAST_MESSAGES.SELECT_DELETE_FAILED, "error");
       },
       onSettled: () => {
         isRemovingRef.current = false;
@@ -161,7 +168,10 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
         onEditFolder={() => setIsRenaming(true)}
         onDeleteFolder={() => setIsDeleteConfirmOpen(true)}
         selectedIds={selectedIds ?? undefined}
-        onStartSelect={() => setSelectedIds(new Set())}
+        onStartSelect={() => {
+          setSelectedIds(new Set());
+          setSelectionId((id) => id + 1);
+        }}
         onToggleItem={(item) =>
           setSelectedIds((previous) => {
             const next = new Set(previous);
@@ -192,11 +202,10 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
           productIds={[...selectedIds]}
           sourceFolderId={folderId}
           onClose={() => setMoveSheetOpen(false)}
-          onMissingProducts={handleMissingProducts}
-          onSuccess={(folderName) => {
-            showToast(moveItemsSuccessMessage(selectedCount, folderName), "success");
-            exitSelectMode();
-          }}
+          onMissingProducts={(ids) => handleMissingProducts(ids, selectionId)}
+          onSuccess={(folderName, movedCount) =>
+            finishSelection(movedCount, moveItemsSuccessMessage(selectedCount, folderName))
+          }
         />
       )}
       <ActionModal

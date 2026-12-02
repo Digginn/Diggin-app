@@ -204,20 +204,26 @@ export async function moveProductsToFolder(
   sourceFolderId: string,
   targetFolderId: string,
   keepOtherFolders?: boolean,
-) {
-  const { error } = await supabase.rpc("move_products_to_folder", {
+): Promise<number> {
+  const { data, error } = await supabase.rpc("move_products_to_folder", {
     target_product_ids: productIds.map(Number),
     source_folder_id: Number(sourceFolderId),
     target_folder_id: Number(targetFolderId),
     keep_other_folders: keepOtherFolders,
   });
   if (error) throw error;
+  // 다른 기기에서 이미 원래 폴더에서 빠진 아이템은 서버가 건너뛰어 개수에서 빠진다.
+  return data;
 }
 
-export async function removeProductsFromFolder(productIds: readonly string[], folderId: string) {
-  const { error } = await supabase.rpc("remove_products_from_folder", {
+export async function removeProductsFromFolder(
+  productIds: readonly string[],
+  folderId: string,
+): Promise<number> {
+  const { data, error } = await supabase.rpc("remove_products_from_folder", {
     target_product_ids: productIds.map(Number),
     folder_id: Number(folderId),
   });
   if (error) throw error;
+  return data;
 }

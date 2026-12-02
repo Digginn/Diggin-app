@@ -733,6 +733,7 @@ test("폴더 이동의 소장템 유지 여부 Modal은 연속으로 눌러도 �
   let cursor = 0;
   let refCursor = 0;
   const requests = [];
+  const successes = [];
   const { MoveItemsToFolderSheet } = load(
     "../src/screens/folder/components/MoveItemsToFolderSheet.tsx",
     {
@@ -752,7 +753,10 @@ test("폴더 이동의 소장템 유지 여부 Modal은 연속으로 눌러도 �
           isError: false,
           reset: () => {},
           mutateAsync: () => Promise.reject(new Error("keep_other_folders_required")),
-          mutate: (variables) => requests.push(variables),
+          mutate: (variables, options) => {
+            requests.push(variables);
+            options?.onSuccess?.(0);
+          },
         }),
       },
       "@/api/folders": {
@@ -787,7 +791,7 @@ test("폴더 이동의 소장템 유지 여부 Modal은 연속으로 눌러도 �
       sourceFolderId: "pants",
       onClose: () => {},
       onMissingProducts: () => {},
-      onSuccess: () => {},
+      onSuccess: (...args) => successes.push(args),
     });
   };
   assert.equal(render().props.overlay, undefined, "물을 때만 시트의 새 폴더 모달을 대신한다");
@@ -799,6 +803,7 @@ test("폴더 이동의 소장템 유지 여부 Modal은 연속으로 눌러도 �
   assert.equal(requests.length, 1);
   assert.equal(requests[0].targetId, "owned");
   assert.equal(requests[0].keep, true);
+  assert.deepEqual(successes[0], ["나의 소장템", 0], "서버가 실제로 옮긴 개수를 넘긴다");
   assert.equal(render().props.overlay, undefined);
 });
 
@@ -857,7 +862,7 @@ test("폴더 상세 삭제 실패 복구 중 바꾼 선택은 유지하고 사�
     "@/screens/folder/constants/folderMessages": {
       FOLDER_MESSAGES: {},
       moveItemsSuccessMessage: () => "",
-      removeItemsSuccessMessage: () => "",
+      removeItemsSuccessMessage: () => "삭제 완료",
     },
     "@/screens/folder/mutations/useDeleteFolder": { useDeleteFolder: () => ({}) },
     "@/screens/folder/mutations/useRenameFolder": { useRenameFolder: () => ({}) },
@@ -891,6 +896,41 @@ test("폴더 상세 삭제 실패 복구 중 바꾼 선택은 유지하고 사�
   render();
   resolveLookup(new Set(["B", "C"]));
   await failing;
+  removeCallbacks.onSettled();
   assert.deepEqual([...screen().selectedIds], ["C"]);
   assert.deepEqual(toasts, ["볼 수 없는 아이템"], "남은 아이템이 있어도 실패 이유를 알린다");
+
+  // 조회 중 선택을 취소하고 다시 들어가면 이전 실패 결과가 새 선택 모드를 건드리지 않는다.
+  const openRemove = () => {
+    screen().footer.props.onDelete();
+    render()
+      .find((node) => node.type === "ActionModal" && node.props.visible)
+      .props.secondaryAction.onPress();
+  };
+  openRemove();
+  const stale = removeCallbacks.onError(new Error("product_not_found"));
+  removeCallbacks.onSettled();
+  screen().onCancelSelect();
+  render()
+    .find((node) => node.type === "ActionModal" && node.props.visible)
+    .props.secondaryAction.onPress();
+  assert.equal(screen().selectedIds, undefined);
+  screen().onStartSelect();
+  resolveLookup(new Set());
+  await stale;
+  assert.equal(screen().selectedIds.size, 0, "새 선택 모드는 닫히지 않는다");
+  assert.equal(toasts.length, 1, "이전 선택의 실패를 다시 알리지 않는다");
+
+  // 서버가 하나도 빼지 않았으면 완료 대신 볼 수 없는 아이템이라고 알린다.
+  screen().onToggleItem({ id: "D" });
+  openRemove();
+  removeCallbacks.onSuccess(0);
+  removeCallbacks.onSettled();
+  assert.equal(screen().selectedIds, undefined);
+  assert.deepEqual(toasts.slice(1), ["볼 수 없는 아이템"]);
+  screen().onStartSelect();
+  screen().onToggleItem({ id: "E" });
+  openRemove();
+  removeCallbacks.onSuccess(1);
+  assert.equal(toasts.at(-1), "삭제 완료");
 });

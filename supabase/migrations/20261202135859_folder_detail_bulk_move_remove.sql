@@ -6,7 +6,7 @@ CREATE OR REPLACE FUNCTION private.move_products_to_folder (
   target_folder_id   bigint,
   keep_other_folders boolean  DEFAULT NULL::boolean
 )
-  RETURNS void
+  RETURNS integer
   LANGUAGE plpgsql
   SECURITY DEFINER
   SET search_path TO ''
@@ -47,7 +47,7 @@ begin
     where pf.folder_id = source_folder_id and pf.product_id = any(target_product_ids)
   );
   if cardinality(moving_ids) = 0 then
-    return;
+    return 0;
   end if;
 
   select f.kind = 'owned' into is_owned_target from public.folders f where f.id = target_folder_id;
@@ -76,6 +76,7 @@ begin
   select moving.id, target_folder_id, current_user_id
   from unnest(moving_ids) as moving(id)
   on conflict (product_id, folder_id) do nothing;
+  return cardinality(moving_ids);
 end;
 $function$;
 
@@ -83,7 +84,7 @@ CREATE OR REPLACE FUNCTION private.remove_products_from_folder (
   target_product_ids bigint[],
   folder_id          bigint
 )
-  RETURNS void
+  RETURNS integer
   LANGUAGE plpgsql
   SECURITY DEFINER
   SET search_path TO ''
@@ -91,6 +92,7 @@ CREATE OR REPLACE FUNCTION private.remove_products_from_folder (
 declare
   current_user_id uuid := (select auth.uid());
   locked_count bigint;
+  removed_count integer;
 begin
   perform private.assert_account_access();
   if coalesce(cardinality(target_product_ids), 0) = 0 or folder_id is null
@@ -115,6 +117,8 @@ begin
 
   delete from public.product_folders pf
   where pf.folder_id = remove_products_from_folder.folder_id and pf.product_id = any(target_product_ids);
+  get diagnostics removed_count = row_count;
+  return removed_count;
 end;
 $function$;
 
@@ -124,7 +128,7 @@ CREATE OR REPLACE FUNCTION public.move_products_to_folder (
   target_folder_id   bigint,
   keep_other_folders boolean  DEFAULT NULL::boolean
 )
-  RETURNS void
+  RETURNS integer
   LANGUAGE sql
   SET search_path TO ''
   AS $function$
@@ -137,7 +141,7 @@ CREATE OR REPLACE FUNCTION public.remove_products_from_folder (
   target_product_ids bigint[],
   folder_id          bigint
 )
-  RETURNS void
+  RETURNS integer
   LANGUAGE sql
   SET search_path TO ''
   AS $function$

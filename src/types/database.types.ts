@@ -604,7 +604,7 @@ export type Database = {
           target_folder_id: number;
           target_product_ids: number[];
         };
-        Returns: undefined;
+        Returns: number;
       };
       record_withdrawal_survey: {
         Args: { custom_text: string; reasons: Database["public"]["Enums"]["withdrawal_reason"][] };
@@ -616,7 +616,7 @@ export type Database = {
       };
       remove_products_from_folder: {
         Args: { folder_id: number; target_product_ids: number[] };
-        Returns: undefined;
+        Returns: number;
       };
       report_community_content: {
         Args: {

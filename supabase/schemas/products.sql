@@ -520,6 +520,7 @@ as $$
 $$;
 
 -- FLD-013 폴더 상세에서 선택한 상품을 다른 폴더 1개로 옮긴다. 원래 폴더 외 소속은 그대로 둔다.
+-- 실제로 옮긴 개수를 돌려줘 앱이 전부 건너뛴 요청을 완료로 알리지 않게 한다.
 -- 나의 소장템으로 옮길 때 다른 일반 폴더에도 든 상품이 있으면 keep_other_folders를 받아야 진행한다(MSG-PDT-009).
 create or replace function private.move_products_to_folder(
   target_product_ids bigint[],
@@ -527,7 +528,7 @@ create or replace function private.move_products_to_folder(
   target_folder_id bigint,
   keep_other_folders boolean default null
 )
-returns void
+returns integer
 language plpgsql
 security definer
 set search_path = ''
@@ -568,7 +569,7 @@ begin
     where pf.folder_id = source_folder_id and pf.product_id = any(target_product_ids)
   );
   if cardinality(moving_ids) = 0 then
-    return;
+    return 0;
   end if;
 
   select f.kind = 'owned' into is_owned_target from public.folders f where f.id = target_folder_id;
@@ -597,6 +598,7 @@ begin
   select moving.id, target_folder_id, current_user_id
   from unnest(moving_ids) as moving(id)
   on conflict (product_id, folder_id) do nothing;
+  return cardinality(moving_ids);
 end;
 $$;
 
@@ -606,7 +608,7 @@ create or replace function public.move_products_to_folder(
   target_folder_id bigint,
   keep_other_folders boolean default null
 )
-returns void
+returns integer
 language sql
 security invoker
 set search_path = ''
@@ -614,12 +616,12 @@ as $$
   select private.move_products_to_folder(target_product_ids, source_folder_id, target_folder_id, keep_other_folders);
 $$;
 
--- FLD-014 폴더 상세에서 선택한 상품을 이 폴더에서만 뺀다. 나의 소장템이면 소장 해제다.
+-- FLD-014 폴더 상세에서 선택한 상품을 이 폴더에서만 뺀다. 나의 소장템이면 소장 해제다. 실제로 뺀 개수를 돌려준다.
 create or replace function private.remove_products_from_folder(
   target_product_ids bigint[],
   folder_id bigint
 )
-returns void
+returns integer
 language plpgsql
 security definer
 set search_path = ''
@@ -627,6 +629,7 @@ as $$
 declare
   current_user_id uuid := (select auth.uid());
   locked_count bigint;
+  removed_count integer;
 begin
   perform private.assert_account_access();
   if coalesce(cardinality(target_product_ids), 0) = 0 or folder_id is null
@@ -651,6 +654,8 @@ begin
 
   delete from public.product_folders pf
   where pf.folder_id = remove_products_from_folder.folder_id and pf.product_id = any(target_product_ids);
+  get diagnostics removed_count = row_count;
+  return removed_count;
 end;
 $$;
 
@@ -658,7 +663,7 @@ create or replace function public.remove_products_from_folder(
   target_product_ids bigint[],
   folder_id bigint
 )
-returns void
+returns integer
 language sql
 security invoker
 set search_path = ''

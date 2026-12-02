@@ -68,9 +68,9 @@ select throws_ok(
 );
 select is((select count(*) from public.product_folders), 4::bigint, '거절된 요청은 아무 관계도 바꾸지 않는다');
 
-select lives_ok(
-  $$ select public.move_products_to_folder(array[p1, p2], source, target) from ids $$,
-  '선택한 상품을 다른 폴더로 옮긴다'
+select is(
+  (select public.move_products_to_folder(array[p1, p2], source, target) from ids),
+  2, '선택한 상품을 다른 폴더로 옮기고 옮긴 개수를 돌려준다'
 );
 select results_eq(
   $$ select p.name, f.name from public.product_folders pf
@@ -112,18 +112,18 @@ select lives_ok(
 
 -- 다른 기기에서 이미 원래 폴더에서 빠진 상품을 옛 목록에서 옮겨도 다른 소속을 건드리지 않는다.
 select public.add_products_to_folders(array[p1], array[target]) from ids;
-select lives_ok(
-  $$ select public.move_products_to_folder(array[p1], source, owned, false) from ids $$,
-  '원래 폴더에 없는 상품을 옮기는 요청도 실패하지 않는다'
+select is(
+  (select public.move_products_to_folder(array[p1], source, owned, false) from ids),
+  0, '원래 폴더에 없는 상품을 옮기는 요청은 실패하지 않고 0개를 돌려준다'
 );
 select ok(
   exists (select 1 from public.product_folders pf join ids on pf.product_id = ids.p1 and pf.folder_id = ids.target),
   '원래 폴더에 없던 상품은 다른 일반 폴더 소속이 지워지지 않는다'
 );
 
-select lives_ok(
-  $$ select public.remove_products_from_folder(array[p1, p2], owned) from ids $$,
-  '소장템에서 선택한 상품을 뺀다'
+select is(
+  (select public.remove_products_from_folder(array[p1, p2], owned) from ids),
+  2, '소장템에서 선택한 상품을 빼고 뺀 개수를 돌려준다'
 );
 select is(
   (select row(
