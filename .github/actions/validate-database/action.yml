@@ -45,3 +45,7 @@ runs:
     - name: Validate bulk-folder-add-first analytics consent migration recovery
       shell: bash
       run: python3 scripts/validate_csv_migration_recovery.py --analytics-consent
+
+    - name: Validate recovery after bulk folder move and remove
+      shell: bash
+      run: python3 scripts/validate_csv_migration_recovery.py --folder-name
