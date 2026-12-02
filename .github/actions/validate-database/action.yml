@@ -41,3 +41,7 @@ runs:
     - name: Validate admin-console-first notice migration recovery
       shell: bash
       run: python3 scripts/validate_csv_migration_recovery.py --notices
+
+    - name: Validate bulk-folder-add-first analytics consent migration recovery
+      shell: bash
+      run: python3 scripts/validate_csv_migration_recovery.py --analytics-consent
