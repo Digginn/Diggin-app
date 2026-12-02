@@ -69,6 +69,12 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
         queryClient.invalidateQueries({ queryKey: folderKeys.all }),
       ]),
   });
+
+  function startSelect(itemId?: string) {
+    setSelectedIds(new Set(itemId === undefined ? [] : [itemId]));
+    setSelectionId((id) => id + 1);
+  }
+
   const exitSelectMode = useCallback(() => {
     setSelectedIds(null);
     setConfirming(null);
@@ -168,10 +174,7 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
         onEditFolder={() => setIsRenaming(true)}
         onDeleteFolder={() => setIsDeleteConfirmOpen(true)}
         selectedIds={selectedIds ?? undefined}
-        onStartSelect={() => {
-          setSelectedIds(new Set());
-          setSelectionId((id) => id + 1);
-        }}
+        onStartSelect={startSelect}
         onToggleItem={(item) =>
           setSelectedIds((previous) => {
             const next = new Set(previous);

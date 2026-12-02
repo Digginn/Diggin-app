@@ -497,6 +497,10 @@ test("폴더 상세는 3열·정렬·카드 동작을 유지하고 오류 화면
   );
   startButton.props.onPress();
   assert.equal(started, true);
+  const longPressed = [];
+  const idleList = findAll(render({ onStartSelect: (id) => longPressed.push(id) }), "FlatList")[0];
+  idleList.props.renderItem({ item: items[1] }).props.onLongPress();
+  assert.deepEqual(longPressed, ["1"]);
   const toggled = [];
   const selecting = render({
     selectedIds: new Set(["1"]),
@@ -515,6 +519,10 @@ test("폴더 상세는 3열·정렬·카드 동작을 유지하고 오류 화면
   const selectingList = findAll(selecting, "FlatList")[0];
   assert.equal(selectingList.props.extraData.has("1"), true);
   assert.equal(selectingList.props.renderItem({ item: items[1] }).props.select, "selected");
+  assert.equal(
+    typeof selectingList.props.renderItem({ item: items[1] }).props.onLongPress,
+    "function",
+  );
   assert.equal(selectingList.props.renderItem({ item: items[0] }).props.select, "unselected");
   selected = undefined;
   selectingList.props.renderItem({ item: items[0] }).props.onPress();
@@ -884,8 +892,8 @@ test("폴더 상세 삭제 실패 복구 중 바꾼 선택은 유지하고 사�
     return React.Children.toArray(content.type(content.props).props.children);
   };
   const screen = () => render().find((node) => node.type === "FolderDetailScreen").props;
-  screen().onStartSelect();
-  screen().onToggleItem({ id: "A" });
+  screen().onStartSelect("A");
+  assert.deepEqual([...screen().selectedIds], ["A"]);
   screen().onToggleItem({ id: "B" });
   screen().footer.props.onDelete();
   render()

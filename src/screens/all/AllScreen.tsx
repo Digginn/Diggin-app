@@ -95,6 +95,11 @@ export function AllScreen() {
     setConfirming(null);
   }, []);
 
+  function startSelect(itemId?: string) {
+    setSelectedIds(new Set(itemId === undefined ? [] : [itemId]));
+    setSelectMode(true);
+  }
+
   function toggleItem(item: WishItem) {
     setSelectedIds((prev) => {
       const next = new Set(prev);
@@ -200,7 +205,7 @@ export function AllScreen() {
                   accessibilityRole="button"
                   className="active:opacity-75"
                   hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-                  onPress={() => setSelectMode(true)}
+                  onPress={() => startSelect()}
                 >
                   <Text className="text-gray-900 font-label-14">선택</Text>
                 </Pressable>
@@ -231,6 +236,7 @@ export function AllScreen() {
             onItemPress={(item) =>
               isSelectMode ? toggleItem(item) : router.push(`/items/${item.id}?from=all`)
             }
+            onItemLongPress={(item) => (isSelectMode ? toggleItem(item) : startSelect(item.id))}
           />
         </>
       )}

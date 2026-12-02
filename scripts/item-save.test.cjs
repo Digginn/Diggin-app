@@ -542,6 +542,23 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
   assert.ok(nodes(tree).some((node) => node.type === "ErrorState"));
   assert.equal(fab(), undefined, "오프라인 오류 화면에서는 아이템 추가 FAB를 숨긴다");
 
+  await t.test("아이템을 길게 누르면 첫 선택으로 넣고 카드를 계속 고를 수 있다", () => {
+    isListError = false;
+    const idleGrid = render();
+    idleGrid.props.onItemLongPress(items[1]);
+    const selectingGrid = render();
+    assert.deepEqual([...selectingGrid.props.selectedIds], ["2"]);
+    assert.equal(typeof selectingGrid.props.onItemLongPress, "function");
+    selectingGrid.props.onItemPress(items[0]);
+    assert.deepEqual([...render().props.selectedIds], ["2", "1"]);
+    cancelFromBack();
+    render();
+    nodes(tree)
+      .find((node) => node.type === "ActionModal" && node.props.visible)
+      .props.secondaryAction.onPress();
+    assert.equal(render().props.selectedIds, undefined);
+  });
+
   await t.test("선택 취소·삭제 확인에서 Figma의 버튼 순서와 동작을 유지한다", () => {
     isListError = false;
     const find = (predicate) => nodes(tree).find(predicate);
