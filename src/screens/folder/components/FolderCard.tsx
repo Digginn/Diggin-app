@@ -59,10 +59,7 @@ export function FolderCard({
       disabled={!onPress && !canManage}
       onPress={onPress}
       onLongPress={canManage ? openMenu : undefined}
-      className={clsx(
-        "flex-1 active:opacity-75",
-        isCompact ? "gap-gutter pt-6" : "gap-2 pt-[22px]",
-      )}
+      className={clsx("flex-1 active:opacity-75", isCompact ? "gap-3 pt-6" : "gap-2.5 pt-[22px]")}
     >
       <View className={clsx("items-center justify-end", isCompact ? "h-[68px]" : "h-[104px]")}>
         {folder.itemCount > 0 && !folder.isOwnedItems ? (
@@ -87,13 +84,15 @@ export function FolderCard({
           </View>
         )}
       </View>
-      <View
-        className={clsx(
-          "gap-0.5 self-center",
-          isCompact ? "w-[74px] -translate-x-px" : "w-[112px]",
-        )}
-      >
-        <Text numberOfLines={1} className="text-gray-900 font-nickname">
+      <View className={clsx("min-w-0 gap-0.5", isCompact ? "pl-3" : "pl-5")}>
+        <Text
+          numberOfLines={1}
+          ellipsizeMode="tail"
+          className={clsx(
+            "text-gray-900",
+            isCompact ? "font-folder-name-compact" : "max-w-[115px] font-folder-name",
+          )}
+        >
           {folder.name}
         </Text>
         <Text className="text-gray-500 font-name-s">{folder.itemCount}개의 아이템</Text>

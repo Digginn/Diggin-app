@@ -6,7 +6,7 @@ import { HelperText, TextField } from "@/components/Field";
 import { ActionModal } from "@/components/modal";
 
 const INITIAL_FOLDER_NAME = "새 폴더";
-const MAX_FOLDER_NAME_LENGTH = 7;
+const MAX_FOLDER_NAME_LENGTH = 30;
 // Android에서는 모달 창의 포커스가 준비된 뒤 입력 포커스를 요청해야 키보드가 열립니다.
 const INPUT_FOCUS_DELAY_MS = 200;
 
@@ -28,10 +28,11 @@ export function FolderNameModal({ initialName, onClose, onSubmit, overlay }: Fol
   const isSubmittingRef = useRef(false);
   const normalizedName = name.normalize("NFC").trim();
   const characterCount = [...splitGraphemes(normalizedName)].length;
+  const isOverNameLimit = characterCount > MAX_FOLDER_NAME_LENGTH;
   const canSubmit =
     (isEditing || hasEditedName) &&
     characterCount > 0 &&
-    characterCount <= MAX_FOLDER_NAME_LENGTH &&
+    !isOverNameLimit &&
     !isSubmitting &&
     !!onSubmit;
 
@@ -85,8 +86,8 @@ export function FolderNameModal({ initialName, onClose, onSubmit, overlay }: Fol
             selectTextOnFocus={!isEditing}
             accessibilityLabel={isEditing ? "수정한 폴더 이름" : "폴더 이름"}
             value={name}
-            className="!h-12 !border-gray-350 pr-14"
-            inputClassName="!text-gray-700"
+            className="pr-16"
+            isError={isOverNameLimit || submitError !== null}
             onChangeText={(text) => {
               setName(text);
               setHasEditedName(true);
@@ -96,13 +97,16 @@ export function FolderNameModal({ initialName, onClose, onSubmit, overlay }: Fol
             onSubmitEditing={handleSubmit}
           />
           <View pointerEvents="none" className="absolute inset-y-0 right-4 justify-center">
-            <Text className="text-gray-400 font-meta">
+            <Text className="text-gray-600 font-note">
               {characterCount}/{MAX_FOLDER_NAME_LENGTH}
             </Text>
           </View>
         </View>
-        {characterCount > MAX_FOLDER_NAME_LENGTH ? (
-          <HelperText status="error" message="폴더명은 최대 7자까지 입력할 수 있습니다." />
+        {isOverNameLimit ? (
+          <HelperText
+            status="error"
+            message={`폴더명은 최대 ${MAX_FOLDER_NAME_LENGTH}자까지 입력할 수 있습니다.`}
+          />
         ) : submitError ? (
           <HelperText status="error" message={submitError} />
         ) : null}

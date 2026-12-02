@@ -15,7 +15,7 @@ create table public.folders (
   constraint folders_id_user_id_key unique (id, user_id),
   -- 같은 이름이 둘이면 폴더 선택 시트에서 구분할 수 없다. 나의 소장템 이름도 포함한다.
   constraint folders_user_id_name_key unique (user_id, name),
-  constraint folders_name_length check (kind = 'owned' or private.char_count(name) between 1 and 7)
+  constraint folders_name_length check (kind = 'owned' or private.char_count(name) between 1 and 30)
 );
 
 create unique index folders_one_owned_per_user on public.folders (user_id) where kind = 'owned';

@@ -215,7 +215,7 @@ export function FolderScreen({
             className="flex-1"
             contentContainerClassName={clsx(
               "px-margin pb-20",
-              columnCount === 3 ? "gap-margin" : "gap-0",
+              columnCount === 3 ? "gap-2" : "gap-0",
             )}
           >
             {Array.from({ length: Math.ceil(displayedFolders.length / columnCount) }, (_, row) => (

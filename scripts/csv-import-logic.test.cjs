@@ -362,20 +362,21 @@ test("기존 폴더와 충돌 시 가장 작은 번호를 쓰고 두 자리 번�
 });
 
 test("원본 버킷명이 기존 폴더명과 같으면 여러 행을 기존 폴더에 담는다", () => {
+  const folderName = "주말 데일리 코디템";
   const result = plan(
     [
-      product({ 버킷명: " 신발,선물,신발 " }),
-      product({ "버킷명": "신발", "상품 링크": "https://krw.example/item/2" }),
+      product({ 버킷명: ` ${folderName},선물,${folderName} ` }),
+      product({ "버킷명": folderName, "상품 링크": "https://krw.example/item/2" }),
     ],
-    { ...OPTIONS, existingFolderNames: ["신발"] },
+    { ...OPTIONS, existingFolderNames: [folderName] },
   );
   assert.deepEqual(result.foldersToCreate, ["선물"]);
   assert.deepEqual(
     result.products.map((p) => p.folderNames),
-    [["신발", "선물"], ["신발"]],
+    [[folderName, "선물"], [folderName]],
   );
   assert.deepEqual(result.folderMappings, [
-    { sourceName: "신발", folderName: "신발" },
+    { sourceName: folderName, folderName },
     { sourceName: "선물", folderName: "선물" },
   ]);
   assert.deepEqual(result.folderFailures, []);
@@ -442,13 +443,14 @@ test("잘린 이름이 기존 폴더와 같으면 번호를 붙이고 원본 일
 });
 
 test("긴 원본 버킷은 50개 한도에서도 저장된 현재 이름으로 재사용한다", () => {
-  const existingFolderNames = ["바꾼이름", ...Array.from({ length: 49 }, (_, i) => `폴더${i}`)];
+  const folderName = "주말 데일리 코디템";
+  const existingFolderNames = [folderName, ...Array.from({ length: 49 }, (_, i) => `폴더${i}`)];
   const result = plan([product({ 버킷명: "맥북 파우치 케이스" })], {
     ...OPTIONS,
     existingFolderNames,
-    previousFolderMappings: [{ sourceName: "맥북 파우치 케이스", folderName: "바꾼이름" }],
+    previousFolderMappings: [{ sourceName: "맥북 파우치 케이스", folderName }],
   });
-  assert.deepEqual(result.products[0].folderNames, ["바꾼이름"]);
+  assert.deepEqual(result.products[0].folderNames, [folderName]);
   assert.deepEqual(result.foldersToCreate, []);
   assert.deepEqual(result.folderFailures, []);
 });

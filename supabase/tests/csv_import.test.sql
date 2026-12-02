@@ -21,16 +21,16 @@ reset role;
 set local role authenticated;
 select throws_ok($$select public.import_csv('10000000-0000-0000-0000-000000000001', pg_temp.csv_plan('[]'))$$, '42501', 'not_authenticated', 'JWT 사용자가 없으면 definer에서도 거부한다');
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000a","role":"authenticated"}';
-insert into public.folders(name) values ('신발');
+insert into public.folders(name) values ('주말 데일리 코디템');
 select * from public.save_product('https://shop.test/existing', '기존 상품', '기존 브랜드', 1200, 'https://image.test/a', 'high');
 select set_config('test.existing_saved_at', (select saved_at::text from public.products where url='https://shop.test/existing'), true);
 select set_config('test.plan', pg_temp.csv_plan(
   '[
-    {"rowNumber":2,"name":"신규 상품","url":"https://shop.test/new","brand":null,"price":"0","savedAt":"2026-10-12T00:00:00Z","isOwned":false,"sourceFolderNames":["신발","선물"]},
+    {"rowNumber":2,"name":"신규 상품","url":"https://shop.test/new","brand":null,"price":"0","savedAt":"2026-10-12T00:00:00Z","isOwned":false,"sourceFolderNames":["주말 데일리 코디템","선물"]},
     {"rowNumber":3,"name":"덮어쓰면 안 됨","url":"https://shop.test/existing","brand":null,"price":"99","savedAt":"2000-01-01T00:00:00Z","isOwned":true,"sourceFolderNames":["선물"]},
     {"rowNumber":4,"name":"잘못된 링크","url":"http://shop.test/invalid","savedAt":"2026-10-12T00:00:00Z","isOwned":false,"sourceFolderNames":[]}
   ]',
-  '[{"sourceName":"신발","folderName":"신발"},{"sourceName":"선물","folderName":"선물"}]',
+  '[{"sourceName":"주말 데일리 코디템","folderName":"주말 데일리 코디템"},{"sourceName":"선물","folderName":"선물"}]',
   '[{"rowNumber":5,"productName":"","reason":"EMPTY_PRODUCT_NAME"}]',
   '[{"rowNumber":6,"productName":"신규 상품 중복","url":"https://shop.test/new"}]'
 )::text, true);
@@ -55,7 +55,7 @@ select throws_ok($$insert into public.import_jobs(user_id,request_id,total_count
 select throws_ok($$select public.import_csv(gen_random_uuid(), jsonb_build_object('userId',auth.uid(),'products',null))$$, '22023', 'invalid_import_plan', '잘못된 payload는 저장하지 않는다');
 select throws_ok($$select public.import_csv(gen_random_uuid(), pg_temp.csv_plan('[]') || '{"userId":"00000000-0000-0000-0000-00000000000b"}')$$, '42501', 'account_changed', '파일 선택 뒤 계정이 바뀌면 다른 계정에 저장하지 않는다');
 select throws_ok($$select public.import_csv(gen_random_uuid(), pg_temp.csv_plan('[]','[{"sourceName":"긴원본","folderName":"12345678"}]'))$$, '22023', 'invalid_folder_mapping', '서버가 폴더 이름 7자를 검사한다');
-select throws_ok($$select public.import_csv(gen_random_uuid(), pg_temp.csv_plan('[]','[{"sourceName":"긴원본","folderName":"신발"}]'))$$, '40001', 'csv_folder_conflict', '조회 뒤 생긴 후보 이름 충돌은 재계산을 요청한다');
+select throws_ok($$select public.import_csv(gen_random_uuid(), pg_temp.csv_plan('[]','[{"sourceName":"긴원본","folderName":"선물"}]'))$$, '40001', 'csv_folder_conflict', '조회 뒤 생긴 후보 이름 충돌은 재계산을 요청한다');
 select is((select count(*) from public.import_jobs), 1::bigint, '취소된 요청은 미완료 작업을 남기지 않는다');
 
 -- 같은 Import에서 앞 버킷이 만든 이름과 뒤 원본 버킷 이름이 겹쳐도 별개로 저장한다.
@@ -78,10 +78,10 @@ select is((select count(*)::text from public.folders), current_setting('test.fol
 select is(current_setting('test.repeat_result')::jsonb->>'importedCount', '0', '재업로드 상품은 중복으로 제외한다');
 select is(jsonb_array_length(current_setting('test.repeat_result')::jsonb->'folderFailures'), 0, '이미 폴더에 있는 중복 상품에 잘못된 경고를 만들지 않는다');
 
-update public.folders set name='바꾼이름' where csv_source_name='abcdefg-long';
+update public.folders set name='가을에 입을 데일리 코디템' where csv_source_name='abcdefg-long';
 select lives_ok($$select public.import_csv(gen_random_uuid(), pg_temp.csv_plan(
   '[{"rowNumber":2,"name":"이름 변경 후","url":"https://shop.test/renamed","savedAt":"2026-10-12T00:00:00Z","isOwned":false,"sourceFolderNames":["abcdefg-long"]}]',
-  '[{"sourceName":"abcdefg-long","folderName":"바꾼이름"}]'))$$, '표시 이름을 바꿔도 원본 버킷으로 폴더를 재사용한다');
+  '[{"sourceName":"abcdefg-long","folderName":"가을에 입을 데일리 코디템"}]'))$$, '표시 이름을 7자보다 길게 바꿔도 원본 버킷으로 폴더를 재사용한다');
 select is((select count(*)::text from public.folders), current_setting('test.folder_count'), '이름 변경 뒤에도 새 폴더를 만들지 않는다');
 select throws_ok($$select public.import_csv(gen_random_uuid(), pg_temp.csv_plan('[]',
   '[{"sourceName":"abcdefg-long","folderName":"abcdefg"}]'))$$, '40001', 'csv_folder_conflict', '조회 뒤 폴더 이름이 바뀌면 최신 매핑을 요청한다');

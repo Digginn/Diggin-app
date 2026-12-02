@@ -567,7 +567,7 @@ function findAll(node, type) {
   ];
 }
 
-test("새 폴더 모달은 공백 포함 7글자로 검증하고 초과 입력과 실패한 이름을 유지한다", async () => {
+test("폴더 이름 모달은 공백 포함 30글자로 검증하고 초과 입력과 실패한 이름을 유지한다", async () => {
   const state = [];
   let cursor = 0;
   let focusCalls = 0;
@@ -645,22 +645,34 @@ test("새 폴더 모달은 공백 포함 7글자로 검증하고 초과 입력�
   assert.equal(tree.props.isPrimaryDisabled, true);
   assert.equal(tree.props.scrimOpacity, 0.36);
   assert.equal(findAll(tree, "TextField")[0].props.value, "새 폴더");
-  assert.equal(findAll(tree, "Text").at(-1).props.children.join(""), "4/7");
+  assert.equal(findAll(tree, "Text").at(-1).props.children.join(""), "4/30");
+  findAll(tree, "TextField")[0].props.onChangeText("주말 데일리 코디템");
+  tree = render();
+  assert.equal(findAll(tree, "Text").at(-1).props.children.join(""), "10/30");
   findAll(tree, "TextField")[0].props.onChangeText("  가족👨‍👩‍👧‍👦 여행  ");
   tree = render();
   assert.equal(tree.props.isPrimaryDisabled, false);
-  assert.equal(findAll(tree, "Text").at(-1).props.children.join(""), "6/7");
-  findAll(tree, "TextField")[0].props.onChangeText("12345678");
+  assert.equal(findAll(tree, "Text").at(-1).props.children.join(""), "6/30");
+  const maxName = "가".repeat(29) + "👨‍👩‍👧‍👦";
+  const longName = `${maxName}나`;
+  findAll(tree, "TextField")[0].props.onChangeText(longName);
   tree = render();
-  assert.equal(findAll(tree, "TextField")[0].props.value, "12345678");
+  assert.equal(findAll(tree, "TextField")[0].props.value, longName);
+  assert.equal(findAll(tree, "TextField")[0].props.isError, true);
+  assert.equal(findAll(tree, "Text").at(-1).props.children.join(""), "31/30");
   assert.equal(tree.props.isPrimaryDisabled, true);
   await tree.props.primaryAction.onPress();
   assert.equal(submitted, undefined);
   assert.equal(findAll(tree, "HelperText")[0].props.status, "error");
-  findAll(tree, "TextField")[0].props.onChangeText("  가족👨‍👩‍👧‍👦 여행  ");
+  assert.equal(
+    findAll(tree, "HelperText")[0].props.message,
+    "폴더명은 최대 30자까지 입력할 수 있습니다.",
+  );
+  findAll(tree, "TextField")[0].props.onChangeText(`  ${maxName}  `);
   tree = render();
+  assert.equal(findAll(tree, "Text").at(-1).props.children.join(""), "30/30");
   await tree.props.primaryAction.onPress();
-  assert.equal(submitted, "가족👨‍👩‍👧‍👦 여행");
+  assert.equal(submitted, maxName);
   assert.equal(closed, true);
   state.length = 0;
   closed = false;
@@ -670,9 +682,16 @@ test("새 폴더 모달은 공백 포함 7글자로 검증하고 초과 입력�
   assert.equal(tree.props.isPrimaryDisabled, false);
   assert.equal(tree.props.keyboardGap, 24);
   assert.equal(tree.props.onShow, undefined);
-  assert.equal(findAll(tree, "Text").at(-1).props.children.join(""), "6/7");
+  assert.equal(findAll(tree, "Text").at(-1).props.children.join(""), "6/30");
+  findAll(tree, "TextField")[0].props.onChangeText(longName);
+  tree = render({ initialName: "기존 폴더명" });
+  await findAll(tree, "TextField")[0].props.onSubmitEditing();
+  assert.equal(submitted, maxName);
+  assert.equal(closed, false);
+  findAll(tree, "TextField")[0].props.onChangeText(maxName);
+  tree = render({ initialName: "기존 폴더명" });
   await tree.props.primaryAction.onPress();
-  assert.equal(submitted, "기존 폴더명");
+  assert.equal(submitted, maxName);
   assert.equal(closed, true);
   findAll(tree, "TextField")[0].props.onChangeText("   ");
   tree = render({ initialName: "기존 폴더명" });
@@ -841,17 +860,25 @@ test("폴더 썸네일은 1·2·3장으로 제한되고 소장템과 빈 폴더�
       onPress: () => events.push("detail"),
       onPressMenu: (anchor) => events.push(anchor),
     };
-    const card = FolderCard({ ...props, folder: { id: "test", name: "폴더", itemCount: 0 } });
+    const name = "일이삼사오육칠팔구십".repeat(3);
+    const card = FolderCard({ ...props, folder: { id: "test", name, itemCount: 0 } });
+    const title = findAll(card, "Text")[0];
+    assert.equal(title.props.children, name);
+    assert.equal(title.props.numberOfLines, 1);
+    assert.equal(title.props.ellipsizeMode, "tail");
+    assert.ok(card.props.accessibilityLabel.includes(name));
     const menuButton = findAll(card, "Pressable")[1];
     assert.ok(menuButton);
     if (columnCount === 3) {
+      assert.ok(title.props.className.includes("font-folder-name-compact"));
       assert.ok(card.props.className.includes("pt-6"));
       assert.ok(menuButton.props.className.includes("top-1"));
       assert.ok(menuButton.props.className.includes("right-0"));
       assert.ok(!menuButton.props.className.includes("-top-"));
     } else {
+      assert.ok(title.props.className.includes("max-w-[115px] font-folder-name"));
       assert.ok(card.props.className.includes("pt-[22px]"));
-      assert.ok(card.props.className.includes("gap-2"));
+      assert.ok(card.props.className.includes("gap-2.5"));
       assert.ok(menuButton.props.className.includes("size-12"));
       assert.ok(menuButton.props.className.includes("-top-[7px]"));
       assert.ok(menuButton.props.className.includes("right-0"));

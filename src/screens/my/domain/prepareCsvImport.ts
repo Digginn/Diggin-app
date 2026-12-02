@@ -32,7 +32,7 @@ export const CSV_REQUIRED_HEADERS = [
 
 const MAX_PRODUCT_NAME_LENGTH = 100;
 const MAX_BRAND_NAME_LENGTH = 30;
-const MAX_FOLDER_NAME_LENGTH = 7;
+const MAX_NEW_FOLDER_NAME_LENGTH = 7;
 const MAX_USER_FOLDERS = 50;
 const OWNED_FOLDER_NAME = "나의 소장템";
 
@@ -147,7 +147,8 @@ export function prepareCsvImport(
       !sourceName.trim() ||
       folderName !== folderName.trim() ||
       !folderName ||
-      [...splitGraphemes(folderName)].length > MAX_FOLDER_NAME_LENGTH ||
+      (!existingFolders.has(folderName) &&
+        [...splitGraphemes(folderName)].length > MAX_NEW_FOLDER_NAME_LENGTH) ||
       folderName === OWNED_FOLDER_NAME ||
       mappedFolders.has(sourceName.trim()) ||
       [...mappedFolders.values()].includes(folderName)
@@ -169,11 +170,11 @@ export function prepareCsvImport(
       mappedFolders.set(sourceName, folderName);
     }
     if (!folderName) {
-      const base = truncateCharacters(sourceName, MAX_FOLDER_NAME_LENGTH);
+      const base = truncateCharacters(sourceName, MAX_NEW_FOLDER_NAME_LENGTH);
       folderName = base;
       for (let number = 2; usedNames.has(folderName); number++) {
         const suffix = String(number);
-        folderName = truncateCharacters(base, MAX_FOLDER_NAME_LENGTH - suffix.length) + suffix;
+        folderName = truncateCharacters(base, MAX_NEW_FOLDER_NAME_LENGTH - suffix.length) + suffix;
       }
       mappedFolders.set(sourceName, folderName);
       usedNames.add(folderName);
