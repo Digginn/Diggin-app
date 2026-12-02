@@ -84,6 +84,14 @@ CI의 `validate_csv_migration_recovery.py --notices`는 공지 파일을 제외�
 
 복구 PR을 승인·병합해 새 develop 배포를 실행한다. 완료 후 공지·관리자 콘텐츠 보호 두 버전의 적용 이력과 Auth·Edge Functions 후속 배포 성공을 확인한다. 기존 실패 실행을 재실행해도 수정 전 스크립트를 사용하므로 복구되지 않는다. 기존 SQL 파일이나 원격 이력을 수정하지 않는다.
 
+### PR #260의 분석 동의 회원 조회 마이그레이션 누락 복구
+
+PR #262의 `20261130150035_add_products_to_folders.sql`이 먼저 적용되어 PR #260의 `20261129060137_admin_analytics_consent_member.sql`이 과거 순서로 남았다. 배포 스크립트는 분석 동의 원본 파일의 정규화된 SHA-256과 일괄 폴더 추가 버전의 적용 이력이 일치할 때만 `--include-all`로 복구한다. 분석 동의 파일은 관리자 조회 기록 제약과 회원 조회·철회 RPC를 변경한다. 일괄 폴더 추가 RPC와 변경 대상이 겹치지 않는다.
+
+CI에서 `python3 scripts/validate_csv_migration_recovery.py --analytics-consent`로 누락 이력을 임시 DB에 재현하고 실제 배포 스크립트로 복구한 뒤 전체 pgTAP·lint·Advisors를 검증한다.
+
+복구 PR을 승인·병합해 새 develop 배포를 실행한 뒤 분석 동의 버전의 원격 적용 이력과 Auth·Edge Functions 후속 배포 성공을 확인한다. 기존 실패 실행은 수정 전 스크립트를 사용한다.
+
 ## 실패했을 때
 
 1. 저장소 Actions → 해당 실행 → 실패한 단계를 확인한다. 설정 값이 없으면 Environment에 등록한다.
