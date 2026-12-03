@@ -179,10 +179,7 @@ export function FolderScreen({
         />
       </View>
       {isError ? (
-        <ErrorState
-          message={"폴더를 불러오지 못했습니다.\n잠시 후 다시 시도해 주세요."}
-          onRetry={onRetry}
-        />
+        <ErrorState message={"폴더를 불러올 수 없습니다.\n다시 시도해 주세요."} onRetry={onRetry} />
       ) : hasFolders ? (
         <View className="flex-1">
           <View
@@ -218,7 +215,7 @@ export function FolderScreen({
             className="flex-1"
             contentContainerClassName={clsx(
               "px-margin pb-20",
-              columnCount === 3 ? "gap-margin" : "gap-0",
+              columnCount === 3 ? "gap-2" : "gap-0",
             )}
           >
             {Array.from({ length: Math.ceil(displayedFolders.length / columnCount) }, (_, row) => (

@@ -147,8 +147,14 @@ export function createAdminHandler(services: Services) {
           }),
         });
       }
+      // 분석 동의 철회 화면의 회원 검색(#257). 일치하는 회원이 없으면 null을 돌려준다.
+      if (body.action === "find_analytics_consent_member") {
+        return json(
+          await rpc("admin_find_analytics_consent_member", { search_query: text(body.query, 320) }),
+        );
+      }
       // 이용 기록 분석 동의 철회 요청 메일을 처리한다(#156). 같은 이메일 계정이 둘 이상이면 DB가 거부한다.
-      // 항목을 보내지 않는 이전 화면은 두 항목을 모두 철회한다(#233).
+      // 항목을 보내지 않는 이전 화면은 두 항목을 모두 철회한다(#233). 검색 화면은 회원 ID로 철회한다(#257).
       if (body.action === "withdraw_analytics_consent") {
         const items = body.usage_analysis === undefined && body.overseas_transfer === undefined
           ? {}
@@ -158,6 +164,15 @@ export function createAdminHandler(services: Services) {
           };
         if (Object.values(items).some((value) => typeof value !== "boolean")) {
           return json({ error: "invalid_request" }, 400);
+        }
+        if (body.user_id !== undefined) {
+          if (!("withdraw_usage_analysis" in items)) return json({ error: "invalid_request" }, 400);
+          return json(
+            await rpc("admin_withdraw_analytics_consent_member", {
+              target_user: uuid(body.user_id),
+              ...items,
+            }),
+          );
         }
         return json(
           await rpc("admin_withdraw_analytics_consent", {

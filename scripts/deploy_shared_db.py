@@ -22,6 +22,15 @@ NOTICE_BASELINE = "20261123111811"
 NOTICE_RECOVERY = {
     "20261122143516_notice_management.sql": "6262d6f5b847569d891376c51bf8f4d4b66784b27a9dfda0717b25cf449acec5",
 }
+ANALYTICS_CONSENT_BASELINE = "20261130150035"
+ANALYTICS_CONSENT_RECOVERY = {
+    "20261129060137_admin_analytics_consent_member.sql": "1d39014b930e5e490017e4e7d0dc2fe274191cbdd811cd2a2e9de334b647b15e",
+}
+FOLDER_NAME_BASELINE = "20261202135859"
+FOLDER_NAME_RECOVERY = {
+    "20261201174952_folder_name_length_30.sql": "17bc8ccea988454f71164d38f850c97f600aa0a23cef722b47aadf69af734c88",
+    "20261202032330_folder_name_validation_and_csv_retry.sql": "d6c25e02351ec57ac2ec2d9317f51afb0cf73632c198540feada7d8947d7a1af",
+}
 
 
 def migration_files(directory):
@@ -85,6 +94,10 @@ def deployment_plan(directory, history):
                 baseline, label = PROFANITY_BASELINE, "direct-block"
             elif NOTICE_RECOVERY.get(path.name) == digest:
                 baseline, label = NOTICE_BASELINE, "admin sanction preservation"
+            elif ANALYTICS_CONSENT_RECOVERY.get(path.name) == digest:
+                baseline, label = ANALYTICS_CONSENT_BASELINE, "bulk folder add"
+            elif FOLDER_NAME_RECOVERY.get(path.name) == digest:
+                baseline, label = FOLDER_NAME_BASELINE, "bulk folder move/remove"
             else:
                 raise ValueError(f"Unreviewed out-of-order migration: {path.name}")
             if baseline not in remote:

@@ -843,6 +843,7 @@ test("AppBar는 로그인용 아이콘 옵션과 develop의 다크모드·제목
   const title = dark.find((node) => node.type === "Text");
   assert.ok(title.props.className.includes("font-h2"));
   assert.ok(title.props.className.includes("text-gray-0"));
+  assert.equal(title.props.numberOfLines, 1);
   const light = nodes(AppBar({})).find((node) => node.type === "IconButton");
   assert.equal(light.props.icon, "DefaultBack");
   assert.equal(light.props.iconSize, 48);
@@ -858,6 +859,14 @@ test("AppBar는 로그인용 아이콘 옵션과 develop의 다크모드·제목
     ),
   );
   assert.ok(folder.find((node) => node.type === "Text").props.className.includes("font-h2"));
+  const longTitle = "일이삼사오육칠팔구십".repeat(3);
+  const wrappingBar = AppBar({ title: longTitle, isTitleLeftAligned: true, isTitleWrapping: true });
+  const wrappingRow = wrappingBar.props.children;
+  assert.equal(wrappingRow.props.style, undefined);
+  assert.ok(wrappingRow.props.className.includes("items-start"));
+  const wrappingTitle = nodes(wrappingBar).find((node) => node.type === "Text");
+  assert.equal(wrappingTitle.props.numberOfLines, undefined);
+  assert.equal(wrappingTitle.props.children, longTitle);
 });
 
 test("공통 아이콘 버튼의 기존 48px 기본값과 로그인용 24px 옵션을 유지한다", () => {

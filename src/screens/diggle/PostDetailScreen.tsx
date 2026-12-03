@@ -85,6 +85,14 @@ export function PostDetailScreen({ type = "all" }: { type?: "all" | "vote" | "no
       ? type !== "notice"
       : type === "notice" || post.type !== (type === "vote" ? "vote" : "post"));
   const areCommentsClosed = post?.notice?.commentsClosed === true;
+  // 삭제·숨김된 공지는 상세를 띄우지 않고 이전 화면에서 안내한다.
+  const isNoticeGone = type === "notice" && result.isSuccess && post === null;
+  useEffect(() => {
+    if (!isNoticeGone) return;
+    showToast(TOAST_MESSAGES.NOTI_004, "error");
+    if (router.canGoBack()) router.back();
+    else router.replace("/(tabs)/diggle");
+  }, [isNoticeGone, router, showToast]);
   const voteTiming = useCommunityVoteTiming(post, result.dataUpdatedAt);
   const vote = useCommunityVote(post, session?.user.id ?? null, voteTiming?.isClosed ?? false);
   const comments = useCommunityComments(id, !!post && !isWrongRoute && !areCommentsClosed);
@@ -295,7 +303,7 @@ export function PostDetailScreen({ type = "all" }: { type?: "all" | "vote" | "no
           ) : null
         }
       />
-      {isRestoring || result.isPending || isWrongRoute ? (
+      {isRestoring || result.isPending || isWrongRoute || isNoticeGone ? (
         <View
           accessibilityLabel="게시글 불러오는 중"
           className="flex-1 items-center justify-center"

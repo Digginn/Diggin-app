@@ -29,7 +29,7 @@ test("운영 배포는 승인된 main 병합 커밋만 허용하며 개발 배�
     { sha: "other-commit", allowed: false },
     { baseRepo: "other/repo", allowed: false },
     { direct: true, allowed: false },
-    ...[122, 177, 190].map((number) => ({ number, decision: "REVIEW_REQUIRED", allowed: false })),
+    ...[122, 177, 190, 267, 268].map((number) => ({ number, decision: "REVIEW_REQUIRED", allowed: false })),
   ]) {
     const failures = [];
     const pr = {

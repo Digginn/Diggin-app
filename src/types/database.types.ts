@@ -370,6 +370,10 @@ export type Database = {
     Functions: {
       accept_policy: { Args: { target_policy_id: number }; Returns: undefined };
       acknowledge_sanction_notice: { Args: { sanction_id: number }; Returns: undefined };
+      add_products_to_folders: {
+        Args: { folder_ids: number[]; target_product_ids: number[] };
+        Returns: undefined;
+      };
       admin_console: {
         Args: {
           actor: string;
@@ -395,6 +399,10 @@ export type Database = {
           request_id: string;
         };
         Returns: string;
+      };
+      admin_find_analytics_consent_member: {
+        Args: { actor: string; actor_session: string; search_query: string };
+        Returns: Json;
       };
       admin_notice: {
         Args: {
@@ -461,6 +469,16 @@ export type Database = {
           target_email: string;
           withdraw_overseas_transfer?: boolean;
           withdraw_usage_analysis?: boolean;
+        };
+        Returns: Json;
+      };
+      admin_withdraw_analytics_consent_member: {
+        Args: {
+          actor: string;
+          actor_session: string;
+          target_user: string;
+          withdraw_overseas_transfer: boolean;
+          withdraw_usage_analysis: boolean;
         };
         Returns: Json;
       };
@@ -579,6 +597,15 @@ export type Database = {
         Returns: Json;
       };
       mark_notifications_checked: { Args: Record<PropertyKey, never>; Returns: string };
+      move_products_to_folder: {
+        Args: {
+          keep_other_folders?: boolean;
+          source_folder_id: number;
+          target_folder_id: number;
+          target_product_ids: number[];
+        };
+        Returns: number;
+      };
       record_withdrawal_survey: {
         Args: { custom_text: string; reasons: Database["public"]["Enums"]["withdrawal_reason"][] };
         Returns: undefined;
@@ -586,6 +613,10 @@ export type Database = {
       register_push_token: {
         Args: { new_platform: string; new_token: string };
         Returns: undefined;
+      };
+      remove_products_from_folder: {
+        Args: { folder_id: number; target_product_ids: number[] };
+        Returns: number;
       };
       report_community_content: {
         Args: {

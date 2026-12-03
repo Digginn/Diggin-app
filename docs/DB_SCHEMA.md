@@ -56,9 +56,10 @@ private  API에 노출하지 않는 곳. 앱은 RPC로만 접근한다.
 
 ### 3-3. 글자 수와 문자열
 
-- 화면 기준 글자 수는 `private.char_count(text)`로 센다. 앱(unicode-segmenter)과 같게 👍🏻, 가족 이모지, 국기, 1️⃣ 같은 키캡을 1자로 센다. 폴더명·게시글·투표 질문·댓글에 쓴다.
+- 폴더명은 앱에 고정된 `unicode-segmenter`와 같은 확장 자소 경계 규칙을 쓰는 `private.folder_name_within_limit(text, integer)`로 검사한다. 앱의 `trim()`과 같은 앞뒤 공백을 제거한 뒤 NFC로 정규화한다. 기존에 저장된 이름은 보존하고, 새 폴더와 이름 변경부터 적용한다. 라이브러리 버전 변경 시 `node scripts/generate-folder-grapheme-data.mjs`로 DB 속성 데이터를 갱신한다.
+- 게시글·투표 질문·댓글은 `private.char_count(text)`로 센다. 👍🏻, 가족 이모지, 국기, 1️⃣ 같은 키캡을 1자로 센다.
 - 상품명·브랜드명은 명세가 "NFC 정규화 후 문자 수"라서 `char_length`로 센다.
-- 사용자 입력 문자열은 before insert/update 트리거에서 `normalize(btrim(...), NFC)`로 정리한 뒤 제약으로 검사한다(예: `private.normalize_folder_name()`).
+- 사용자 입력 문자열은 before insert/update 트리거에서 `normalize(btrim(...), NFC)`로 정리한다. 폴더의 `private.normalize_folder_name()`은 같은 트리거에서 글자 수도 검사한다.
 
 ### 3-4. 마이그레이션과 데이터
 
@@ -101,7 +102,7 @@ report_reason의 앞 4개는 `src/components/modal/ReportModal.tsx`의 사유 �
 - 랜덤 닉네임 `private.generate_nickname()`: 형용사 + 디기 + 숫자(예: 느긋한디기12). 형용사 40개(2~4자), 숫자 1~9999라 2~10자 안에 들어간다. 직접 변경과 같은 검사를 통과한 후보만 쓴다(AUTH-005).
 - 닉네임 검사 `private.nickname_error()`: 글자 수 → 공백 → 특수문자·이모지 → 금칙어 → 사칭 → 중복(AUTH-008). 사칭 규칙은 명세 문구대로 함수에 있고, 금칙어는 `private.nickname_banned_words`, 오탐 보정은 `nickname_allowed_words`다. 둘 다 korcen(MIT) 목록 중 닉네임에 쓸 수 있는 형태(한글 완성형·영문 소문자·숫자)만 마이그레이션으로 넣었다(#120). 금칙어 단계는 커뮤니티 본문과 같은 `private.contains_community_profanity()`를 쓴다(#182). 사칭·중복 검사는 그대로 닉네임 전용이다.
 - profiles: 앱은 본인 행 select만. 닉네임은 `update_nickname`, 이미지는 `set_avatar`, 제재 상태는 운영 API만 바꾼다.
-- folders: 사용자별 이름 중복 금지, 일반 폴더 최대 50개(프로필 행을 잠근 뒤 센다), 나의 소장템은 만들기·고치기·지우기 불가. `last_added_at`은 상품을 담을 때 트리거로 갱신한다(#78).
+- folders: 일반 폴더 이름은 NFC 정규화와 앞뒤 공백 제거 뒤 `private.folder_name_within_limit` 기준 1~30자(#263). 사용자별 이름 중복 금지, 일반 폴더 최대 50개(프로필 행을 잠근 뒤 센다), 나의 소장템은 만들기·고치기·지우기 불가. `last_added_at`은 상품을 담을 때 트리거로 갱신한다(#78).
 - legal_policies(public, 비회원도 조회) / user_policy_consents(private): `get_pending_policies()`, `accept_policy(policy_id)`.
 - 로그인 약관(#249): `account-restriction`의 `operation: login-consent`는 소셜 ID token 서명·issuer·audience·만료 검증 후 서비스 전용 `lookup_login_policy_status(provider, subject)`로 현재 시행 약관과 동의 필요 여부만 반환한다. 클라이언트가 준 UUID·이메일로 조회하지 않는다. 소셜 계정 선택 → 동의 필요 시에만 시트 → 필수 3개 확인 → Supabase 가입·인증 → 본인 전용 `complete_login_consent(terms_policy_id, privacy_policy_id, age_confirmed)` 순서다. 이 RPC는 현재 버전 ID를 재검사하고 프로필 행 잠금 안에서 필수 두 약관 이력과 `profiles.age_confirmed_at`을 저장한다. 기존 동의자는 이력을 덧쓰지 않고 확인만 한다. 재동의가 필요한 버전 변경·만 14세 이상 확인 누락·저장 실패를 건너뛰지 않는다. 동의 중 버전이 바뀌거나 저장이 실패하면 중간 세션을 로그아웃한다. 기존 계정의 동의를 추정하여 보정하지 않으므로 기록이 없던 회원은 한 번 동의해야 한다. 앱 전문과 일치하는 v1.1(2026.11.25) 정책을 등록하며 `document_url`은 해당 원문이 있는 불변 Git 커밋을 가리킨다. 재동의가 불필요한 새 버전은 과거 같은 종류의 동의를 인정하고, 재동의 대상인데 앱에 해당 전문이 없으면 업데이트를 안내한다.
 - push_tokens: 등록은 `register_push_token(token, platform)`만(같은 토큰은 마지막 로그인 계정으로 옮김), 앱은 본인 토큰 select·delete.
@@ -119,14 +120,17 @@ report_reason의 앞 4개는 `src/components/modal/ReportModal.tsx`의 사유 �
 - `fill_product_image(target_product_id, product_image_url?)` → 저장된 image_url (#200): CSV 상품 이미지를 앱이 기기에서 읽어 한 번만 채운다. 본인 상품이고 `image_url`과 `image_checked_at`이 모두 null일 때만 바꾸며, 주소는 https·2048자 이하만 받는다(`invalid_image_url`). 이미지를 못 찾았으면 인자 없이 불러 시도 시각만 남긴다. 이미 채웠거나 시도한 상품은 바꾸지 않고 현재 값을 돌려주며, 남의 상품은 `product_not_found`(42501), 이용 중단 계정은 `assert_account_access`로 막는다.
 - `set_owned(product_id, is_owned, keep_other_folders = true, new_wish_level?)`: 소장 추가 시 위시레벨을 비우고 나의 소장템에 담는다. `keep_other_folders = false`면 다른 폴더에서 뺀다(MSG-PDT-009). 해제할 때 `new_wish_level`을 안 넘기면 위시레벨 미선택(null)으로 둔다(10/17 결정, PDT-008 필수 여부는 PM 확인 중).
 - `set_product_folders(product_id, folder_ids)`: 폴더 관리 시트의 최종 선택을 한 트랜잭션으로 반영한다. 상품 행을 잠그고, 내 폴더가 아니면 `folder_not_found`로 아무것도 바꾸지 않는다. 나의 소장템이 바뀌면 `set_owned` 규칙을 따른다.
-- product_folders: 앱은 일반 폴더만 직접 담기(insert)·빼기(delete). 나의 소장템은 `set_owned`로만. 담으면 `folders.last_added_at`을 담은 시각으로 바꾸고, 빼도 되돌리지 않는다.
+- `add_products_to_folders(target_product_ids, folder_ids)`: ALL에서 선택한 아이템을 선택한 폴더에 한 번에 추가한다(#261). 기존 소속을 유지하고 이미 담긴 관계는 건너뛴다. 요청 전체를 검증해 내 상품이나 내 폴더가 아닌 항목이 하나라도 섞이면 전부 거부한다. 나의 소장템을 선택하면 위시레벨을 비운다.
+- `move_products_to_folder(target_product_ids, source_folder_id, target_folder_id, keep_other_folders?)`: 폴더 상세에서 선택한 아이템을 다른 폴더 1개로 옮긴다(#264, FLD-013). 원래 폴더에 남아 있는 상품만 옮기고(다른 기기에서 이미 빠진 상품은 건드리지 않음), 원래 폴더 관계만 지우고 다른 소속은 유지하며, 대상 폴더에 이미 있던 관계는 담은 시각을 유지한다. 같은 폴더로는 옮길 수 없고(`invalid_folder_selection`), 내 상품·폴더가 아니면 전부 거부한다. 나의 소장템으로 옮길 때 다른 일반 폴더에도 든 상품이 있는데 `keep_other_folders`가 없으면 `keep_other_folders_required`(P0001)로 되묻고, false면 일반 폴더에서도 뺀다. 위시레벨은 비우고, 나의 소장템에서 옮기면 소장 해제된다. 실제로 옮긴 개수를 돌려준다.
+- `remove_products_from_folder(target_product_ids, folder_id)`: 폴더 상세에서 선택한 아이템을 그 폴더에서만 뺀다(#264, FLD-014). 상품과 다른 폴더 소속은 유지하고, 나의 소장템이면 소장 해제되며 위시레벨은 비운 채로 둔다. 실제로 뺀 개수를 돌려준다.
+- product_folders: 앱은 일반 폴더만 직접 담기(insert)·빼기(delete). 나의 소장템은 서버 RPC에서 처리한다. 담으면 `folders.last_added_at`을 담은 시각으로 바꾸고, 빼도 되돌리지 않는다.
 - 소장템 상품에 위시레벨을 넣거나, 위시레벨 있는 상품을 소장템에 담으면 `owned_product_wish_level`(P0001)로 막는다.
 
 ## 5-2. 구현된 영역 요약 (#69 CSV 저장)
 
 - `import_csv(request_id uuid, import_plan jsonb)`는 본인 상품·폴더·관계를 저장하고 실제 성공 수·제외 상품·폴더 연결 경고를 반환한다. CSV 파싱은 앱에서 하고 상품 입력·URL 중복·계정·폴더 한도는 서버에서 다시 검사한다.
 - `csv-import` Edge Function은 검증한 JWT의 사용자·세션 ID를 유지한 authenticated 역할로 기존 RPC를 단일 트랜잭션에서 실행한다. `diggin.csv_progress=on`인 전용 연결에만 내부 `private.report_csv_import_progress`가 실제 처리 건수를 NOTICE로 보낸다(약 1% 간격, 완료 미포함). 함수는 앱 역할에 직접 실행 권한을 주지 않는다. Edge는 NOTICE를 NDJSON 진행 이벤트로 전달하고 COMMIT 후에만 결과를 전송한다. 서버 저장·기록·재시도 원자성은 유지하며 진행률용 테이블이나 쓰기 권한은 추가하지 않는다.
-- CSV로 생성한 폴더는 `folders.csv_source_name`에 원본 버킷명을 보존하고 다음 Import에서 우선 재사용한다. 표시 이름을 바꿔도 원본 매핑은 유지하고 삭제하면 함께 사라진다. 보존된 원본이 없으면 기존 일반 폴더명과 정확히 일치할 때 재사용한다. 다른 원본의 잘린 이름 충돌은 앱이 7자 내 번호로 구분하고, 조회 이후의 충돌은 서버가 `40001`로 취소해 최신 목록으로 다시 계산하게 한다. 프로필·기존 상품·폴더를 잠가 동시 생성과 소장 처리를 보호한다.
+- CSV로 생성한 폴더는 `folders.csv_source_name`에 원본 버킷명을 보존하고 다음 Import에서 우선 재사용한다. 표시 이름을 바꿔도 원본 매핑은 유지하고 삭제하면 함께 사라진다. 보존된 원본이 없으면 기존 일반 폴더명과 정확히 일치할 때 재사용한다. CSV 신규 폴더명은 번호를 포함해 최대 30자다. 조회 이후의 충돌은 서버가 `40001`로 취소해 최신 목록으로 다시 계산하게 한다. 프로필·기존 상품·폴더를 잠가 동시 생성과 소장 처리를 보호한다.
 - 상품은 저장하면서 `saved_at`에 CSV 등록일을 넣는다. 서버는 미래 날짜·유한하지 않은 날짜를 `INVALID_PRODUCT_DATA`로 제외한다. 중복 URL은 기존 정보를 유지하고 폴더·소장 관계만 추가한다. 선택 가격이 DB 정수 범위를 넘으면 가격만 null로 저장한다. 원화 판별 규칙은 미완료라 실사용 경로의 가격은 모두 null이다.
 - 새 일반 폴더가 50개 한도를 넘으면 관계 실패로 기록하고 상품은 ALL에 남긴다. 이미 있는 폴더에는 한도와 관계없이 연결한다. 소장 Y는 `private.set_owned`를 재사용한다.
 - 한 요청의 저장과 완료 결과는 같은 트랜잭션이다. 같은 계정·`request_id` 재시도는 최초 완료 결과를 반환하므로 응답 유실로 폴더를 다시 만들지 않는다. 앱은 `import_jobs`, `import_failures`에서 본인 기록 select만 가능하다.
@@ -184,10 +188,10 @@ import_failures
 
 - products 앱 grant: select, delete, update(name, brand, price, wish_level). insert는 RPC `save_product`로만(상품과 폴더 관계를 한 트랜잭션에, 중복 URL이면 기존 id 반환).
 - 상품명·브랜드 초과: 직접 입력·수정은 거부, 자동 추출·CSV는 상한까지 자른다(이모지 중간에서 자르지 않음).
-- 나의 소장템에 든 상품에 wish_level을 넣으면 트리거로 막는다. 소장 추가·해제는 RPC `set_owned`로만(PDT-008).
+- 나의 소장템에 든 상품에 wish_level을 넣으면 트리거로 막는다. 단건 소장 추가·해제는 `set_owned`, ALL의 일괄 소장 추가는 `add_products_to_folders`로 처리한다(PDT-008, #261).
 - product_folders insert 시 folders.last_added_at을 now()로 갱신하고, 빼거나 지워도 되돌리지 않는다(FLD-001 "상품 삭제는 순서를 바꾸지 않는다"). 많이 담은 순은 관계 개수로 센다.
 - 복합 FK라 남의 폴더에 내 상품을 넣는 행은 DB가 거부한다.
-- 보존된 CSV 원본 버킷명이 있으면 현재 표시 이름으로 재사용하고, 없으면 원본 버킷명이 기존 일반 폴더명과 정확히 같을 때 재사용한다. 반복되는 같은 원본 버킷명은 하나의 폴더에 담는다. 신규 이름은 공백 포함 7자로 자르고, 잘린 결과만 기존 폴더나 다른 버킷에 배정된 이름과 겹치면 2부터 번호를 붙이되 번호도 7자 안에 포함한다. CSV로 새로 만든 폴더의 원본명은 `csv_source_name`에 저장한다. 과거에 원본을 보존하지 않은 긴 버킷명은 추측해 연결하지 않는다. 직접 만든 일반 폴더와 CSV가 만든 일반 폴더를 합해 계정당 50개이며 나의 소장템은 제외한다. 기존 폴더 재사용은 한도와 무관하게 허용하고, 새로 만들 수 없는 버킷의 상품은 ALL에만 저장한다.
+- 보존된 CSV 원본 버킷명이 있으면 현재 표시 이름으로 재사용하고, 없으면 원본 버킷명이 기존 일반 폴더명과 정확히 같을 때 재사용한다. 반복되는 같은 원본 버킷명은 하나의 폴더에 담는다. 신규 이름의 최초 후보는 공백을 포함한 앞 30자다. 후보가 기존 폴더나 다른 버킷에 배정된 이름과 겹치면 2부터 가장 작은 사용 가능 번호를 붙이고, 번호까지 포함해 30자 이내로 맞춘다(IMP-008). CSV로 새로 만든 폴더의 원본명은 `csv_source_name`에 저장한다. 과거에 원본을 보존하지 않은 긴 버킷명은 추측해 연결하지 않는다. 직접 만든 일반 폴더와 CSV가 만든 일반 폴더를 합해 계정당 50개이며 나의 소장템은 제외한다. 기존 폴더 재사용은 한도와 무관하게 허용하고, 새로 만들 수 없는 버킷의 상품은 ALL에만 저장한다.
 
 ### 6-2. 커뮤니티 (전부 private, 앱 grant 없음)
 
@@ -422,6 +426,8 @@ private.notification_settings  user_id PK FK profiles cascade, push_enabled defa
 - `private.analytics_consent_logs`: 동의·철회할 때마다 항목·값·출처(`signup`·`login`·`settings`·`operator`)·시각을 쌓는다. 기존 회원이 로그인 동의 화면에서 체크한 항목은 앱이 현재 상태와 합쳐(`login`) 보내 체크하지 않은 항목이 철회되지 않는다. 항목별 가장 최근 기록이 현재 상태이고, 상태 테이블은 따로 두지 않는다. 기록이 없는 항목과 값이 바뀐 항목만 쌓아 가입 때 체크하지 않은 항목도 미동의로 남는다. 운영자 처리 기록에는 `admin_id`를 남긴다. 탈퇴하면 프로필과 함께 지운다.
 - `get_analytics_consent()` → `{usage_analysis, overseas_transfer}`, `set_analytics_consent(usage_analysis, overseas_transfer, consent_source)`: 본인만. 앱은 `operator` 출처를 쓸 수 없다. 프로필 행을 잠가 동시 변경을 줄 세운다.
 - `admin_withdraw_analytics_consent(actor, actor_session, target_email, withdraw_usage_analysis default true, withdraw_overseas_transfer default true)`: 이메일 철회 요청을 운영자가 처리한다(service_role 전용, `assert_moderator`). 요청 메일 주소로 회원을 찾고 같은 이메일 계정이 둘 이상이면 `user_email_conflict`로 거부한다. 관리자 화면에서 고른 항목만 미동의로 바꾸고 고르지 않은 항목은 그대로 둔다(#233). 둘 다 false면 `invalid_analytics_consent`로 거부하고, 항목 인자를 생략한 이전 호출은 두 항목을 모두 철회한다. 회원 앱은 다음 실행 때 반영한다.
+- `admin_find_analytics_consent_member(actor, actor_session, search_query)`: 분석 동의 철회 화면의 회원 검색(#257, service_role 전용). 닉네임 또는 이메일 완전 일치(대소문자 무시)로 1명을 찾아 `{user_id, nickname, provider, email, usage_analysis, overseas_transfer}`를 돌려주고 없으면 null이다. 항목 상태는 최근 기록이 동의면 `agreed`, 동의했다가 철회했으면 `withdrawn`, 동의한 적 없으면 `none`이다. Apple 가입 회원은 이메일 가리기 중계 주소일 수 있어 email을 null로 준다. 이메일·동의 상태를 보여 주므로 `admin_console_access_logs`에 `analytics_consent`로 조회 기록을 남긴다.
+- `admin_withdraw_analytics_consent_member(actor, actor_session, target_user, withdraw_usage_analysis, withdraw_overseas_transfer)`: 검색한 회원 ID로 고른 항목만 철회하고 바뀐 회원 정보를 같은 모양으로 돌려준다(#257). 이메일 철회와 같은 `private.withdraw_analytics_consent`를 써 운영자 기록·삭제 요청 규칙이 같다.
 - `private.amplitude_deletion_jobs`: 앱에서 두 항목 동의 상태를 철회하면(`consent_withdrawn`) Amplitude 삭제를 요청한다. 운영자 이메일 철회와 회원 삭제(`account_deleted`, 탈퇴·만 14세 미만 정리 공통 트리거)는 동의 이력 없이 수집한 이전 빌드 데이터도 지워야 해 이력과 관계없이 항상 요청한다. 수집된 적 없는 ID는 Amplitude가 무시한다(`ignore_invalid_id`). 탈퇴 후에도 처리해야 해서 profiles와 연결하지 않고, 회원별 대기 중 요청은 하나만 둔다.
 - `claim_amplitude_deletions()`·`finish_amplitude_deletions(claim_id, succeeded, error_code)`: service_role 전용. 100명씩 5분 lease로 가져가고, 실패하면 2분부터 두 배씩 최대 6시간 간격으로 계속 다시 시도한다. 지난 lease의 결과는 반영하지 않는다.
 - pg_cron `amplitude-deletion-dispatch`가 10분마다 처리할 요청이 있을 때만 Vault의 `amplitude_deletion_url`/`amplitude_deletion_secret`으로 Edge Function을 부른다. 설정 전에는 호출하지 않는다. `amplitude-deletion-cleanup`이 매일 03:40(KST)에 처리 끝난 지 35일(Amplitude 처리 기간) 지난 요청을 지운다.
@@ -438,7 +444,6 @@ private.notification_settings  user_id PK FK profiles cascade, push_enabled defa
 - CSV 한도 초과 시 신규 버킷 선택 순서: 기존 DB 설계는 상품 많은 순, 현재 CSV 저장 계획은 최초 등장 순이다. 이번에 구체화된 기준에는 우선순위가 없어 추가 확인한다.
 - IMP-005 원화 판별 규칙 미완료: 검증된 스토어·도메인 목록을 PM과 확정해야 한다. 현재 실사용 CSV 가격은 모두 null이다.
 - IMP-006의 기존 정보 유지와 PDT-008의 소장 시 위시레벨 제거가 충돌한다. 현재 소장 Y를 추가하면 공통 규칙대로 위시레벨을 비우며, 명세 예외를 PM과 확인한다.
-- IMP-008 예시는 공백 포함 7자 구현과 다르다. 구현 기준은 사용자 확인을 받았으나 명세 예시·QA 기준은 PM과 통일한다.
 - 운영자가 숨긴 글을 작성자 본인에게 보여줄지, 작성자가 지운 글·댓글 원문 보관 기간
 - URL 정규화 규칙(쿼리스트링, 끝 슬래시)
 - 기능명세 문구 수정 요청: FLD-002 색상·중복명 허용, IMP-008 중복 허용, SAVE-002·004·IMP-007 HTTP(S)

@@ -364,3 +364,61 @@ Deno.test("이용 기록 분석 동의 철회는 검증한 운영자와 이메�
   );
   assert(partial.status === 400);
 });
+
+Deno.test("분석 동의 철회 화면은 검색어로 회원을 찾고 회원 ID와 고른 항목으로 철회한다", async () => {
+  const calls: [string, Record<string, unknown>][] = [];
+  const handler = createAdminHandler({
+    authenticate: () => Promise.resolve(actor),
+    rpc: (name, args) => {
+      calls.push([name, args]);
+      return Promise.resolve(null);
+    },
+    updateAuth: () => Promise.reject(new Error("should_not_run")),
+  });
+  const found = await handler(
+    request({ action: "find_analytics_consent_member", query: " 새침한디기37 " }),
+  );
+  assert(found.status === 200 && (await found.json()) === null);
+  assert(
+    JSON.stringify(calls[0]) === JSON.stringify([
+      "admin_find_analytics_consent_member",
+      { search_query: "새침한디기37", actor: actor.userId, actor_session: actor.sessionId },
+    ]),
+  );
+  for (const query of [undefined, "  ", "a".repeat(321)]) {
+    const bad = await handler(request({ action: "find_analytics_consent_member", query }));
+    assert(bad.status === 400);
+  }
+  const withdrawn = await handler(
+    request({
+      action: "withdraw_analytics_consent",
+      user_id: userId,
+      usage_analysis: true,
+      overseas_transfer: false,
+    }),
+  );
+  assert(withdrawn.status === 200);
+  assert(
+    JSON.stringify(calls.at(-1)) === JSON.stringify([
+      "admin_withdraw_analytics_consent_member",
+      {
+        target_user: userId,
+        withdraw_usage_analysis: true,
+        withdraw_overseas_transfer: false,
+        actor: actor.userId,
+        actor_session: actor.sessionId,
+      },
+    ]),
+  );
+  const count = calls.length;
+  for (
+    const body of [
+      { user_id: userId },
+      { user_id: "not-a-uuid", usage_analysis: true, overseas_transfer: false },
+    ]
+  ) {
+    const bad = await handler(request({ action: "withdraw_analytics_consent", ...body }));
+    assert(bad.status === 400);
+  }
+  assert(calls.length === count);
+});

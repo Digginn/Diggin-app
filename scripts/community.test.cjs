@@ -708,6 +708,29 @@ test("비회원 상세 직접 진입은 로그인 안내로 차단하고 없는 
   assert.match(nodes(PostDetailScreen({}), "EmptyState")[0].props.message, /찾을 수 없습니다/);
 });
 
+test("삭제·숨김된 공지 상세는 이전 화면으로 돌아가 MSG-NOTI-004를 안내한다", () => {
+  const state = screenMocks({ postResult: { isSuccess: true } });
+  const toasts = [];
+  let wentBack = 0;
+  state.mocks.react = { ...state.mocks.react, useEffect: (effect) => effect() };
+  state.mocks["@/hooks/useToast"] = {
+    useToast: () => (message, variant) => toasts.push([message, variant]),
+  };
+  state.mocks["@/constants/messages"].TOAST_MESSAGES.NOTI_004 =
+    "삭제되었거나 더 이상 볼 수 없는 콘텐츠입니다.";
+  const router = state.mocks["expo-router"].useRouter();
+  state.mocks["expo-router"].useRouter = () => ({ ...router, back: () => wentBack++ });
+  const { PostDetailScreen } = load("src/screens/diggle/PostDetailScreen.tsx", state.mocks);
+  const tree = PostDetailScreen({ type: "notice" });
+  assert.deepEqual(toasts, [["삭제되었거나 더 이상 볼 수 없는 콘텐츠입니다.", "error"]]);
+  assert.equal(wentBack, 1);
+  assert.equal(nodes(tree, "EmptyState").length, 0);
+
+  toasts.length = 0;
+  PostDetailScreen({});
+  assert.deepEqual(toasts, [], "일반 게시글은 기존 안내 화면을 유지한다");
+});
+
 test("상품 저장은 게시글·Snapshot 위치로 이동하고 취소 후 해당 정보 시트를 복원한다", async () => {
   const post = await api(MEMBER).fetchCommunityPost("12");
   const state = screenMocks({ post });

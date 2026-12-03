@@ -18,6 +18,7 @@ type WishItemGridProps = {
   header?: ReactElement;
   isLoading?: boolean;
   onItemPress?: (item: WishItem) => void;
+  onItemLongPress?: (item: WishItem) => void;
   /** 선택 모드일 때만 넘긴다. 넘기면 모든 카드에 체크박스가 생긴다. */
   selectedIds?: ReadonlySet<string>;
   onEndReached?: () => void;
@@ -34,6 +35,7 @@ export function WishItemGrid({
   header,
   isLoading = false,
   onItemPress,
+  onItemLongPress,
   selectedIds,
   onEndReached,
 }: WishItemGridProps) {
@@ -65,6 +67,7 @@ export function WishItemGrid({
             isOwned={item.isOwned}
             select={selectedIds ? (selectedIds.has(item.id) ? "selected" : "unselected") : "none"}
             onPress={onItemPress ? () => onItemPress(item) : undefined}
+            onLongPress={onItemLongPress ? () => onItemLongPress(item) : undefined}
           />
         ) : (
           <View className="flex-1" />

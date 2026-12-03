@@ -1,7 +1,10 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 
+import { folderKeys, removeProductsFromFolder } from "@/api/folders";
+import { fetchExistingProductIds, productKeys } from "@/api/products";
 import { AppBar } from "@/components/app-bar";
 import { ErrorState } from "@/components/ErrorState";
 import { Spinner } from "@/components/Loading";
@@ -10,8 +13,14 @@ import { ActionModal } from "@/components/modal";
 import { TOAST_MESSAGES } from "@/constants/messages";
 import { useFolders } from "@/hooks/useFolders";
 import { useToast } from "@/hooks/useToast";
+import { isMissingProductError } from "@/screens/all/components/AddItemsToFolderSheet";
+import { SelectionActionBar } from "@/screens/all/components/SelectionActionBar";
+import { useSelectionBack } from "@/screens/all/hooks/useSelectionBack";
 import { FolderNameModal } from "@/screens/folder/components/FolderNameModal";
-import { FOLDER_MESSAGES } from "@/screens/folder/constants/folderMessages";
+import {
+  FOLDER_MESSAGES,
+  removeItemsSuccessMessage,
+} from "@/screens/folder/constants/folderMessages";
 import { FolderDetailScreen } from "@/screens/folder/FolderDetailScreen";
 import { useDeleteFolder } from "@/screens/folder/mutations/useDeleteFolder";
 import { useRenameFolder } from "@/screens/folder/mutations/useRenameFolder";
@@ -30,12 +39,92 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const showToast = useToast();
   const items = useFolderItems(folderId, isOldestFirst ? "oldest" : "latest", wishLevel, query);
-  // 아이템 저장·이동 뒤 다시 불러올 때는 표시하지 않고 직접 당긴 새로고침에만 표시한다.
+  // 아이템 변경 뒤 다시 불러올 때는 표시하지 않고 직접 당긴 새로고침에만 표시한다.
   const [isRefreshing, setIsRefreshing] = useState(false);
   const counts = useFolderCounts(folderId);
   const renameFolder = useRenameFolder();
   const deleteFolder = useDeleteFolder();
   const goBack = () => (router.canGoBack() ? router.back() : router.replace("/(tabs)/folder"));
+
+  // FLD-012 선택 모드. ALL 선택 모드와 같은 취소·뒤로가기 규칙을 쓴다.
+  const queryClient = useQueryClient();
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string> | null>(null);
+  const [confirming, setConfirming] = useState<"cancel" | "remove" | null>(null);
+  const isRemovingRef = useRef(false);
+  const selectedCount = selectedIds?.size ?? 0;
+  // 선택 모드에 들어갈 때마다 번호를 바꾼다. 늦게 온 응답은 보낸 때의 번호와 지금 선택을 확인한 뒤에만 반영한다.
+  const [selectionId, setSelectionId] = useState(0);
+  const latest = useRef({ selectedIds, selectionId });
+  useEffect(() => {
+    latest.current = { selectedIds, selectionId };
+  }, [selectedIds, selectionId]);
+  const remove = useMutation({
+    mutationFn: (ids: string[]) => removeProductsFromFolder(ids, folderId),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: productKeys.all }),
+        queryClient.invalidateQueries({ queryKey: folderKeys.all }),
+      ]),
+  });
+
+  function startSelect(itemId?: string) {
+    setSelectedIds(new Set(itemId === undefined ? [] : [itemId]));
+    setSelectionId((id) => id + 1);
+  }
+
+  const exitSelectMode = useCallback(() => {
+    setSelectedIds(null);
+    setConfirming(null);
+  }, []);
+  const handleCancel = useCallback(() => {
+    if (confirming || isRemovingRef.current) return;
+    if (selectedCount === 0) exitSelectMode();
+    else setConfirming("cancel");
+  }, [confirming, exitSelectMode, selectedCount]);
+  const backSwipeHandlers = useSelectionBack(selectedIds !== null, handleCancel, exitSelectMode);
+
+  /** 사라진 아이템을 선택에서 빼고 알린다. 남은 선택이 없으면 선택 모드도 끝낸다. */
+  function handleMissingProducts(missingIds: readonly string[], forSelection: number) {
+    const current = latest.current;
+    if (!current.selectedIds || current.selectionId !== forSelection) return;
+    const remaining = [...current.selectedIds].filter((id) => !missingIds.includes(id));
+    if (remaining.length === 0) exitSelectMode();
+    else setSelectedIds(new Set(remaining));
+    showToast(TOAST_MESSAGES.SELECT_ITEMS_UNAVAILABLE, "error");
+  }
+
+  /** 서버가 처리한 개수가 0이면 모두 이미 빠진 아이템이라 완료 대신 알린다. */
+  function finishSelection(processedCount: number, successMessage: string) {
+    exitSelectMode();
+    if (processedCount === 0) showToast(TOAST_MESSAGES.SELECT_ITEMS_UNAVAILABLE, "error");
+    else showToast(successMessage, "success");
+  }
+
+  function handleRemove() {
+    if (isRemovingRef.current || !selectedIds?.size) return;
+    isRemovingRef.current = true;
+    const ids = [...selectedIds];
+    const forSelection = selectionId;
+    remove.mutate(ids, {
+      onSuccess: (removedCount) =>
+        finishSelection(removedCount, removeItemsSuccessMessage(ids.length)),
+      onError: async (error) => {
+        setConfirming(null);
+        if (isMissingProductError(error)) {
+          const existingIds = await fetchExistingProductIds(ids).catch(() => null);
+          const missingIds = existingIds ? ids.filter((id) => !existingIds.has(id)) : [];
+          if (missingIds.length > 0) {
+            return handleMissingProducts(missingIds, forSelection);
+          }
+        }
+        if (latest.current.selectionId === forSelection)
+          showToast(TOAST_MESSAGES.SELECT_DELETE_FAILED, "error");
+      },
+      onSettled: () => {
+        isRemovingRef.current = false;
+      },
+    });
+  }
 
   useEffect(() => {
     if (items.isError || counts.isError) showToast(TOAST_MESSAGES.SYS_001, "error");
@@ -74,6 +163,56 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
         }
         onEditFolder={() => setIsRenaming(true)}
         onDeleteFolder={() => setIsDeleteConfirmOpen(true)}
+        selectedIds={selectedIds ?? undefined}
+        onStartSelect={startSelect}
+        onToggleItem={(item) =>
+          setSelectedIds((previous) => {
+            const next = new Set(previous);
+            if (!next.delete(item.id)) next.add(item.id);
+            return next;
+          })
+        }
+        onCancelSelect={handleCancel}
+        panHandlers={backSwipeHandlers}
+        footer={
+          selectedIds ? (
+            <SelectionActionBar
+              selectedCount={selectedCount}
+              isDisabled={remove.isPending}
+              onDelete={() => {
+                if (!isRemovingRef.current) setConfirming("remove");
+              }}
+            />
+          ) : undefined
+        }
+      />
+      <ActionModal
+        visible={confirming === "cancel"}
+        onRequestClose={() => setConfirming(null)}
+        type="2Btn"
+        scrimOpacity={0.36}
+        title="선택을 취소하시겠습니까?"
+        description="선택한 아이템이 모두 해제됩니다."
+        secondaryAction={{ label: "선택 취소", onPress: exitSelectMode }}
+        primaryAction={{ label: "계속 선택", onPress: () => setConfirming(null) }}
+      />
+      <ActionModal
+        visible={confirming === "remove"}
+        onRequestClose={() => {
+          if (!isRemovingRef.current) setConfirming(null);
+        }}
+        type="2Btn"
+        scrimOpacity={0.36}
+        title={`${selectedCount}개 아이템을 삭제하시겠습니까?`}
+        description="ALL과 다른 폴더에서는 그대로 유지됩니다."
+        secondaryAction={{ label: "삭제", isDisabled: remove.isPending, onPress: handleRemove }}
+        primaryAction={{
+          label: "취소",
+          isDisabled: remove.isPending,
+          onPress: () => {
+            if (!isRemovingRef.current) setConfirming(null);
+          },
+        }}
       />
       {isRenaming && (
         <FolderNameModal

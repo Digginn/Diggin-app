@@ -138,8 +138,9 @@ begin
     source_name := mapping->>'sourceName';
     final_name := mapping->>'folderName';
     if source_name is null or btrim(source_name) = '' or source_name <> normalize(btrim(source_name), NFC)
-      or final_name is null or final_name <> normalize(btrim(final_name), NFC)
-      or private.char_count(final_name) not between 1 and 7 or final_name = '나의 소장템'
+      or final_name is null or final_name = '' or final_name <> normalize(btrim(final_name), NFC)
+      or final_name = '나의 소장템'
+      or (mapping ? 'reuseExisting' and jsonb_typeof(mapping->'reuseExisting') <> 'boolean')
       or folder_ids ? source_name or folder_errors ? source_name then
       raise exception 'invalid_folder_mapping' using errcode = '22023';
     end if;
@@ -160,6 +161,13 @@ begin
       end if;
       folder_ids := folder_ids || jsonb_build_object(source_name, target_folder_id);
       continue;
+    end if;
+    -- 기존 폴더는 현재 이름을 재사용한다. 신규 이름은 30자 안에서 배정한다.
+    if mapping->'reuseExisting' = 'true'::jsonb then
+      raise exception 'csv_folder_conflict' using errcode = '40001';
+    end if;
+    if not private.folder_name_within_limit(final_name, 30) then
+      raise exception 'invalid_folder_mapping' using errcode = '22023';
     end if;
     -- 조회 뒤 다른 요청이 같은 후보 이름을 만들었으면 클라이언트가 최신 목록으로 다시 계산한다.
     if exists (select 1 from public.folders where user_id = current_user_id and name = final_name) then

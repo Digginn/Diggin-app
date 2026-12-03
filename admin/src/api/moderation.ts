@@ -146,8 +146,30 @@ export function reportRow(report: ReportGroup): ReportRowData {
     status: report.status,
   };
 }
+export function shortId(id: string) {
+  return id.replace(/^(.{4}).*(.{5})$/, "$1…$2");
+}
 export type AnalyticsConsentItems = { usage_analysis: boolean; overseas_transfer: boolean };
-// true인 항목만 철회한다.
-export function withdrawAnalyticsConsent(email: string, items: AnalyticsConsentItems) {
-  return adminRequest<unknown>({ action: "withdraw_analytics_consent", email, ...items });
+export type AnalyticsConsentStatus = "agreed" | "withdrawn" | "none";
+export type AnalyticsConsentMember = {
+  user_id: string;
+  nickname: string;
+  provider: string | null;
+  /** Apple 가입 회원은 null */
+  email: string | null;
+} & Record<keyof AnalyticsConsentItems, AnalyticsConsentStatus>;
+// 닉네임 또는 이메일 완전 일치. 없으면 null이다.
+export function findAnalyticsConsentMember(query: string) {
+  return adminRequest<AnalyticsConsentMember | null>({
+    action: "find_analytics_consent_member",
+    query,
+  });
+}
+// true인 항목만 철회하고 바뀐 회원 정보를 돌려받는다.
+export function withdrawAnalyticsConsent(userId: string, items: AnalyticsConsentItems) {
+  return adminRequest<AnalyticsConsentMember>({
+    action: "withdraw_analytics_consent",
+    user_id: userId,
+    ...items,
+  });
 }

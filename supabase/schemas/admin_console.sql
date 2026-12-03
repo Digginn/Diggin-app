@@ -2,7 +2,8 @@
 create table private.admin_console_access_logs (
   id bigint generated always as identity primary key,
   admin_id uuid not null references private.admin_users(id),
-  resource text not null check (resource in ('reports','members','sanctions')),
+  -- analytics_consent는 분석 동의 철회 화면의 회원 검색이다(#257).
+  resource text not null check (resource in ('reports','members','sanctions','analytics_consent')),
   session_ip inet,
   subject_ids uuid[] not null default '{}',
   created_at timestamptz not null default now()

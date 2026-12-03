@@ -121,6 +121,48 @@ class DeploymentTests(unittest.TestCase):
         self.assertIn("--include-all", cli.call_args_list[1].args[0])
         self.assertIn("--include-all", cli.call_args_list[3].args[0])
 
+    def test_bulk_folder_move_remove_first_recovers_folder_name_migrations(self):
+        pending = [
+            "20261201174952_folder_name_length_30.sql",
+            "20261202032330_folder_name_validation_and_csv_retry.sql",
+        ]
+        first, second = (name.split("_")[0] for name in pending)
+        self.assertEqual(self.plan(self.local - {first, second}), (pending, True))
+        self.assertEqual(self.plan(self.local - {second}), (pending[1:], True))
+
+    def test_modified_folder_name_migration_is_rejected(self):
+        path = self.directory / "20261202032330_folder_name_validation_and_csv_retry.sql"
+        with path.open("a", encoding="utf-8") as file:
+            file.write("\nselect 1;\n")
+        with self.assertRaisesRegex(ValueError, "Unreviewed out-of-order"):
+            self.plan(self.local - {"20261202032330"})
+
+    def test_bulk_folder_move_remove_baseline_is_required_for_folder_name_recovery(self):
+        (self.directory / f"{self.future_version}_future.sql").write_text("select 1;", encoding="utf-8")
+        self.local.add(self.future_version)
+        remote = self.local - {"20261201174952", "20261202032330", "20261202135859"}
+        with self.assertRaisesRegex(ValueError, "already deployed bulk folder move/remove"):
+            self.plan(remote)
+
+    def test_bulk_folder_add_first_recovers_analytics_consent(self):
+        self.assertEqual(
+            self.plan(self.local - {"20261129060137"}),
+            (["20261129060137_admin_analytics_consent_member.sql"], True),
+        )
+
+    def test_modified_analytics_consent_migration_is_rejected(self):
+        path = self.directory / "20261129060137_admin_analytics_consent_member.sql"
+        with path.open("a", encoding="utf-8") as file:
+            file.write("\nselect 1;\n")
+        with self.assertRaisesRegex(ValueError, "Unreviewed out-of-order"):
+            self.plan(self.local - {"20261129060137"})
+
+    def test_bulk_folder_add_baseline_is_required_for_analytics_consent_recovery(self):
+        (self.directory / f"{self.future_version}_future.sql").write_text("select 1;", encoding="utf-8")
+        self.local.add(self.future_version)
+        with self.assertRaisesRegex(ValueError, "already deployed bulk folder add"):
+            self.plan(self.local - {"20261129060137", "20261130150035"})
+
     def test_unknown_historical_gap_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "Unreviewed out-of-order"):
             self.plan(self.remote - {"20261017065239"})
