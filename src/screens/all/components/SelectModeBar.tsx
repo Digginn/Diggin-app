@@ -8,14 +8,22 @@ const TOUCH_HEIGHT = 44;
 type SelectModeBarProps = {
   selectedCount: number;
   onCancel: () => void;
+  maxHeight?: number;
 };
 
-export function SelectModeBar({ selectedCount, onCancel }: SelectModeBarProps) {
+export function SelectModeBar({
+  selectedCount,
+  onCancel,
+  maxHeight = BAR_HEIGHT,
+}: SelectModeBarProps) {
   const insets = useSafeAreaInsets();
 
   return (
     <View className="bg-gray-0" style={{ paddingTop: insets.top }}>
-      <View className="flex-row items-center px-4" style={{ height: BAR_HEIGHT }}>
+      <View
+        className="flex-row items-center px-4"
+        style={{ height: Math.min(BAR_HEIGHT, maxHeight) }}
+      >
         <Pressable
           accessibilityRole="button"
           className="justify-center active:opacity-75"

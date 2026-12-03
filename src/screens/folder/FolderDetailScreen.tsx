@@ -114,6 +114,7 @@ export function FolderDetailScreen({
   const [searchQuery, setSearchQuery] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState("");
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [titleBarHeight, setTitleBarHeight] = useState<number>();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const hasSearchResults = submittedQuery.length > 0;
@@ -137,7 +138,11 @@ export function FolderDetailScreen({
     <SafeAreaView edges={footer ? [] : ["bottom"]} className="flex-1 bg-gray-0" {...panHandlers}>
       <StatusBar style="dark" />
       {isSelectMode ? (
-        <SelectModeBar selectedCount={selectedIds.size} onCancel={() => onCancelSelect?.()} />
+        <SelectModeBar
+          selectedCount={selectedIds.size}
+          onCancel={() => onCancelSelect?.()}
+          maxHeight={isSearching ? undefined : titleBarHeight}
+        />
       ) : isSearching ? (
         <SearchBar
           value={searchQuery}
@@ -170,6 +175,7 @@ export function FolderDetailScreen({
           title={folderName}
           isTitleLeftAligned
           isTitleWrapping
+          onBarLayout={({ nativeEvent }) => setTitleBarHeight(nativeEvent.layout.height)}
           onBack={onBack}
           right={
             <>

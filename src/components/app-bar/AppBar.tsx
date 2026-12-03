@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import type { ReactNode } from "react";
-import { Text, View } from "react-native";
+import { Text, View, type ViewProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { IconBack, type SvgIcon } from "@/assets/images/appbar";
@@ -26,6 +26,7 @@ type AppBarProps = {
   onBack?: () => void;
   isTitleLeftAligned?: boolean;
   isTitleWrapping?: boolean;
+  onBarLayout?: ViewProps["onLayout"];
   backIcon?: SvgIcon;
   backIconSize?: number;
   colorScheme?: "light" | "dark";
@@ -43,6 +44,7 @@ function AppBarRoot({
   onBack,
   isTitleLeftAligned = false,
   isTitleWrapping = false,
+  onBarLayout,
   backIcon = IconBack,
   backIconSize = 48,
   colorScheme = "light",
@@ -59,6 +61,7 @@ function AppBarRoot({
       <View
         className={`relative flex-row ${isTitleWrapping ? "min-h-12 items-start" : "items-center"}`}
         style={isTitleWrapping ? undefined : { height: BAR_HEIGHT }}
+        onLayout={onBarLayout}
       >
         <View className={isTitleWrapping ? "shrink-0" : "absolute left-0 h-full justify-center"}>
           {left === "back" && (
