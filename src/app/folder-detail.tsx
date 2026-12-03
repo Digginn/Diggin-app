@@ -17,10 +17,8 @@ import { isMissingProductError } from "@/screens/all/components/AddItemsToFolder
 import { SelectionActionBar } from "@/screens/all/components/SelectionActionBar";
 import { useSelectionBack } from "@/screens/all/hooks/useSelectionBack";
 import { FolderNameModal } from "@/screens/folder/components/FolderNameModal";
-import { MoveItemsToFolderSheet } from "@/screens/folder/components/MoveItemsToFolderSheet";
 import {
   FOLDER_MESSAGES,
-  moveItemsSuccessMessage,
   removeItemsSuccessMessage,
 } from "@/screens/folder/constants/folderMessages";
 import { FolderDetailScreen } from "@/screens/folder/FolderDetailScreen";
@@ -41,7 +39,7 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const showToast = useToast();
   const items = useFolderItems(folderId, isOldestFirst ? "oldest" : "latest", wishLevel, query);
-  // 아이템 저장·이동 뒤 다시 불러올 때는 표시하지 않고 직접 당긴 새로고침에만 표시한다.
+  // 아이템 변경 뒤 다시 불러올 때는 표시하지 않고 직접 당긴 새로고침에만 표시한다.
   const [isRefreshing, setIsRefreshing] = useState(false);
   const counts = useFolderCounts(folderId);
   const renameFolder = useRenameFolder();
@@ -52,7 +50,6 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
   const queryClient = useQueryClient();
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string> | null>(null);
   const [confirming, setConfirming] = useState<"cancel" | "remove" | null>(null);
-  const [isMoveSheetOpen, setMoveSheetOpen] = useState(false);
   const isRemovingRef = useRef(false);
   const selectedCount = selectedIds?.size ?? 0;
   // 선택 모드에 들어갈 때마다 번호를 바꾼다. 늦게 온 응답은 보낸 때의 번호와 지금 선택을 확인한 뒤에만 반영한다.
@@ -78,28 +75,22 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
   const exitSelectMode = useCallback(() => {
     setSelectedIds(null);
     setConfirming(null);
-    setMoveSheetOpen(false);
   }, []);
   const handleCancel = useCallback(() => {
-    if (confirming || isMoveSheetOpen || isRemovingRef.current) return;
+    if (confirming || isRemovingRef.current) return;
     if (selectedCount === 0) exitSelectMode();
     else setConfirming("cancel");
-  }, [confirming, exitSelectMode, isMoveSheetOpen, selectedCount]);
+  }, [confirming, exitSelectMode, selectedCount]);
   const backSwipeHandlers = useSelectionBack(selectedIds !== null, handleCancel, exitSelectMode);
 
-  /** 사라진 아이템만 선택에서 뺀다. 남은 선택이 없으면 선택 모드를 끝내고 알린다. */
-  function handleMissingProducts(
-    missingIds: readonly string[],
-    forSelection: number,
-    { notifyRemaining = false } = {},
-  ) {
+  /** 사라진 아이템을 선택에서 빼고 알린다. 남은 선택이 없으면 선택 모드도 끝낸다. */
+  function handleMissingProducts(missingIds: readonly string[], forSelection: number) {
     const current = latest.current;
     if (!current.selectedIds || current.selectionId !== forSelection) return;
     const remaining = [...current.selectedIds].filter((id) => !missingIds.includes(id));
     if (remaining.length === 0) exitSelectMode();
     else setSelectedIds(new Set(remaining));
-    if (remaining.length === 0 || notifyRemaining)
-      showToast(TOAST_MESSAGES.SELECT_ITEMS_UNAVAILABLE, "error");
+    showToast(TOAST_MESSAGES.SELECT_ITEMS_UNAVAILABLE, "error");
   }
 
   /** 서버가 처리한 개수가 0이면 모두 이미 빠진 아이템이라 완료 대신 알린다. */
@@ -123,8 +114,7 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
           const existingIds = await fetchExistingProductIds(ids).catch(() => null);
           const missingIds = existingIds ? ids.filter((id) => !existingIds.has(id)) : [];
           if (missingIds.length > 0) {
-            // 선택이 남아도 왜 삭제되지 않았는지 알린다.
-            return handleMissingProducts(missingIds, forSelection, { notifyRemaining: true });
+            return handleMissingProducts(missingIds, forSelection);
           }
         }
         if (latest.current.selectionId === forSelection)
@@ -189,28 +179,13 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
             <SelectionActionBar
               selectedCount={selectedCount}
               isDisabled={remove.isPending}
-              folderActionLabel="폴더 이동"
               onDelete={() => {
                 if (!isRemovingRef.current) setConfirming("remove");
-              }}
-              onAddToFolder={() => {
-                if (!isRemovingRef.current) setMoveSheetOpen(true);
               }}
             />
           ) : undefined
         }
       />
-      {isMoveSheetOpen && selectedIds && (
-        <MoveItemsToFolderSheet
-          productIds={[...selectedIds]}
-          sourceFolderId={folderId}
-          onClose={() => setMoveSheetOpen(false)}
-          onMissingProducts={(ids) => handleMissingProducts(ids, selectionId)}
-          onSuccess={(folderName, movedCount) =>
-            finishSelection(movedCount, moveItemsSuccessMessage(selectedCount, folderName))
-          }
-        />
-      )}
       <ActionModal
         visible={confirming === "cancel"}
         onRequestClose={() => setConfirming(null)}

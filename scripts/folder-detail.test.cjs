@@ -43,6 +43,36 @@ function findAll(node, type) {
   ];
 }
 
+test("다중 선택 하단은 폴더 상세에서만 전체 너비 삭제 버튼을 표시한다", () => {
+  const { SelectionActionBar } = load("../src/screens/all/components/SelectionActionBar.tsx", {
+    "react-native": { View: "View" },
+    "react-native-safe-area-context": { useSafeAreaInsets: () => ({ bottom: 34 }) },
+    "@/components/Button": { Button: "Button" },
+  });
+  const onDelete = () => {};
+  const onAddToFolder = () => {};
+  const render = (selectedCount, isDisabled, folderAction) =>
+    SelectionActionBar({ selectedCount, isDisabled, onDelete, onAddToFolder: folderAction });
+  const folderFooter = render(0, false);
+  const [inactiveDelete] = findAll(folderFooter, "Button");
+  assert.equal(findAll(folderFooter, "Button").length, 1);
+  assert.equal(folderFooter.props.style.paddingBottom, 34);
+  assert.equal(inactiveDelete.props.variant, "primary");
+  assert.equal(inactiveDelete.props.size, "large");
+  assert.equal(inactiveDelete.props.isDisabled, true);
+  assert.equal(inactiveDelete.props.hasDisabledOpacity, false);
+  const [activeDelete] = findAll(render(3, false), "Button");
+  assert.equal(activeDelete.props.isDisabled, false);
+  assert.equal(activeDelete.props.onPress, onDelete);
+  assert.equal(findAll(render(3, true), "Button")[0].props.isDisabled, true);
+
+  const [allDelete, addToFolder] = findAll(render(3, false, onAddToFolder), "Button");
+  assert.equal(allDelete.props.variant, "outline");
+  assert.equal(allDelete.props.size, "regular");
+  assert.equal(addToFolder.props.children, "폴더에 추가");
+  assert.equal(addToFolder.props.onPress, onAddToFolder);
+});
+
 test("폴더 관리 버튼은 1개 이하 배지를 숨기고 100개 이상을 99+로 표시한다", () => {
   const { FolderManageButton } = load(
     "../src/screens/item-detail/components/FolderManageButton.tsx",
@@ -100,9 +130,6 @@ function loadFolderDetailRoute({
     "@/screens/all/components/AddItemsToFolderSheet": { isMissingProductError: () => false },
     "@/screens/all/components/SelectionActionBar": { SelectionActionBar: "SelectionActionBar" },
     "@/screens/all/hooks/useSelectionBack": { useSelectionBack: () => undefined },
-    "@/screens/folder/components/MoveItemsToFolderSheet": {
-      MoveItemsToFolderSheet: "MoveItemsToFolderSheet",
-    },
     "@/components/app-bar": { AppBar: "AppBar" },
     "@/components/ErrorState": { ErrorState: "ErrorState" },
     "@/components/Loading": { Spinner: "Spinner" },
@@ -121,7 +148,6 @@ function loadFolderDetailRoute({
     "@/screens/folder/components/FolderToast": { FolderToast: "FolderToast" },
     "@/screens/folder/constants/folderMessages": {
       FOLDER_MESSAGES: {},
-      moveItemsSuccessMessage: () => "",
       removeItemsSuccessMessage: () => "",
     },
     "@/screens/folder/mutations/useDeleteFolder": {
@@ -497,6 +523,21 @@ test("폴더 상세는 3열·정렬·카드 동작을 유지하고 오류 화면
   );
   startButton.props.onPress();
   assert.equal(started, true);
+  const selectModeBar = load("../src/screens/all/components/SelectModeBar.tsx", {
+    "react-native": { Pressable: "Pressable", Text: "Text", View: "View" },
+    "react-native-safe-area-context": { useSafeAreaInsets: () => ({ top: 50 }) },
+  }).SelectModeBar;
+  const renderSelectBar = (appBarHeight) => {
+    const appBar = React.Children.toArray(render().props.children).find(
+      (node) => node.props.isTitleWrapping,
+    );
+    appBar.props.onBarLayout?.({ nativeEvent: { layout: { height: appBarHeight } } });
+    const selection = render({ selectedIds: new Set() });
+    const { props } = findAll(selection, "SelectModeBar")[0];
+    return selectModeBar(props).props.children.props.style.height;
+  };
+  assert.equal(renderSelectBar(48), 48, "한 줄 폴더와 선택 모드의 상단 높이가 같다");
+  assert.equal(renderSelectBar(64), 56, "여러 줄일 때는 기존 선택 바 높이를 쓴다");
   const longPressed = [];
   const idleList = findAll(render({ onStartSelect: (id) => longPressed.push(id) }), "FlatList")[0];
   idleList.props.renderItem({ item: items[1] }).props.onLongPress();
@@ -858,9 +899,6 @@ test("폴더 상세 삭제 실패 복구 중 바꾼 선택은 유지하고 사�
     },
     "@/screens/all/components/SelectionActionBar": { SelectionActionBar: "SelectionActionBar" },
     "@/screens/all/hooks/useSelectionBack": { useSelectionBack: () => undefined },
-    "@/screens/folder/components/MoveItemsToFolderSheet": {
-      MoveItemsToFolderSheet: "MoveItemsToFolderSheet",
-    },
     "@/components/app-bar": { AppBar: "AppBar" },
     "@/components/ErrorState": { ErrorState: "ErrorState" },
     "@/components/Loading": { Spinner: "Spinner" },
@@ -871,7 +909,6 @@ test("폴더 상세 삭제 실패 복구 중 바꾼 선택은 유지하고 사�
     "@/screens/folder/components/FolderNameModal": { FolderNameModal: "FolderNameModal" },
     "@/screens/folder/constants/folderMessages": {
       FOLDER_MESSAGES: {},
-      moveItemsSuccessMessage: () => "",
       removeItemsSuccessMessage: () => "삭제 완료",
     },
     "@/screens/folder/mutations/useDeleteFolder": { useDeleteFolder: () => ({}) },
@@ -894,6 +931,7 @@ test("폴더 상세 삭제 실패 복구 중 바꾼 선택은 유지하고 사�
   const screen = () => render().find((node) => node.type === "FolderDetailScreen").props;
   screen().onStartSelect("A");
   assert.deepEqual([...screen().selectedIds], ["A"]);
+  assert.equal(screen().footer.props.onAddToFolder, undefined);
   screen().onToggleItem({ id: "B" });
   screen().footer.props.onDelete();
   render()
