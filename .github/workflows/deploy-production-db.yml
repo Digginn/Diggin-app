@@ -48,6 +48,7 @@ jobs:
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         env:
           PR230_AUTHORIZED_HEAD: ${{ vars.PR230_AUTHORIZED_HEAD }}
+          PR272_AUTHORIZED_RECOVERY: ${{ vars.PR272_AUTHORIZED_RECOVERY }}
         with:
           script: |
             const pullRequests = await github.paginate(
@@ -76,6 +77,20 @@ jobs:
               /^[a-f0-9]{40}$/.test(authorizedHead) && mergedPr.head.sha === authorizedHead
             ) {
               core.info("PR #231: user authorized this exact PR #230 production recovery without a teammate approval.");
+              return;
+            }
+            // PR #272 배포 복구에만 허용한다. 실행 후 임시 변수를 제거한다.
+            const authorizedRecovery = process.env.PR272_AUTHORIZED_RECOVERY ?? "";
+            if (
+              context.repo.owner === "Digginn" && context.repo.repo === "Diggin-app" &&
+              context.ref === "refs/heads/main" && context.actor === "Sonseongoh" &&
+              mergedPr.base.sha === "39401a214eadab934e8bad8f7a0fff4777846c88" &&
+              mergedPr.head?.ref === "fix/270-pr272-production-deploy" &&
+              mergedPr.head?.repo?.full_name === "Digginn/Diggin-app" &&
+              /^[1-9]\d*:[a-f0-9]{40}$/.test(authorizedRecovery) &&
+              authorizedRecovery === `${mergedPr.number}:${mergedPr.head.sha}`
+            ) {
+              core.info("User authorized this exact PR #272 production recovery without a teammate approval.");
               return;
             }
             const { repository } = await github.graphql(`
