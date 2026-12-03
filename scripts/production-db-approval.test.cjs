@@ -121,6 +121,66 @@ test("PR 230 배포 복구 예외는 지정 PR·기준 커밋·브랜치·실행
   }
 });
 
+test("PR 272 운영 복구 예외는 등록된 PR·head와 병합 기준이 모두 일치할 때만 허용한다", async () => {
+  const original = process.env.PR272_AUTHORIZED_RECOVERY;
+  const base = "39401a214eadab934e8bad8f7a0fff4777846c88";
+  const head = "a".repeat(40);
+  const authorization = `1000:${head}`;
+  try {
+    for (const scenario of [
+      { allowed: true },
+      { variable: "" },
+      { variable: head },
+      { number: 1001 },
+      { head: "b".repeat(40) },
+      { baseSha: "other-base" },
+      { branch: "other-branch" },
+      { headRepo: "other/repo" },
+      { actor: "other-user" },
+      { ref: "refs/heads/develop" },
+      { mergeSha: "other-merge" },
+    ]) {
+      process.env.PR272_AUTHORIZED_RECOVERY = scenario.variable ?? authorization;
+      const failures = [];
+      const pr = {
+        number: scenario.number ?? 1000,
+        merged_at: "2026-12-04",
+        merge_commit_sha: scenario.mergeSha ?? "merge-commit",
+        base: {
+          ref: "main",
+          sha: scenario.baseSha ?? base,
+          repo: { full_name: "Digginn/Diggin-app" },
+        },
+        head: {
+          ref: scenario.branch ?? "fix/270-pr272-production-deploy",
+          sha: scenario.head ?? head,
+          repo: { full_name: scenario.headRepo ?? "Digginn/Diggin-app" },
+        },
+      };
+      await guard(
+        {
+          rest: { repos: { listPullRequestsAssociatedWithCommit() {} } },
+          paginate: async () => [pr],
+          graphql: async () => ({
+            repository: { pullRequest: { reviewDecision: "REVIEW_REQUIRED" } },
+          }),
+        },
+        {
+          repo: { owner: "Digginn", repo: "Diggin-app" },
+          sha: "merge-commit",
+          ref: scenario.ref ?? "refs/heads/main",
+          actor: scenario.actor ?? "Sonseongoh",
+        },
+        { setFailed: (message) => failures.push(message), info() {} },
+      );
+      assert.equal(failures.length === 0, scenario.allowed === true, JSON.stringify(scenario));
+    }
+  } finally {
+    if (original === undefined) delete process.env.PR272_AUTHORIZED_RECOVERY;
+    else process.env.PR272_AUTHORIZED_RECOVERY = original;
+  }
+});
+
 test("운영 접속 정보는 Diggin-pro만 허용하고 비밀번호를 URL 인코딩한다", () => {
   const python = workflow
     .match(/DB_URL="\$\(python3 - <<'PY'\r?\n([\s\S]*?)\r?\n          PY/)[1]
