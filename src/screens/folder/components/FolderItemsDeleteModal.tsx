@@ -23,10 +23,9 @@ export function FolderItemsDeleteModal({
   onCancel,
 }: FolderItemsDeleteModalProps) {
   const [isEverywhere, setIsEverywhere] = useState(false);
+  // 체크 상태는 선택 모드마다 새로 그려(key) 초기화한다.
   const cancel = () => {
-    if (isDeleting) return;
-    setIsEverywhere(false);
-    onCancel();
+    if (!isDeleting) onCancel();
   };
 
   return (

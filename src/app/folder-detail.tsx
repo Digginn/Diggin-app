@@ -223,8 +223,10 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
         count={selectedCount}
         isDeleting={isDeleting}
         onDelete={handleRemove}
-        // FLD-014 취소하면 선택도 모두 풀고 일반 목록으로 돌아간다.
-        onCancel={exitSelectMode}
+        // FLD-014 취소하면 선택도 모두 풀고 일반 목록으로 돌아간다. 삭제 요청 중에는 받지 않는다.
+        onCancel={() => {
+          if (!isRemovingRef.current) exitSelectMode();
+        }}
       />
       {isRenaming && (
         <FolderNameModal

@@ -932,8 +932,15 @@ test("폴더 상세 삭제 실패 복구 중 바꾼 선택은 유지하고 사�
   assert.equal(screen().selectedIds, undefined);
 
   // 체크하면 ALL·모든 폴더에서 지우고 완료 문구를 바꾼다.
+  // 요청 중 연타·취소·Android 뒤로가기는 받지 않는다.
   screen().onStartSelect("H");
   openRemove(true);
+  const firstRequest = everywhereCallbacks;
+  deleteModal().onDelete(true);
+  assert.equal(everywhereCallbacks, firstRequest, "삭제를 다시 눌러도 요청을 또 보내지 않는다");
+  deleteModal().onCancel();
+  screen().onCancelSelect();
+  assert.deepEqual([...screen().selectedIds], ["H"]);
   everywhereCallbacks.onSuccess();
   everywhereCallbacks.onSettled();
   assert.equal(screen().selectedIds, undefined);
