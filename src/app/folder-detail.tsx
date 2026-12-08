@@ -16,8 +16,11 @@ import { useToast } from "@/hooks/useToast";
 import { isMissingProductError } from "@/screens/all/components/AddItemsToFolderSheet";
 import { SelectionActionBar } from "@/screens/all/components/SelectionActionBar";
 import { useSelectionBack } from "@/screens/all/hooks/useSelectionBack";
+import { useDeleteProducts } from "@/screens/all/mutations/useDeleteProducts";
+import { FolderItemsDeleteModal } from "@/screens/folder/components/FolderItemsDeleteModal";
 import { FolderNameModal } from "@/screens/folder/components/FolderNameModal";
 import {
+  DELETE_ITEMS_EVERYWHERE_SUCCESS,
   FOLDER_MESSAGES,
   removeItemsSuccessMessage,
 } from "@/screens/folder/constants/folderMessages";
@@ -66,6 +69,8 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
         queryClient.invalidateQueries({ queryKey: folderKeys.all }),
       ]),
   });
+  const deleteEverywhere = useDeleteProducts();
+  const isDeleting = remove.isPending || deleteEverywhere.isPending;
 
   function startSelect(itemId?: string) {
     setSelectedIds(new Set(itemId === undefined ? [] : [itemId]));
@@ -100,11 +105,25 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
     else showToast(successMessage, "success");
   }
 
-  function handleRemove() {
+  function handleRemove(isEverywhere: boolean) {
     if (isRemovingRef.current || !selectedIds?.size) return;
     isRemovingRef.current = true;
     const ids = [...selectedIds];
     const forSelection = selectionId;
+    if (isEverywhere) {
+      deleteEverywhere.mutate(ids, {
+        onSuccess: () => finishSelection(ids.length, DELETE_ITEMS_EVERYWHERE_SUCCESS),
+        onError: () => {
+          if (latest.current.selectionId !== forSelection) return;
+          exitSelectMode();
+          showToast(TOAST_MESSAGES.SELECT_DELETE_FAILED, "error");
+        },
+        onSettled: () => {
+          isRemovingRef.current = false;
+        },
+      });
+      return;
+    }
     remove.mutate(ids, {
       onSuccess: (removedCount) =>
         finishSelection(removedCount, removeItemsSuccessMessage(ids.length)),
@@ -117,8 +136,10 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
             return handleMissingProducts(missingIds, forSelection);
           }
         }
-        if (latest.current.selectionId === forSelection)
-          showToast(TOAST_MESSAGES.SELECT_DELETE_FAILED, "error");
+        // FLD-014 삭제 실패는 선택 모드를 끝내고 MSG-FOLDER-015를 띄운다.
+        if (latest.current.selectionId !== forSelection) return;
+        exitSelectMode();
+        showToast(TOAST_MESSAGES.SELECT_DELETE_FAILED, "error");
       },
       onSettled: () => {
         isRemovingRef.current = false;
@@ -178,7 +199,7 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
           selectedIds ? (
             <SelectionActionBar
               selectedCount={selectedCount}
-              isDisabled={remove.isPending}
+              isDisabled={isDeleting}
               onDelete={() => {
                 if (!isRemovingRef.current) setConfirming("remove");
               }}
@@ -196,23 +217,14 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
         secondaryAction={{ label: "선택 취소", onPress: exitSelectMode }}
         primaryAction={{ label: "계속 선택", onPress: () => setConfirming(null) }}
       />
-      <ActionModal
+      <FolderItemsDeleteModal
+        key={selectionId}
         visible={confirming === "remove"}
-        onRequestClose={() => {
-          if (!isRemovingRef.current) setConfirming(null);
-        }}
-        type="2Btn"
-        scrimOpacity={0.36}
-        title={`${selectedCount}개 아이템을 삭제하시겠습니까?`}
-        description="ALL과 다른 폴더에서는 그대로 유지됩니다."
-        secondaryAction={{ label: "삭제", isDisabled: remove.isPending, onPress: handleRemove }}
-        primaryAction={{
-          label: "취소",
-          isDisabled: remove.isPending,
-          onPress: () => {
-            if (!isRemovingRef.current) setConfirming(null);
-          },
-        }}
+        count={selectedCount}
+        isDeleting={isDeleting}
+        onDelete={handleRemove}
+        // FLD-014 취소하면 선택도 모두 풀고 일반 목록으로 돌아간다.
+        onCancel={exitSelectMode}
       />
       {isRenaming && (
         <FolderNameModal
