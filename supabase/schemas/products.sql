@@ -636,6 +636,10 @@ begin
      or exists (select 1 from unnest(target_product_ids) as picked(id) where picked.id is null) then
     raise exception 'invalid_folder_selection' using errcode = '22023';
   end if;
+  -- FLD-014 한 번에 100개까지만 처리하고 넘으면 전체를 거절한다(ISS-153).
+  if cardinality(target_product_ids) > 100 then
+    raise exception 'bulk_limit_exceeded' using errcode = '22023';
+  end if;
 
   perform p.id from public.products p
   where p.user_id = current_user_id and p.id = any(target_product_ids)
@@ -671,6 +675,32 @@ as $$
   select private.remove_products_from_folder(target_product_ids, folder_id);
 $$;
 
+-- ALL-006·FLD-014 선택 아이템 삭제. 본인 상품 삭제 RLS를 그대로 쓰고 한 번에 100개까지만 받는다(ISS-153).
+create or replace function public.delete_products(target_product_ids bigint[])
+returns integer
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  deleted_count integer;
+begin
+  if (select auth.uid()) is null then
+    raise exception 'not_authenticated' using errcode = '42501';
+  end if;
+  if coalesce(cardinality(target_product_ids), 0) = 0 then
+    raise exception 'invalid_product_selection' using errcode = '22023';
+  end if;
+  if cardinality(target_product_ids) > 100 then
+    raise exception 'bulk_limit_exceeded' using errcode = '22023';
+  end if;
+  delete from public.products p
+  where p.user_id = (select auth.uid()) and p.id = any(target_product_ids);
+  get diagnostics deleted_count = row_count;
+  return deleted_count;
+end;
+$$;
+
 revoke execute on function private.normalize_product() from public, anon, authenticated;
 revoke execute on function private.is_restricted_product(text, text[]) from public, anon;
 grant execute on function private.is_restricted_product(text, text[]) to authenticated;
@@ -701,6 +731,8 @@ grant execute on function private.move_products_to_folder(bigint[], bigint, bigi
   public.move_products_to_folder(bigint[], bigint, bigint, boolean),
   private.remove_products_from_folder(bigint[], bigint),
   public.remove_products_from_folder(bigint[], bigint) to authenticated;
+revoke execute on function public.delete_products(bigint[]) from public, anon, service_role;
+grant execute on function public.delete_products(bigint[]) to authenticated;
 grant execute on function public.save_product(text, text, text, integer, text, public.wish_level, bigint[], text[]) to authenticated;
 grant execute on function public.set_owned(bigint, boolean, boolean, public.wish_level) to authenticated;
 

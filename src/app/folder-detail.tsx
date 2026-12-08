@@ -15,6 +15,7 @@ import { useFolders } from "@/hooks/useFolders";
 import { useToast } from "@/hooks/useToast";
 import { isMissingProductError } from "@/screens/all/components/AddItemsToFolderSheet";
 import { SelectionActionBar } from "@/screens/all/components/SelectionActionBar";
+import { toggleSelection } from "@/screens/all/domain/selection";
 import { useSelectionBack } from "@/screens/all/hooks/useSelectionBack";
 import { useDeleteProducts } from "@/screens/all/mutations/useDeleteProducts";
 import { FolderItemsDeleteModal } from "@/screens/folder/components/FolderItemsDeleteModal";
@@ -186,13 +187,15 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
         onDeleteFolder={() => setIsDeleteConfirmOpen(true)}
         selectedIds={selectedIds ?? undefined}
         onStartSelect={startSelect}
-        onToggleItem={(item) =>
-          setSelectedIds((previous) => {
-            const next = new Set(previous);
-            if (!next.delete(item.id)) next.add(item.id);
-            return next;
-          })
-        }
+        onToggleItem={(item) => {
+          if (selectedIds && !toggleSelection(selectedIds, item.id)) {
+            showToast(TOAST_MESSAGES.SELECT_LIMIT, "error");
+            return;
+          }
+          setSelectedIds(
+            (previous) => previous && (toggleSelection(previous, item.id) ?? previous),
+          );
+        }}
         onCancelSelect={handleCancel}
         panHandlers={backSwipeHandlers}
         footer={

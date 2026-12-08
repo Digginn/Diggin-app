@@ -100,8 +100,9 @@ export async function fetchProductCounts(
   return { total, levels: { high, medium, low } };
 }
 
+/** 서버는 한 번에 100개(MAX_BULK_ITEMS)까지만 받는다. */
 export async function deleteProducts(ids: readonly string[]) {
-  const { error } = await supabase.from("products").delete().in("id", ids.map(Number));
+  const { error } = await supabase.rpc("delete_products", { target_product_ids: ids.map(Number) });
   if (error) throw error;
 }
 

@@ -130,6 +130,7 @@ function loadFolderDetailRoute({
     "@/screens/all/components/AddItemsToFolderSheet": { isMissingProductError: () => false },
     "@/screens/all/components/SelectionActionBar": { SelectionActionBar: "SelectionActionBar" },
     "@/screens/all/hooks/useSelectionBack": { useSelectionBack: () => undefined },
+    "@/screens/all/domain/selection": load("../src/screens/all/domain/selection.ts", {}),
     "@/screens/all/mutations/useDeleteProducts": {
       useDeleteProducts: () => ({ mutate: () => {}, isPending: false }),
     },
@@ -821,6 +822,7 @@ test("폴더 상세 삭제 실패 복구 중 바꾼 선택은 유지하고 사�
     },
     "@/screens/all/components/SelectionActionBar": { SelectionActionBar: "SelectionActionBar" },
     "@/screens/all/hooks/useSelectionBack": { useSelectionBack: () => undefined },
+    "@/screens/all/domain/selection": load("../src/screens/all/domain/selection.ts", {}),
     "@/screens/all/mutations/useDeleteProducts": {
       useDeleteProducts: () => ({
         isPending: false,
@@ -840,6 +842,7 @@ test("폴더 상세 삭제 실패 복구 중 바꾼 선택은 유지하고 사�
       TOAST_MESSAGES: {
         SELECT_ITEMS_UNAVAILABLE: "볼 수 없는 아이템",
         SELECT_DELETE_FAILED: "삭제 실패",
+        SELECT_LIMIT: "100개까지",
       },
     },
     "@/screens/folder/components/FolderNameModal": { FolderNameModal: "FolderNameModal" },
@@ -945,4 +948,13 @@ test("폴더 상세 삭제 실패 복구 중 바꾼 선택은 유지하고 사�
   everywhereCallbacks.onSettled();
   assert.equal(screen().selectedIds, undefined);
   assert.equal(toasts.at(-1), "모두 삭제 완료");
+  // ISS-153 101개째는 고르지 않고 알린다. 고른 카드 해제는 그대로 된다.
+  screen().onStartSelect();
+  for (let index = 0; index < 100; index += 1) screen().onToggleItem({ id: `L${index}` });
+  screen().onToggleItem({ id: "L100" });
+  assert.equal(screen().selectedIds.size, 100);
+  assert.equal(toasts.at(-1), "100개까지");
+  screen().onToggleItem({ id: "L0" });
+  screen().onToggleItem({ id: "L100" });
+  assert.equal(screen().selectedIds.has("L100"), true);
 });

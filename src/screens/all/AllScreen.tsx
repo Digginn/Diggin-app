@@ -30,6 +30,7 @@ import { SelectionActionBar } from "./components/SelectionActionBar";
 import { SelectModeBar } from "./components/SelectModeBar";
 import { SortLabel, type SortOrder } from "./components/SortLabel";
 import { WISH_LEVEL_HINT } from "./constants";
+import { toggleSelection } from "./domain/selection";
 import { useSelectionBack } from "./hooks/useSelectionBack";
 import { useDeleteProducts } from "./mutations/useDeleteProducts";
 
@@ -101,12 +102,11 @@ export function AllScreen() {
   }
 
   function toggleItem(item: WishItem) {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      // 선택된 카드를 다시 누르면 해제된다.
-      if (!next.delete(item.id)) next.add(item.id);
-      return next;
-    });
+    if (!toggleSelection(selectedIds, item.id)) {
+      showToast(TOAST_MESSAGES.SELECT_LIMIT, "error");
+      return;
+    }
+    setSelectedIds((prev) => toggleSelection(prev, item.id) ?? prev);
   }
 
   const handleCancel = useCallback(() => {
