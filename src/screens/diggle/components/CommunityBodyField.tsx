@@ -18,7 +18,11 @@ export function CommunityBodyField({
   isVote: boolean;
   hasError?: boolean;
 }) {
-  const { limitInput, ...counter } = useTextLimit(value, POST_BODY_LIMIT, postBodyLength);
+  const { limitInput, onSelectionChange, ...counter } = useTextLimit(
+    value,
+    POST_BODY_LIMIT,
+    postBodyLength,
+  );
   const isAtLimit = counter.count === POST_BODY_LIMIT;
   const borderColor = hasError
     ? "border-semantic-error"
@@ -40,6 +44,7 @@ export function CommunityBodyField({
         placeholderTextColor={colors.gray[400]}
         value={value}
         onChangeText={(next) => onChangeText(limitInput(normalizeText(limitBlankLines(next))))}
+        onSelectionChange={onSelectionChange}
       />
       {!hasError && (
         <View className="self-end">

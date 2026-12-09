@@ -12,7 +12,7 @@ export const productKeys = {
     [...productKeys.all, "list", sort, wishLevel, query] as const,
   counts: (query = "") => [...productKeys.all, "counts", query] as const,
   detail: (id: string) => [...productKeys.all, "detail", id] as const,
-  memo: (id: string) => [...productKeys.all, "memo", id] as const,
+  memo: (id: string, viewer: string | null) => [...productKeys.all, "memo", id, viewer] as const,
 };
 
 type ProductRow = {

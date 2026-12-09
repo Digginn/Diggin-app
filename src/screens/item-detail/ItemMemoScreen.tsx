@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { usePreventRemove } from "expo-router/react-navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Animated, Keyboard, KeyboardAvoidingView, Platform, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -13,6 +13,7 @@ import { LoadingDialog } from "@/components/Loading";
 import { ActionModal } from "@/components/modal";
 import { TextLimitCounter } from "@/components/TextLimitCounter";
 import { TOAST_MESSAGES } from "@/constants/messages";
+import { useAuth } from "@/contexts/AuthContext";
 import { useLinkDetectionPause } from "@/hooks/useLinkDetectionPause";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { useToast } from "@/hooks/useToast";
@@ -32,13 +33,22 @@ const KEYBOARD_ACTION_GAP = 40;
 export function ItemMemoScreen() {
   const { productId = "" } = useLocalSearchParams<{ productId?: string }>();
   const router = useRouter();
+  const { session } = useAuth();
+  const viewer = session?.user.id;
   const isValidId = /^[1-9]\d*$/.test(productId);
   const memo = useProductMemo(productId);
 
   useLinkDetectionPause(true);
 
-  if (memo.data !== undefined) {
-    return <MemoEditor key={productId} productId={productId} initialMemo={memo.data} />;
+  if (viewer && memo.data !== undefined) {
+    return (
+      <MemoEditor
+        key={`${viewer}:${productId}`}
+        viewer={viewer}
+        productId={productId}
+        initialMemo={memo.data}
+      />
+    );
   }
 
   return (
@@ -59,8 +69,18 @@ export function ItemMemoScreen() {
   );
 }
 
-function MemoEditor({ productId, initialMemo }: { productId: string; initialMemo: string | null }) {
+function MemoEditor({
+  viewer,
+  productId,
+  initialMemo,
+}: {
+  viewer: string;
+  productId: string;
+  initialMemo: string | null;
+}) {
   const router = useRouter();
+  const navigation = useNavigation();
+  const { getSessionGeneration } = useAuth();
   const queryClient = useQueryClient();
   const showToast = useToast();
   const insets = useSafeAreaInsets();
@@ -78,14 +98,26 @@ function MemoEditor({ productId, initialMemo }: { productId: string; initialMemo
   const [scrollThumbOpacity] = useState(() => new Animated.Value(0));
   const touchStartY = useRef<number | null>(null);
   const requestInFlight = useRef(false);
+  const isMounted = useRef(false);
   const scrollRange = contentHeight - inputHeight;
   const scrollTrackHeight = Math.max(0, inputHeight - SCROLL_THUMB_TOP);
   const thumbHeight = Math.min(SCROLL_THUMB_HEIGHT, scrollTrackHeight);
   const canShowScrollThumb = isKeyboardVisible && isFocused && thumbHeight > 0 && scrollRange > 1;
-  const { limitInput, ...counter } = useTextLimit(text, PRODUCT_MEMO_LIMIT, productMemoLength);
+  const { limitInput, onSelectionChange, ...counter } = useTextLimit(
+    text,
+    PRODUCT_MEMO_LIMIT,
+    productMemoLength,
+  );
   const isAtLimit = counter.count === PRODUCT_MEMO_LIMIT;
   const hasText = text.trim().length > 0;
   const hasDraft = normalizeText(text) !== (savedMemo ?? "") && (savedMemo !== null || hasText);
+
+  useLayoutEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     const shown = Keyboard.addListener(
@@ -146,6 +178,10 @@ function MemoEditor({ productId, initialMemo }: { productId: string; initialMemo
 
   async function submit(body: string | null) {
     if (requestInFlight.current) return;
+    const sessionGeneration = getSessionGeneration(viewer);
+    if (sessionGeneration === null) return;
+    const isCurrent = () => isMounted.current && getSessionGeneration(viewer) === sessionGeneration;
+    const canApplyResponse = () => isCurrent() && navigation.isFocused();
     requestInFlight.current = true;
     setSaving(true);
     Keyboard.dismiss();
@@ -153,16 +189,19 @@ function MemoEditor({ productId, initialMemo }: { productId: string; initialMemo
     try {
       const savedMemo =
         body === null ? await deleteProductMemo(productId) : await saveProductMemo(productId, body);
-      const queryKey = productKeys.memo(productId);
+      if (!canApplyResponse()) return;
+      const queryKey = productKeys.memo(productId, viewer);
       await queryClient.cancelQueries({ queryKey, exact: true });
+      if (!canApplyResponse()) return;
       queryClient.setQueryData(queryKey, savedMemo);
       showToast(body === null ? TOAST_MESSAGES.PDT_014 : TOAST_MESSAGES.PDT_012, "success");
       setLeaving(true);
     } catch {
-      showToast(body === null ? TOAST_MESSAGES.PDT_015 : TOAST_MESSAGES.PDT_013, "error");
+      if (canApplyResponse())
+        showToast(body === null ? TOAST_MESSAGES.PDT_015 : TOAST_MESSAGES.PDT_013, "error");
     } finally {
       requestInFlight.current = false;
-      setSaving(false);
+      if (isCurrent()) setSaving(false);
     }
   }
 
@@ -192,6 +231,7 @@ function MemoEditor({ productId, initialMemo }: { productId: string; initialMemo
             multiline
             onBlur={() => setFocused(false)}
             onChangeText={changeText}
+            onSelectionChange={onSelectionChange}
             onContentSizeChange={(event) => setContentHeight(event.nativeEvent.contentSize.height)}
             onFocus={() => setFocused(true)}
             onLayout={(event) => setInputHeight(event.nativeEvent.layout.height)}

@@ -662,6 +662,16 @@ test("폴더 이름 모달은 공백 포함 30글자로 제한하고 실패한 �
   assert.equal(limit.counter(tree).props.children.join(""), "6/30");
   const maxName = "가".repeat(29) + "👨‍👩‍👧‍👦";
   const longName = `${maxName}나`;
+  let field = findAll(tree, "TextField")[0].props;
+  field.onChangeText("a".repeat(29));
+  tree = render();
+  field = findAll(tree, "TextField")[0].props;
+  field.onSelectionChange({ nativeEvent: { selection: { start: 0, end: 0 } } });
+  field.onChangeText("aaZ" + "a".repeat(29));
+  tree = render();
+  field = findAll(tree, "TextField")[0].props;
+  assert.equal(field.value, "a".repeat(30), "맨 앞 붙여넣기가 기존 반복 문자를 밀어내지 않는다");
+  field.onSelectionChange({ nativeEvent: { selection: { start: 0, end: field.value.length } } });
   findAll(tree, "TextField")[0].props.onChangeText(longName);
   tree = render();
   assert.equal(findAll(tree, "TextField")[0].props.value, maxName);
@@ -688,6 +698,9 @@ test("폴더 이름 모달은 공백 포함 30글자로 제한하고 실패한 �
   assert.equal(tree.props.onShow, undefined);
   assert.equal(findAll(tree, "TextField")[0].props.growsTo, 88);
   assert.equal(limit.counter(tree).props.children.join(""), "6/30");
+  findAll(tree, "TextField")[0].props.onSelectionChange({
+    nativeEvent: { selection: { start: 0, end: "기존 폴더명".length } },
+  });
   findAll(tree, "TextField")[0].props.onChangeText(longName);
   tree = render({ initialName: "기존 폴더명" });
   await findAll(tree, "TextField")[0].props.onSubmitEditing();

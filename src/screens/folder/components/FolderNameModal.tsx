@@ -34,7 +34,11 @@ export function FolderNameModal({ initialName, onClose, onSubmit, overlay }: Fol
   const [submitError, setSubmitError] = useState<string | null>(null);
   const isSubmittingRef = useRef(false);
   const normalizedName = name.normalize("NFC").trim();
-  const { limitInput, ...counter } = useTextLimit(name, MAX_FOLDER_NAME_LENGTH, folderNameLength);
+  const { limitInput, onSelectionChange, ...counter } = useTextLimit(
+    name,
+    MAX_FOLDER_NAME_LENGTH,
+    folderNameLength,
+  );
   const isOverNameLimit = counter.count > MAX_FOLDER_NAME_LENGTH;
   const canSubmit =
     (isEditing || hasEditedName) &&
@@ -106,6 +110,7 @@ export function FolderNameModal({ initialName, onClose, onSubmit, overlay }: Fol
               setHasEditedName(true);
               setSubmitError(null);
             }}
+            onSelectionChange={onSelectionChange}
             returnKeyType="done"
             submitBehavior="submit"
             blurOnSubmit

@@ -56,6 +56,7 @@ function createTextLimitHarness() {
     },
     useCallback: (callback) => callback,
     useEffect() {},
+    useLayoutEffect: (callback) => callback(),
   };
   const { useTextLimit } = load("src/hooks/useTextLimit.ts", {
     react,

@@ -20,8 +20,8 @@ const { PRODUCT_MEMO_LIMIT, productMemoLength } = loadModule(
   "src/screens/item-detail/domain/productMemo.ts",
   (id) => (id === "@/utils/text" ? text : require(id)),
 );
-const limitProductMemoEdit = (previous, next) =>
-  text.limitTextEdit(previous, next, PRODUCT_MEMO_LIMIT, productMemoLength);
+const limitProductMemoEdit = (previous, next, selection) =>
+  text.limitTextEdit(previous, next, PRODUCT_MEMO_LIMIT, productMemoLength, selection);
 
 test("counts combined characters once and excludes CRLF, CR and LF", () => {
   assert.equal(productMemoLength("가\r\n👩‍👩‍👦\n\ne\u0301\r🇰🇷"), 4);
@@ -31,11 +31,29 @@ test("counts combined characters once and excludes CRLF, CR and LF", () => {
 test("keeps the existing end of the memo when typing in the middle at 500", () => {
   const left = "가".repeat(499);
   const memo = left + "😀";
-  assert.equal(limitProductMemoEdit(memo, left + "나😀"), memo);
-  assert.equal(limitProductMemoEdit(memo, left + "\n😀"), left + "\n😀");
+  const caret = { start: left.length, end: left.length };
+  assert.equal(limitProductMemoEdit(memo, left + "나😀", caret), memo);
+  assert.equal(limitProductMemoEdit(memo, left + "\n😀", caret), left + "\n😀");
 });
 
 test("clips only the pasted part and does not split emoji", () => {
   const left = "가".repeat(498);
-  assert.equal(limitProductMemoEdit(left + "나", left + "👩‍👩‍👦\n나머지나"), left + "👩‍👩‍👦\n나");
+  const caret = { start: left.length, end: left.length };
+  assert.equal(limitProductMemoEdit(left + "나", left + "👩‍👩‍👦\n나머지나", caret), left + "👩‍👩‍👦\n나");
+});
+
+test("uses native UTF-16 selection offsets and keeps the existing prefix and suffix", () => {
+  const previous = "👍🏽가나🇰🇷";
+  const input = "👍🏽e\u0301👩‍👩‍👦다라🇰🇷";
+  const selection = { start: "👍🏽".length, end: "👍🏽가나".length };
+  assert.equal(text.limitTextEdit(previous, input, 4, text.textLength, selection), "👍🏽e\u0301👩‍👩‍👦🇰🇷");
+  assert.equal(
+    text.limitTextEdit(previous, input, 4, text.textLength, { start: 1, end: 2 }),
+    previous,
+  );
+  assert.equal(
+    text.limitTextEdit(previous, input, 4, text.textLength, { start: 0, end: 0 }),
+    previous,
+  );
+  assert.equal(text.limitTextEdit(previous, input, 4, text.textLength, null), previous);
 });

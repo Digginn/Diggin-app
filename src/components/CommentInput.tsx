@@ -39,7 +39,11 @@ export const CommentInput = forwardRef<TextInput, CommentInputProps>(function Co
   ref,
 ) {
   const [isFocused, setIsFocused] = useState(false);
-  const { limitInput, ...counter } = useTextLimit(value, COMMENT_MAX_LENGTH, textLength);
+  const { limitInput, onSelectionChange, ...counter } = useTextLimit(
+    value,
+    COMMENT_MAX_LENGTH,
+    textLength,
+  );
   const validationError =
     counter.count > COMMENT_MAX_LENGTH
       ? `댓글은 ${COMMENT_MAX_LENGTH}자 이하로 입력해 주세요.`
@@ -87,6 +91,7 @@ export const CommentInput = forwardRef<TextInput, CommentInputProps>(function Co
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
           onChangeText={(text) => onChangeText(limitInput(normalizeText(text)))}
+          onSelectionChange={onSelectionChange}
         />
         <Pressable
           accessibilityLabel={isEditing ? "댓글 수정 저장" : "댓글 등록"}

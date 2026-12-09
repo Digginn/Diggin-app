@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Animated, Platform } from "react-native";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Animated, Platform, type TextInputSelectionChangeEvent } from "react-native";
 
-import { limitTextEdit } from "@/utils/text";
+import { limitTextEdit, type TextSelection } from "@/utils/text";
 
 export function useTextLimit(
   value: string,
@@ -11,7 +11,15 @@ export function useTextLimit(
   const [counterOffset] = useState(() => new Animated.Value(0));
   const [isExceeding, setIsExceeding] = useState(false);
   const activeShake = useRef<Animated.CompositeAnimation | null>(null);
+  const edit = useRef<{ text: string; selection: TextSelection | null }>({
+    text: value,
+    selection: null,
+  });
   const count = countCharacters(value);
+
+  useLayoutEffect(() => {
+    if (edit.current.text !== value) edit.current = { text: value, selection: null };
+  }, [value]);
 
   const stopShake = useCallback(() => {
     const shake = activeShake.current;
@@ -22,13 +30,21 @@ export function useTextLimit(
 
   useEffect(() => stopShake, [stopShake]);
 
+  function onSelectionChange(event: TextInputSelectionChangeEvent) {
+    const { selection } = event.nativeEvent;
+    if ("text" in event.nativeEvent && event.nativeEvent.text !== edit.current.text) return;
+    edit.current.selection = selection.end <= edit.current.text.length ? selection : null;
+  }
+
   function limitInput(next: string) {
+    const previous = edit.current;
     const nextCount = countCharacters(next);
-    if (nextCount <= limit || nextCount < count) {
+    if (nextCount <= limit || nextCount < countCharacters(previous.text)) {
       if (nextCount < limit && activeShake.current) {
         stopShake();
         setIsExceeding(false);
       }
+      if (next !== previous.text) edit.current = { text: next, selection: null };
       return next;
     }
 
@@ -49,8 +65,10 @@ export function useTextLimit(
       activeShake.current = null;
       setIsExceeding(false);
     });
-    return limitTextEdit(value, next, limit, countCharacters);
+    const accepted = limitTextEdit(previous.text, next, limit, countCharacters, previous.selection);
+    if (accepted !== previous.text) edit.current = { text: accepted, selection: null };
+    return accepted;
   }
 
-  return { count, limitInput, counterOffset, isExceeding };
+  return { count, limitInput, onSelectionChange, counterOffset, isExceeding };
 }

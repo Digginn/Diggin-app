@@ -149,7 +149,9 @@ test("입력창은 50자 초과를 막고 카운터만 0.3초 흔들린 뒤 기�
   assert.equal(value, fullBody, "붙여넣기가 기존 본문을 밀어내지 않는다");
   nodes(render(), "TextInput")[0].props.onChangeText("가".repeat(49));
   assert.doesNotMatch(render().props.className, /border-semantic-error/);
-  nodes(render(), "TextInput")[0].props.onChangeText("👍🏽".repeat(70));
+  const field = nodes(render(), "TextInput")[0].props;
+  field.onSelectionChange({ nativeEvent: { selection: { start: 0, end: value.length } } });
+  field.onChangeText("👍🏽".repeat(70));
   assert.equal(value, "👍🏽".repeat(50));
   // BUG-094 5자 미만은 아래 안내만 띄우고, 카운터는 n/50자·기본 색을 유지한다.
   limit.animations.at(-1).complete({ finished: true });
