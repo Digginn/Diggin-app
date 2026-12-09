@@ -6,6 +6,7 @@ const { test } = require("node:test");
 const { runInNewContext } = require("node:vm");
 const React = require("react");
 const ts = require("typescript");
+const { createTextLimitHarness } = require("./text-limit-test-helper.cjs");
 
 const analyticsEvents = [];
 const analytics = {
@@ -65,7 +66,9 @@ test("금칙어 서버 오류는 일반글·투표글 공통 안내로 변환한
 });
 
 test("금칙어 오류 입력창은 빨간 테두리와 120 높이를 유지하고 카운터를 숨긴다", () => {
+  const limit = createTextLimitHarness();
   const { CommunityBodyField } = load("src/screens/diggle/components/CommunityBodyField.tsx", {
+    ...limit.mocks,
     "react": { useState: () => [false, () => {}] },
     "react-native": { View: "View", Text: "Text", TextInput: "TextInput" },
     "@/theme": { colors: { gray: { 400: "gray" } } },
@@ -76,10 +79,10 @@ test("금칙어 오류 입력창은 빨간 테두리와 120 높이를 유지하�
   assert.match(invalid.props.className, /border-semantic-error/);
   assert.match(invalid.props.className, /h-\[120px\]/);
   assert.equal(nodes(invalid, "TextInput")[0].props.value, props.value);
-  assert.equal(nodes(invalid, "Text").length, 0);
+  assert.equal(limit.counter(invalid), undefined);
   const valid = CommunityBodyField(props);
   assert.doesNotMatch(valid.props.className, /border-semantic-error/);
-  assert.equal(nodes(valid, "Text").length, 1);
+  assert.ok(limit.counter(valid));
 });
 
 test("본문 빈 줄은 한 줄까지만 두고 공백만 있는 줄도 빈 줄로 본다", () => {
@@ -95,22 +98,14 @@ test("본문은 NFC·사용자 인식 문자 기준이며 공백을 제외하고
   assert.equal(body.postBodyLength("👍🏽🇰🇷1️⃣"), 3);
   assert.equal(body.postBodyLength("e\u0301"), 1);
   assert.equal(body.postBodyLength(" \u00a0\u3000"), 0);
-  assert.equal(body.limitPostBody("가".repeat(49) + "👨‍👩‍👧‍👦끝"), "가".repeat(49) + "👨‍👩‍👧‍👦");
-  assert.equal(body.limitPostBody("e\u0301"), "é");
+  assert.equal(body.postBodyLength("가".repeat(49) + "👨‍👩‍👧‍👦끝"), 51);
 });
 
-test("입력창은 50자 초과를 반영하지 않고 테두리·카운터를 표시한 뒤 삭제하면 복구한다", () => {
-  let overflow = false,
-    value = "가".repeat(50);
+test("입력창은 50자 초과를 막고 카운터만 0.3초 흔들린 뒤 기본 색으로 돌아온다", () => {
+  const limit = createTextLimitHarness();
+  let value = "가".repeat(50);
   const { CommunityBodyField } = load("src/screens/diggle/components/CommunityBodyField.tsx", {
-    "react": {
-      useState: () => [
-        overflow,
-        (next) => {
-          overflow = next;
-        },
-      ],
-    },
+    ...limit.mocks,
     "react-native": { View: "View", Text: "Text", TextInput: "TextInput" },
     "@/theme": { colors: { gray: { 400: "gray" } } },
     "../domain/postBody": body,
@@ -125,8 +120,19 @@ test("입력창은 50자 초과를 반영하지 않고 테두리·카운터를 �
     });
   nodes(render(), "TextInput")[0].props.onChangeText(value + "끝");
   assert.equal(body.postBodyLength(value), 50);
-  assert.match(render().props.className, /border-semantic-error/);
-  assert.match(nodes(render(), "Text")[0].props.className, /text-semantic-error/);
+  assert.match(render().props.className, /border-gray-600/);
+  assert.match(limit.counter(render()).props.className, /text-semantic-error/);
+  const shake = limit.animations.at(-1);
+  assert.deepEqual(
+    Array.from(shake.steps, (step) => step.toValue),
+    [-3, 3, -3, 0],
+  );
+  assert.equal(
+    shake.steps.reduce((ms, step) => ms + step.duration, 0),
+    300,
+  );
+  shake.complete({ finished: true });
+  assert.match(limit.counter(render()).props.className, /text-gray-600/);
   value = "가".repeat(49) + "끝";
   const fullBody = value;
   for (const position of [0, 25, 50]) {
@@ -138,22 +144,19 @@ test("입력창은 50자 초과를 반영하지 않고 테두리·카운터를 �
   assert.equal(value, fullBody, "조합 이모지 한 글자도 기존 본문을 밀어내지 않는다");
   nodes(render(), "TextInput")[0].props.onChangeText("나" + fullBody.slice(1));
   assert.equal(value, "나" + fullBody.slice(1), "50자에서도 선택한 글자는 교체할 수 있다");
+  value = fullBody;
   nodes(render(), "TextInput")[0].props.onChangeText("붙여넣기" + fullBody);
-  assert.equal(
-    value,
-    body.limitPostBody("붙여넣기" + fullBody),
-    "여러 글자 붙여넣기는 50자로 자른다",
-  );
+  assert.equal(value, fullBody, "붙여넣기가 기존 본문을 밀어내지 않는다");
   nodes(render(), "TextInput")[0].props.onChangeText("가".repeat(49));
   assert.doesNotMatch(render().props.className, /border-semantic-error/);
   nodes(render(), "TextInput")[0].props.onChangeText("👍🏽".repeat(70));
   assert.equal(value, "👍🏽".repeat(50));
   // BUG-094 5자 미만은 아래 안내만 띄우고, 카운터는 n/50자·기본 색을 유지한다.
-  overflow = false;
+  limit.animations.at(-1).complete({ finished: true });
   value = "가나";
   const short = render();
   assert.doesNotMatch(short.props.className, /border-semantic-error/);
-  const counter = nodes(short, "Text")[0];
+  const counter = limit.counter(short);
   assert.doesNotMatch(counter.props.className, /text-semantic-error/);
   assert.equal(counter.props.children.join(""), "2/50자");
 });
@@ -506,6 +509,7 @@ test("본문 입력 안내는 카운터로만 글자 수를 보여 주고 이모
   const helper = nodes(ui.render(), "HelperText")[0];
   assert.equal(helper.props.message, "공백을 제외하고 5자 이상 입력해 주세요.");
   const { CommunityBodyField } = load("src/screens/diggle/components/CommunityBodyField.tsx", {
+    ...createTextLimitHarness().mocks,
     "react": { useState: () => [false, () => {}] },
     "react-native": { View: "View", Text: "Text", TextInput: "TextInput" },
     "@/theme": { colors: { gray: { 400: "gray" } } },

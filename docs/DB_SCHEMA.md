@@ -124,6 +124,7 @@ report_reason의 앞 4개는 `src/components/modal/ReportModal.tsx`의 사유 �
 - `move_products_to_folder(target_product_ids, source_folder_id, target_folder_id, keep_other_folders?)`: 폴더 상세에서 선택한 아이템을 다른 폴더 1개로 옮긴다(#264, FLD-013). 원래 폴더에 남아 있는 상품만 옮기고(다른 기기에서 이미 빠진 상품은 건드리지 않음), 원래 폴더 관계만 지우고 다른 소속은 유지하며, 대상 폴더에 이미 있던 관계는 담은 시각을 유지한다. 같은 폴더로는 옮길 수 없고(`invalid_folder_selection`), 내 상품·폴더가 아니면 전부 거부한다. 나의 소장템으로 옮길 때 다른 일반 폴더에도 든 상품이 있는데 `keep_other_folders`가 없으면 `keep_other_folders_required`(P0001)로 되묻고, false면 일반 폴더에서도 뺀다. 위시레벨은 비우고, 나의 소장템에서 옮기면 소장 해제된다. 실제로 옮긴 개수를 돌려준다.
 - `remove_products_from_folder(target_product_ids, folder_id)`: 폴더 상세에서 선택한 아이템을 그 폴더에서만 뺀다(#264, FLD-014). 상품과 다른 폴더 소속은 유지하고, 나의 소장템이면 소장 해제되며 위시레벨은 비운 채로 둔다. 실제로 뺀 개수를 돌려준다.
 - product_folders: 앱은 일반 폴더만 직접 담기(insert)·빼기(delete). 나의 소장템은 서버 RPC에서 처리한다. 담으면 `folders.last_added_at`을 담은 시각으로 바꾸고, 빼도 되돌리지 않는다.
+- 메모(PDT-010·011): `private.product_memos`는 상품당 한 행이다. 앱은 인증·계정 상태·상품 소유권을 확인하는 `get_product_memo`, `set_product_memo`, `delete_product_memo`를 호출한다. 저장 시 줄바꿈을 LF로 통일하고 NFC로 정규화한다. 줄바꿈을 제외하고 사용자 인식 문자 500자까지 허용하며 공백만 있는 내용은 거부한다. 상품 또는 계정이 삭제되면 메모도 함께 삭제된다.
 - 소장템 상품에 위시레벨을 넣거나, 위시레벨 있는 상품을 소장템에 담으면 `owned_product_wish_level`(P0001)로 막는다.
 
 ## 5-2. 구현된 영역 요약 (#69 CSV 저장)

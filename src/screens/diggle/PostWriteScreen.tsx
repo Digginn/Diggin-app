@@ -40,7 +40,7 @@ import {
 import { CommunityBodyField } from "./components/CommunityBodyField";
 import { CommunityPolicySheet } from "./components/CommunityPolicySheet";
 import { MAX_ATTACH_COUNT, ProductAttachGrid } from "./components/ProductAttachGrid";
-import { postBodyLength } from "./domain/postBody";
+import { POST_BODY_LIMIT, postBodyLength } from "./domain/postBody";
 
 export function PostWriteScreen({ type = "all" }: { type?: "all" | "vote" }) {
   const { session, isRestoring } = useAuth();
@@ -91,7 +91,7 @@ function WriteEditor({ viewer, isVote }: { viewer: string; isVote: boolean }) {
     !isLeaving &&
     canEdit &&
     count >= 5 &&
-    count <= 50 &&
+    count <= POST_BODY_LIMIT &&
     items.length > 0 &&
     items.length <= maxAttachCount;
   const hasDraft = body.length > 0 || items.length > 0;
