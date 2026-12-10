@@ -120,7 +120,7 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
       remove.mutate(ids, {
         ...callbacks,
         onSuccess: (removedCount) =>
-          finishSelection(removedCount, removeItemsSuccessMessage(ids.length)),
+          finishSelection(removedCount, removeItemsSuccessMessage(removedCount)),
       });
     }
   }

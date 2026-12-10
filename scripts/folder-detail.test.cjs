@@ -847,7 +847,7 @@ test("폴더 상세 삭제는 일부만 실패해도 선택 모드를 끝내고 
     "@/screens/folder/constants/folderMessages": {
       FOLDER_MESSAGES: {},
       DELETE_ITEMS_EVERYWHERE_SUCCESS: "모두 삭제 완료",
-      removeItemsSuccessMessage: () => "삭제 완료",
+      removeItemsSuccessMessage: (count) => `${count}개 삭제 완료`,
     },
     "@/screens/folder/mutations/useDeleteFolder": { useDeleteFolder: () => ({}) },
     "@/screens/folder/mutations/useRenameFolder": { useRenameFolder: () => ({}) },
@@ -896,10 +896,13 @@ test("폴더 상세 삭제는 일부만 실패해도 선택 모드를 끝내고 
   assert.equal(toasts.at(-1), "볼 수 없는 아이템");
   screen().onStartSelect();
   screen().onToggleItem({ id: "E" });
+  screen().onToggleItem({ id: "E2" });
   openRemove();
+  // 다른 기기에서 하나를 먼저 뺐다면 실제로 처리한 개수만 알린다.
   removeCallbacks.onSuccess(1);
   removeCallbacks.onSettled();
-  assert.equal(toasts.at(-1), "삭제 완료");
+  assert.equal(screen().selectedIds, undefined);
+  assert.equal(toasts.at(-1), "1개 삭제 완료");
 
   // FLD-014 삭제 실패와 Modal 취소는 선택 모드를 끝낸다.
   screen().onStartSelect("F");
