@@ -12,6 +12,7 @@ export const productKeys = {
     [...productKeys.all, "list", sort, wishLevel, query] as const,
   counts: (query = "") => [...productKeys.all, "counts", query] as const,
   detail: (id: string) => [...productKeys.all, "detail", id] as const,
+  memo: (id: string, viewer: string | null) => [...productKeys.all, "memo", id, viewer] as const,
 };
 
 type ProductRow = {
@@ -131,6 +132,29 @@ export type ProductDetail = {
   needsImage: boolean;
   source: ProductSource | "unknown";
 };
+
+export async function fetchProductMemo(id: string): Promise<string | null> {
+  const { data, error } = await supabase.rpc("get_product_memo", {
+    target_product_id: Number(id),
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function saveProductMemo(id: string, body: string): Promise<string> {
+  const { data, error } = await supabase.rpc("set_product_memo", {
+    target_product_id: Number(id),
+    memo_body: body,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteProductMemo(id: string) {
+  const { error } = await supabase.rpc("delete_product_memo", { target_product_id: Number(id) });
+  if (error) throw error;
+  return null;
+}
 
 export async function fetchProduct(id: string): Promise<ProductDetail> {
   const { data, error } = await supabase

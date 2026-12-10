@@ -3,10 +3,12 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { cssInterop } from "nativewind";
 import { useEffect, useRef, useState } from "react";
-import { Linking, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { Linking, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { IconBack, IconKebab } from "@/assets/images/appbar";
+import MemoSavedIcon from "@/assets/images/icon-memo-saved.svg";
+import MemoIcon from "@/assets/images/icon-memo.svg";
 import { AppBar } from "@/components/app-bar";
 import { Button } from "@/components/Button";
 import { ErrorState } from "@/components/ErrorState";
@@ -41,6 +43,7 @@ import { useSaveProductFolders } from "./mutations/useSaveProductFolders";
 import { useUpdateProduct } from "./mutations/useUpdateProduct";
 import { useProduct } from "./queries/useProduct";
 import { useProductFolderIds } from "./queries/useProductFolderIds";
+import { useProductMemo } from "./queries/useProductMemo";
 
 const StyledImage = cssInterop(Image, { className: "style" });
 
@@ -76,6 +79,7 @@ export function ItemDetailScreen() {
   const voteGuideRef = useRef<View>(null);
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const product = useProduct(id);
+  const memo = useProductMemo(id, product.isSuccess);
   const viewedId = product.isSuccess ? id : null;
   const sentViewId = useRef<string | null>(null);
   // 상세를 새로 열 때만 1회 보낸다. 수정 시트·백그라운드 복귀 뒤 다시 조회해도 같은 화면에서는 보내지 않는다.
@@ -121,6 +125,13 @@ export function ItemDetailScreen() {
     { width: windowWidth, height: heroHeight },
     { x: windowWidth - 48, y: insets.top, width: 48, height: 48 },
   );
+  const isMemoAreaDark = useIsImageDark(
+    thumbnail,
+    { width: windowWidth, height: heroHeight },
+    { x: windowWidth - 96, y: insets.top, width: 48, height: 48 },
+  );
+  const hasMemo = Boolean(memo.data);
+  const MemoStatusIcon = hasMemo ? MemoSavedIcon : MemoIcon;
   const [isMenuOpen, setMenuOpen] = useState(false);
   const [isDeleteOpen, setDeleteOpen] = useState(false);
   const deleteProduct = useDeleteProducts();
@@ -206,7 +217,23 @@ export function ItemDetailScreen() {
               className={headerIconColor(isBackAreaDark)}
             />
           </View>
-          <View className="absolute right-0 top-0" style={{ paddingTop: insets.top }}>
+          <View className="absolute right-0 top-0 flex-row" style={{ paddingTop: insets.top }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                memo.data === undefined ? "메모 열기" : hasMemo ? "메모 있음" : "메모 없음"
+              }
+              accessibilityState={{ disabled: isHeaderDisabled }}
+              disabled={isHeaderDisabled}
+              onPress={() => router.push({ pathname: "/items/memo", params: { productId: id } })}
+              className="size-12 items-center justify-center"
+            >
+              <View
+                className={`rounded ${isMemoAreaDark ? "bg-gray-0" : ""} ${isHeaderDisabled ? "opacity-40" : ""}`}
+              >
+                <MemoStatusIcon />
+              </View>
+            </Pressable>
             <AppBar.IconButton
               icon={IconKebab}
               iconSize={24}

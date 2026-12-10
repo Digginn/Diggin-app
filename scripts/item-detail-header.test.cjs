@@ -93,6 +93,7 @@ function setup(params = { id: "1" }, bottomInset = 0) {
       }),
     },
     "./queries/useProductFolderIds": { useProductFolderIds: () => ({ data: [] }) },
+    "./queries/useProductMemo": { useProductMemo: () => ({ data: null }) },
     "./mutations/useUpdateProduct": { useUpdateProduct: () => ({}) },
     "./mutations/useSaveProductFolders": { useSaveProductFolders: () => ({}) },
     "./hooks/useIsImageDark": {
@@ -112,7 +113,7 @@ function setup(params = { id: "1" }, bottomInset = 0) {
   return { ItemDetailScreen: render, IconButton, state, sampled, events, product };
 }
 
-test("상품 상세의 양쪽 48px 터치 영역 밝기를 각각 적용하고 케밥 SVG에 색을 전달한다", () => {
+test("상품 상세 헤더의 각 48px 터치 영역 밝기를 따로 확인하고 케밥 SVG에 색을 전달한다", () => {
   const { ItemDetailScreen, IconButton, state, sampled } = setup();
   for (const [back, more] of [
     [true, true],
@@ -133,8 +134,9 @@ test("상품 상세의 양쪽 48px 터치 영역 밝기를 각각 적용하고 �
     assert.equal(sampled.at(-1).url, state.thumbnailUrl);
     // BUG-009 시안(375×812)의 이미지 520 비율을 기기 높이에 맞춰 유지한다: 874 × 520 / 812 ≈ 560
     assert.deepEqual({ ...sampled.at(-1).frame }, { width: 375, height: 560 });
-    assert.deepEqual({ ...sampled.at(-1).area }, { x: 327, y: 59, width: 48, height: 48 });
-    assert.deepEqual({ ...sampled.at(-2).area }, { x: 0, y: 59, width: 48, height: 48 });
+    assert.deepEqual({ ...sampled.at(-1).area }, { x: 279, y: 59, width: 48, height: 48 });
+    assert.deepEqual({ ...sampled.at(-2).area }, { x: 327, y: 59, width: 48, height: 48 });
+    assert.deepEqual({ ...sampled.at(-3).area }, { x: 0, y: 59, width: 48, height: 48 });
   }
 });
 

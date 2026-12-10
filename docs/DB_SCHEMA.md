@@ -125,6 +125,7 @@ report_reason의 앞 4개는 `src/components/modal/ReportModal.tsx`의 사유 �
 - `remove_products_from_folder(target_product_ids, folder_id)`: 폴더 상세에서 선택한 아이템을 그 폴더에서만 뺀다(#264, FLD-014). 상품과 다른 폴더 소속은 유지하고, 나의 소장템이면 소장 해제되며 위시레벨은 비운 채로 둔다. 실제로 뺀 개수를 돌려준다. 한 번에 100개를 넘으면 `bulk_limit_exceeded`(22023)로 전체를 거절한다(#270, ISS-153).
 - `delete_products(target_product_ids)`: ALL·상품 상세·폴더 상세(ALL 탭 및 모든 폴더에서 삭제)에서 고른 본인 상품을 지운다(#270). `security invoker`라 기존 본인 상품 삭제 RLS를 그대로 쓴다. 이미 지워졌거나 다른 회원의 상품이 하나라도 섞이면 `product_not_found`(22023)로 전체를 되돌린다(ISS-152 전부 성공 또는 전부 미반영). 빈 선택·빈 ID는 `invalid_product_selection`, 100개 초과는 `bulk_limit_exceeded`(22023)로 거절하고 지운 개수를 돌려준다. 이전 앱 버전 호환을 위해 products 직접 delete 권한은 아직 남겨 두었다.
 - product_folders: 앱은 일반 폴더만 직접 담기(insert)·빼기(delete). 나의 소장템은 서버 RPC에서 처리한다. 담으면 `folders.last_added_at`을 담은 시각으로 바꾸고, 빼도 되돌리지 않는다.
+- 메모(PDT-010·011): `private.product_memos`는 상품당 한 행이다. 앱은 인증·계정 상태·상품 소유권을 확인하는 `get_product_memo`, `set_product_memo`, `delete_product_memo`를 호출한다. 저장 시 줄바꿈을 LF로 통일하고 NFC로 정규화한다. 줄바꿈을 제외하고 사용자 인식 문자 500자까지 허용하며 공백만 있는 내용은 거부한다. 원본과 정규화된 본문은 각각 최대 32 KiB(32,768바이트)다. 저장 RPC는 정규화와 상품 잠금 전에 원본 크기를 검사하고, 초과하면 `invalid_product_memo`(`22023`)를 반환한다. 테이블 제약도 저장 본문에 같은 바이트 상한을 적용한다. 상품 또는 계정이 삭제되면 메모도 함께 삭제된다.
 - 소장템 상품에 위시레벨을 넣거나, 위시레벨 있는 상품을 소장템에 담으면 `owned_product_wish_level`(P0001)로 막는다.
 
 ## 5-2. 구현된 영역 요약 (#69 CSV 저장)
