@@ -56,16 +56,15 @@ test("저장 시작 경로를 완료 이벤트까지 이어 보내고 중복 저
       useState: (initial) => [initial, () => {}],
       useCallback: (callback) => callback,
       useRef: (() => {
-        const ref = { current: undefined };
-        return (initial) => {
-          ref.current ??= initial;
-          return ref;
-        };
+        const refs = [];
+        let index = 0;
+        return (initial) => (refs[index++] ??= { current: initial });
       })(),
     },
     "react-native": { AppState: {}, Platform: { OS: "android" } },
     "@/hooks/useDetectedLink": { markLinkHandled: () => {} },
     "@/screens/save/domain/normalizeProductPage": {},
+    "@/screens/save/domain/extractResult": {},
   });
   const itemSave = exports.useItemSave();
   itemSave.start("https://shop.test/a", "share");
@@ -378,5 +377,82 @@ test("이전 계정의 늦은 동의 저장 응답은 분석을 켜거나 사용
   assert.ok(
     !switched.instances[0].calls.some(([name, value]) => name === "setUserId" && value === "A"),
     "B로 바뀐 뒤 A의 응답이 사용자를 A로 바꾸지 않는다",
+  );
+});
+
+test("링크 불러오기 결과는 성공·일부·실패와 이유, www.·m.을 뗀 도메인을 보낸다(ISS-146)", () => {
+  const normalize = load("src/screens/save/domain/normalizeProductPage.ts", {
+    "unicode-segmenter/grapheme": require("unicode-segmenter/grapheme"),
+    "./productPageScript": { APP_LINK_HOST: /(^|\.)(airbridge\.io|abr\.ge)$/i },
+    "./productPageUrl": { toMobileSmartStoreUrl: (url) => url },
+    "./restrictedProduct": {
+      isRestrictedProduct: () => false,
+      normalizeRestrictionLabels: (l) => l,
+    },
+  });
+  const { extractResult, productDomain } = load("src/screens/save/domain/extractResult.ts", {
+    "./normalizeProductPage": normalize,
+  });
+  const values = (extra) => ({
+    name: "코트",
+    price: "1000",
+    thumbnailUrl: "https://i/1",
+    ...extra,
+  });
+  const raw = (finalUrl) => ({ finalUrl, og: {} });
+  assert.equal(productDomain("https://www.musinsa.com/products/1?x=1"), "musinsa.com");
+  assert.equal(productDomain("https://m.29cm.co.kr/a"), "29cm.co.kr");
+  assert.equal(productDomain("https://smartstore.naver.com/a/products/1"), "smartstore.naver.com");
+  const plain = (value) => JSON.parse(JSON.stringify(value));
+  assert.deepEqual(
+    plain(
+      extractResult(
+        "https://link.test/a",
+        raw("https://www.shop.com/p/1"),
+        undefined,
+        { values: values(), hasFailed: false },
+        120,
+      ),
+    ),
+    { domain: "shop.com", duration_ms: 120, result: "success" },
+  );
+  assert.equal(
+    extractResult(
+      "https://a.com",
+      raw("https://a.com/p"),
+      undefined,
+      { values: values({ price: "" }), hasFailed: false },
+      1,
+    ).result,
+    "partial",
+    "상품명은 있고 가격이 없으면 일부 성공이다",
+  );
+  assert.equal(
+    extractResult(
+      "https://a.com",
+      raw("https://a.com/p"),
+      undefined,
+      { values: values({ thumbnailUrl: null }), hasFailed: false },
+      1,
+    ).result,
+    "partial",
+  );
+  const failed = (sourceUrl, page, failure) =>
+    plain(extractResult(sourceUrl, page, failure, { values: values(), hasFailed: true }, 5));
+  assert.deepEqual(failed("https://naver.me/x", null, "TIMEOUT"), {
+    domain: "naver.me",
+    duration_ms: 5,
+    result: "fail",
+    fail_reason: "TIMEOUT",
+  });
+  assert.equal(failed("https://a.com", null, "BLOCKED").fail_reason, "BLOCKED");
+  assert.equal(failed("https://a.com", null, undefined).fail_reason, "UNKNOWN");
+  assert.equal(
+    failed("https://abr.ge/x", raw("https://go.abr.ge/x"), undefined).fail_reason,
+    "UNSUPPORTED_SITE",
+  );
+  assert.equal(
+    failed("https://a.com", raw("https://a.com/login"), undefined).fail_reason,
+    "UNKNOWN",
   );
 });

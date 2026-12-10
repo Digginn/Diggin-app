@@ -9,7 +9,7 @@ import { useCreateFolder } from "@/hooks/useCreateFolder";
 import { useFolders } from "@/hooks/useFolders";
 import { EMPTY_ITEM_SAVE_VALUES, useItemSave } from "@/hooks/useItemSave";
 import { useToast } from "@/hooks/useToast";
-import { flushAnalytics, syncAnalyticsConsent } from "@/lib/analytics";
+import { flushAnalytics, syncAnalyticsConsent, trackEvent } from "@/lib/analytics";
 import { markSharedSave } from "@/lib/sharedSaves";
 import { supabase } from "@/lib/supabase";
 import { FolderManageSheet } from "@/screens/item-detail/components/FolderManageSheet";
@@ -103,6 +103,13 @@ export function ShareSaveScreen({
     setFolderValues(values);
   }
 
+  // iOS 공유 확장은 닫히면 바로 꺼져 모아 둔 이벤트를 먼저 보낸다.
+  function closeAfterFlush(next: () => void) {
+    void flushAnalytics()
+      .catch(() => {})
+      .finally(next);
+  }
+
   async function submit(values: ItemSaveValues, folderIds: string[]) {
     const { productId, isDuplicate } = await save.mutateAsync({ values, folderIds });
     if (!isMounted.current) return;
@@ -155,9 +162,24 @@ export function ShareSaveScreen({
         initialValues={itemSave.values ?? EMPTY_ITEM_SAVE_VALUES}
         hasExtractionFailed={itemSave.hasFailed}
         duplicate={
-          duplicateId ? { onConfirm: () => onOpenItem(duplicateId), onDismiss: onClose } : undefined
+          duplicateId
+            ? {
+                onConfirm: () => {
+                  trackEvent("already_saved_notice", { action: "confirm", entry_point: "share" });
+                  closeAfterFlush(() => onOpenItem(duplicateId));
+                },
+                onDismiss: () => {
+                  trackEvent("already_saved_notice", { action: "dismiss", entry_point: "share" });
+                  closeAfterFlush(onClose);
+                },
+              }
+            : undefined
         }
-        onRequestClose={onClose}
+        onRequestClose={() => {
+          // ISS-146 정보 수정 단계에서 저장하지 않고 닫은 경우. 폴더 선택은 닫으면 이 단계로 돌아온다.
+          trackEvent("product_add_abandon", { last_step: "edit", entry_point: "share" });
+          closeAfterFlush(onClose);
+        }}
         onSubmit={openFolderSelect}
         submitLabel="폴더 선택하기"
       />

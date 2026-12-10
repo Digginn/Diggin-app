@@ -3,9 +3,10 @@ import { useCallback, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
 
 import { folderKeys } from "@/api/folders";
-import { productKeys, saveProduct } from "@/api/products";
+import { findProductIdByUrl, productKeys, saveProduct } from "@/api/products";
 import { markLinkHandled } from "@/hooks/useDetectedLink";
 import { trackEvent, type EntryPoint } from "@/lib/analytics";
+import { extractResult, type PageReadFailure } from "@/screens/save/domain/extractResult";
 import { normalizeProductPage } from "@/screens/save/domain/normalizeProductPage";
 import type { ProductPageRaw } from "@/screens/save/domain/productPageScript";
 import type { ItemSaveValues } from "@/types/wish-item";
@@ -37,23 +38,32 @@ export function useItemSave() {
 
   const [readingUrl, setReadingUrl] = useState<string | null>(null);
   const entryPoint = useRef<EntryPoint>("direct");
+  const startedAt = useRef(0);
 
   const start = useCallback((sourceUrl: string, from: EntryPoint = "direct") => {
     // 링크 입력 시트로 직접 넣은 링크를 클립보드에서 다시 묻지 않는다.
     markLinkHandled(sourceUrl);
     entryPoint.current = from;
+    startedAt.current = Date.now();
     trackEvent("product_add_start", { entry_point: from });
     setLoading(true);
     setReadingUrl(sourceUrl);
   }, []);
 
   const finishReading = useCallback(
-    (raw: ProductPageRaw | null) => {
+    (raw: ProductPageRaw | null, failure?: PageReadFailure) => {
       if (readingUrl === null) return;
       // 페이지를 못 열면 링크만 남기고 사용자가 직접 채우게 한다(SAVE-007).
       const next: Loaded = raw
         ? normalizeProductPage(raw, readingUrl)
         : { values: { ...EMPTY_ITEM_SAVE_VALUES, sourceUrl: readingUrl }, hasFailed: true };
+      // ISS-146 이미 저장한 상품 안내로 끝나는 경우는 보내지 않는다. 저장 화면과 같은 링크로 미리 확인한다.
+      const result = extractResult(readingUrl, raw, failure, next, Date.now() - startedAt.current);
+      const report = () => trackEvent("product_extract_result", result);
+      void findProductIdByUrl(next.values.sourceUrl).then(
+        (existingId) => existingId === null && report(),
+        report,
+      );
       setReadingUrl(null);
       setLoading(false);
       if (Platform.OS === "ios") setWaiting(next);

@@ -19,6 +19,7 @@ import { ToastText } from "@/components/ToastText";
 import { TOAST_MESSAGES } from "@/constants/messages";
 import { useCreateFolder } from "@/hooks/useCreateFolder";
 import { useFolders } from "@/hooks/useFolders";
+import { trackEvent } from "@/lib/analytics";
 import { FolderManageSheet } from "@/screens/item-detail/components/FolderManageSheet";
 import { ITEM_INFO_DESCRIPTION } from "@/screens/item-detail/components/ItemEditSheet";
 import type { ItemSaveValues } from "@/types/wish-item";
@@ -93,8 +94,17 @@ export function ItemSavePage({
     onRequestClose();
   }
 
+  // ISS-146 저장하지 않고 나간 단계. 이 페이지는 ALL·클립보드 저장(direct)에서만 쓴다.
+  function abandon() {
+    trackEvent("product_add_abandon", {
+      last_step: isFolderOpen ? "folder_select" : "edit",
+      entry_point: "direct",
+    });
+    close();
+  }
+
   function requestClose() {
-    if (!isDirty) return close();
+    if (!isDirty) return abandon();
     setOverlay(null);
     setExitOpen(true);
   }
@@ -197,6 +207,7 @@ export function ItemSavePage({
         secondaryAction={{
           label: "괜찮아요",
           onPress: () => {
+            trackEvent("already_saved_notice", { action: "dismiss", entry_point: "direct" });
             setDuplicateId(null);
             close();
           },
@@ -206,6 +217,7 @@ export function ItemSavePage({
           onPress: () => {
             if (!duplicateId || isOpeningDuplicateRef.current) return;
             isOpeningDuplicateRef.current = true;
+            trackEvent("already_saved_notice", { action: "confirm", entry_point: "direct" });
             onOpenDuplicate(duplicateId);
             setDuplicateId(null);
           },
@@ -222,7 +234,7 @@ export function ItemSavePage({
           label: "나가기",
           onPress: () => {
             setExitOpen(false);
-            close();
+            abandon();
           },
         }}
         onRequestClose={() => setExitOpen(false)}
