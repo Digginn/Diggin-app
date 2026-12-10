@@ -36,6 +36,8 @@ let sessionUserId: string | null = null;
 let revision = 0;
 // 동의를 확인하기 전에 열린 앱 실행. SDK가 켜지면 보내고, 동의하지 않았으면 버린다(ISS-146).
 let pendingAppOpen: AnalyticsEvents["app_open"] | null = null;
+// 동의 여부를 한 번이라도 확인했는지. 확인 뒤에 꺼져 있으면 동의하지 않은 것이라 들고 있지 않는다.
+let isConsentChecked = false;
 
 // SDK 내부 전송 플러그인. 철회할 때 예약된 전송과 메모리 대기열을 직접 비우려고 쓴다.
 type Destination = {
@@ -94,6 +96,7 @@ function start(userId: string) {
     });
   }
   clientUserId = userId;
+  isConsentChecked = true;
   if (pendingAppOpen) {
     client.track("app_open", pendingAppOpen);
     pendingAppOpen = null;
@@ -103,6 +106,7 @@ function start(userId: string) {
 /** 철회·로그아웃 즉시 멈춘다. 예약된 전송과 메모리·저장소의 미전송 이벤트도 지워 철회 뒤에 보내지 않는다. */
 function stop() {
   pendingAppOpen = null;
+  isConsentChecked = true;
   if (!client || !API_KEY) return;
   client.setOptOut(true);
   // shortcut: SDK가 대기열 비우기 API를 주지 않아 내부 전송 플러그인의 타이머·대기열을 직접 비운다, SDK를 올릴 때 이 구조를 다시 확인한다.
@@ -220,7 +224,8 @@ export function trackEvent<K extends keyof AnalyticsEvents>(
 /** 앱 실행은 동의 확인보다 먼저 일어나, SDK가 아직 꺼져 있으면 켜질 때까지 들고 있는다. */
 export function trackAppOpen(properties: AnalyticsEvents["app_open"]) {
   if (client) client.track("app_open", properties);
-  else pendingAppOpen = properties;
+  // 동의하지 않은 동안의 실행을 나중에 동의했을 때 보내지 않는다.
+  else if (!isConsentChecked) pendingAppOpen = properties;
 }
 
 /** 공유 확장은 저장 직후 닫혀 모아 둔 이벤트를 보내기 전에 꺼질 수 있다. 오프라인이면 기다리지 않고 닫는다. */

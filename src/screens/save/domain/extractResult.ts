@@ -24,7 +24,9 @@ export function extractResult(
   loaded: { values: ItemSaveValues; hasFailed: boolean },
   durationMs: number,
 ) {
-  const base = { domain: productDomain(raw?.finalUrl ?? sourceUrl), duration_ms: durationMs };
+  // 실패하면 로그인·앱 연결 페이지에서 끝났을 수 있어 쇼핑몰을 알 수 있는 원래 링크로 센다.
+  const domainUrl = loaded.hasFailed ? sourceUrl : (raw?.finalUrl ?? sourceUrl);
+  const base = { domain: productDomain(domainUrl), duration_ms: durationMs };
   if (loaded.hasFailed) {
     const failReason: PageReadFailure = raw
       ? isAppLinkLanding(raw.finalUrl)

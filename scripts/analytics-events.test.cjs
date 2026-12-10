@@ -455,6 +455,11 @@ test("링크 불러오기 결과는 성공·일부·실패와 이유, www.·m.�
     failed("https://a.com", raw("https://a.com/login"), undefined).fail_reason,
     "UNKNOWN",
   );
+  assert.equal(
+    failed("https://shop.com/p/1", raw("https://nid.naver.com/login"), undefined).domain,
+    "shop.com",
+    "로그인 페이지로 넘어가 실패해도 원래 쇼핑몰 도메인으로 센다",
+  );
 });
 
 test("동의 확인 전에 열린 app_open은 SDK가 켜질 때 보내고, 동의하지 않으면 버린다(ISS-146)", async () => {
@@ -477,5 +482,14 @@ test("동의 확인 전에 열린 app_open은 SDK가 켜질 때 보내고, 동�
     declined.instances[0].calls.filter(([call]) => call === "track"),
     [],
     "동의하지 않은 때의 실행은 나중에 동의해도 보내지 않는다",
+  );
+  // 동의 확인이 먼저 끝난 뒤(동의 안 함) 기록된 실행도 들고 있지 않는다.
+  const late = loadAnalytics({ consent: { usage_analysis: false, overseas_transfer: false } });
+  await late.analytics.syncAnalyticsConsent("u1");
+  late.analytics.trackAppOpen({ launch_type: "cold", source: "direct" });
+  late.analytics.applyAnalyticsConsent("u1", { usage_analysis: true, overseas_transfer: true });
+  assert.deepEqual(
+    late.instances[0].calls.filter(([call]) => call === "track"),
+    [],
   );
 });
