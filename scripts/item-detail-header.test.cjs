@@ -39,7 +39,7 @@ function setup(params = { id: "1" }, bottomInset = 0) {
   const events = [];
   const refs = [];
   let refCursor = 0;
-  const product = { isSuccess: true };
+  const product = { isSuccess: true, source: "share" };
   const mocks = {
     "react": {
       useEffect: (effect) => void effect(),
@@ -86,7 +86,10 @@ function setup(params = { id: "1" }, bottomInset = 0) {
     "./queries/useProduct": {
       useProduct: () => ({
         isSuccess: product.isSuccess,
-        data: { values: { thumbnailUrl: state.thumbnailUrl, brand: "" } },
+        data: {
+          values: { thumbnailUrl: state.thumbnailUrl, brand: "" },
+          source: product.source,
+        },
       }),
     },
     "./queries/useProductFolderIds": { useProductFolderIds: () => ({ data: [] }) },
@@ -140,9 +143,14 @@ test("ALL·폴더·검색·이미 저장된 상품 안내에서 연 상품 상�
     const { ItemDetailScreen, events } = setup({ id: "7", from });
     ItemDetailScreen();
     assert.deepEqual(JSON.parse(JSON.stringify(events)), [
-      ["saved_product_view", { product_id: "7", entry_point: from }],
+      ["saved_product_view", { product_id: "7", entry_point: from, product_source: "share" }],
     ]);
   }
+  // ISS-146 저장 출처 컬럼 추가 전에 저장한 상품은 unknown으로 보낸다.
+  const legacy = setup({ id: "8", from: "all" });
+  legacy.product.source = "unknown";
+  legacy.ItemDetailScreen();
+  assert.equal(legacy.events[0][1].product_source, "unknown");
   const { ItemDetailScreen, events } = setup({ id: "7" });
   ItemDetailScreen();
   assert.deepEqual(events, [], "진입 경로 값이 정해지지 않은 상세는 보내지 않는다");

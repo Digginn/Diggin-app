@@ -140,6 +140,7 @@ export function CommunitySaveForm({
       return saveProduct(
         { ...normalizeSaveValues(values), wishLevel: isOwned ? null : values.wishLevel },
         ids,
+        "community",
       );
     },
     onSuccess: (result) => {

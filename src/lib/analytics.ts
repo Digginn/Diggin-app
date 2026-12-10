@@ -2,6 +2,7 @@ import { FetchTransport } from "@amplitude/analytics-core";
 import * as amplitude from "@amplitude/analytics-react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
+import type { ProductSource } from "@/api/products";
 import { supabase } from "@/lib/supabase";
 import type { PageReadFailure } from "@/screens/save/domain/extractResult";
 
@@ -172,6 +173,7 @@ type AnalyticsEvents = {
   saved_product_view: {
     product_id: string;
     entry_point: "all" | "folder" | "search" | "already_saved";
+    product_source: ProductSource | "unknown";
   };
   wishlist_import_start: { import_job_id: string };
   wishlist_import_complete: {

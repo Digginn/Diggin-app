@@ -95,7 +95,7 @@ export function useItemSave() {
   const queryClient = useQueryClient();
   const save = useMutation({
     mutationFn: ({ values, folderIds }: { values: ItemSaveValues; folderIds: string[] }) =>
-      saveProduct(values, folderIds),
+      saveProduct(values, folderIds, entryPoint.current),
     onSuccess: ({ isDuplicate }) => {
       if (isDuplicate) return;
       trackEvent("product_add_complete", { entry_point: entryPoint.current });
