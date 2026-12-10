@@ -140,7 +140,7 @@ jobs:
           )"
           echo "::add-mask::$DB_URL"
           export DB_URL
-          python3 scripts/deploy_shared_db.py
+          python3 scripts/deploy_shared_db.py --allow-product-memo-recovery
 
       - name: Apply the reviewed Auth policy after migrations
         env:
