@@ -17,6 +17,7 @@ import { BrowsingModeProvider } from "@/contexts/BrowsingModeContext";
 import { PostDraftProvider } from "@/contexts/PostDraftContext";
 import { PostsProvider } from "@/contexts/PostsContext";
 import { ToastProvider } from "@/contexts/ToastContext";
+import { startAppOpenTracking } from "@/lib/appOpen";
 import { registerDevicePush } from "@/lib/pushNotifications";
 import { queryClient } from "@/lib/queryClient";
 import { readSharedSaveTime } from "@/lib/sharedSaves";
@@ -75,6 +76,12 @@ function PushRegistration() {
   return null;
 }
 
+// 세션을 다 읽은 뒤 시작해야 푸시로 열린 콜드 스타트도 경로를 놓치지 않는다(ISS-146 app_open).
+function AppOpenTracker() {
+  useEffect(() => startAppOpenTracking(), []);
+  return null;
+}
+
 // 공유 확장(#91)에서 저장하면 앱으로 돌아올 때 상품·폴더 목록을 다시 불러온다. 저장이 없었으면 그대로 둔다.
 function SharedSaveSync() {
   const lastSeen = useRef<number | null>(null);
@@ -127,6 +134,7 @@ export default function RootLayout() {
                     <PushRegistration />
                     <PushNotifications />
                     <SharedSaveSync />
+                    <AppOpenTracker />
                     <ProductImageFiller />
                     <AccountAccessNotice />
                   </PostsProvider>

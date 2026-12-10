@@ -456,3 +456,26 @@ test("링크 불러오기 결과는 성공·일부·실패와 이유, www.·m.�
     "UNKNOWN",
   );
 });
+
+test("동의 확인 전에 열린 app_open은 SDK가 켜질 때 보내고, 동의하지 않으면 버린다(ISS-146)", async () => {
+  const agreed = loadAnalytics();
+  agreed.analytics.trackAppOpen({ launch_type: "cold", source: "direct" });
+  assert.equal(agreed.instances.length, 0);
+  await agreed.analytics.syncAnalyticsConsent("u1");
+  assert.deepEqual(
+    agreed.instances[0].calls.filter(([call]) => call === "track"),
+    [["track", "app_open"]],
+  );
+  agreed.analytics.trackAppOpen({ launch_type: "warm", source: "push" });
+  assert.equal(agreed.instances[0].calls.filter(([call]) => call === "track").length, 2);
+
+  const declined = loadAnalytics({ consent: { usage_analysis: false, overseas_transfer: true } });
+  declined.analytics.trackAppOpen({ launch_type: "cold", source: "direct" });
+  await declined.analytics.syncAnalyticsConsent("u1");
+  declined.analytics.applyAnalyticsConsent("u1", { usage_analysis: true, overseas_transfer: true });
+  assert.deepEqual(
+    declined.instances[0].calls.filter(([call]) => call === "track"),
+    [],
+    "동의하지 않은 때의 실행은 나중에 동의해도 보내지 않는다",
+  );
+});

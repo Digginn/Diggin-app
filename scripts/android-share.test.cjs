@@ -84,6 +84,7 @@ function route(payloads, os = "android") {
       },
     },
     "@/lib/pendingShareLink": { keepShareLink: (url) => calls.kept.push(url) },
+    "@/lib/appOpen": { noteAppOpenSource: () => {} },
     "@/screens/save/ShareSaveScreen": { ShareSaveScreen: "ShareSaveScreen" },
   });
   const h = {
