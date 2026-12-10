@@ -161,7 +161,7 @@ function editor(initialMemo = "previous memo") {
       if (action === "save") button("저장").props.onPress();
       else {
         button("삭제").props.onPress();
-        deleteModal().primaryAction.onPress();
+        deleteModal().secondaryAction.onPress();
       }
     },
     unmount: () => hooks.forEach((slot) => slot.cleanup?.()),
@@ -182,11 +182,11 @@ test("deletion requires confirmation, and cancel keeps the draft without a reque
   const modal = screen.deleteModal();
   assert.equal(modal.visible, true);
   assert.equal(modal.description, "삭제한 메모는 복구할 수 없습니다.");
-  assert.equal(modal.secondaryAction.label, "취소");
-  assert.equal(modal.primaryAction.label, "삭제하기");
+  assert.equal(modal.secondaryAction.label, "삭제하기");
+  assert.equal(modal.primaryAction.label, "취소");
   assert.equal(screen.deleteCalls(), 0);
 
-  modal.secondaryAction.onPress();
+  modal.primaryAction.onPress();
   assert.equal(screen.deleteModal().visible, false);
   assert.equal(screen.input().value, "draft");
   assert.equal(screen.deleteCalls(), 0);
@@ -198,7 +198,7 @@ test("double confirmation sends one deletion and failure keeps the draft with PD
   const screen = editor();
   screen.input().onChangeText("draft");
   screen.button("삭제").props.onPress();
-  const confirm = screen.deleteModal().primaryAction.onPress;
+  const confirm = screen.deleteModal().secondaryAction.onPress;
   confirm();
   confirm();
   assert.equal(screen.deleteCalls(), 1);

@@ -38,6 +38,7 @@ export function ActionModal({
   keyboardGap,
   onShow,
   overlay,
+  contentClassName,
   scrimOpacity,
   toastMessage,
   onToastDismiss,
@@ -54,6 +55,7 @@ export function ActionModal({
       onShow={onShow}
       onDismiss={onDismiss}
       overlay={overlay}
+      contentClassName={contentClassName}
       scrimOpacity={scrimOpacity}
       toastMessage={toastMessage}
       onToastDismiss={onToastDismiss}
