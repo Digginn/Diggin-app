@@ -91,10 +91,15 @@ export async function importCsv(
       throw authError;
     return { error: "login-required" };
   }
+  // ISS-146 가져오기를 시작하기 전 용량·형식 검증에서 막힌 경우만 보낸다.
+  const rejectFile = (reason: "size" | "schema", error: CsvImportFailure["error"]) => {
+    trackEvent("csv_validate_fail", { reason });
+    return { error };
+  };
   const file = asset.file ?? new File(asset.uri);
-  if (file.size > MAX_CSV_BYTES) return { error: "file-too-large" };
+  if (file.size > MAX_CSV_BYTES) return rejectFile("size", "file-too-large");
   const bytes = new Uint8Array(await file.arrayBuffer());
-  if (bytes.byteLength > MAX_CSV_BYTES) return { error: "file-too-large" };
+  if (bytes.byteLength > MAX_CSV_BYTES) return rejectFile("size", "file-too-large");
 
   const options = {
     isKrw: isKrwCsvSource,
@@ -104,10 +109,11 @@ export async function importCsv(
   };
   const preview = prepareCsvImport({ name: asset.name, bytes }, options);
   if (!preview.ok)
-    return {
-      error: preview.error === "INVALID_UTF8" ? "invalid-encoding" : "missing-product-info",
-    };
-  if (preview.plan.totalCount === 0) return { error: "missing-product-info" };
+    return rejectFile(
+      "schema",
+      preview.error === "INVALID_UTF8" ? "invalid-encoding" : "missing-product-info",
+    );
+  if (preview.plan.totalCount === 0) return rejectFile("schema", "missing-product-info");
   onProgress({ completed: 0, total: preview.plan.totalCount });
 
   const hash = await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, new Uint8Array(bytes));

@@ -3,6 +3,7 @@ import * as amplitude from "@amplitude/analytics-react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { supabase } from "@/lib/supabase";
+import type { PageReadFailure } from "@/screens/save/domain/extractResult";
 
 const API_KEY = process.env.EXPO_PUBLIC_AMPLITUDE_API_KEY;
 const OPTIONS = {
@@ -153,7 +154,7 @@ export async function syncAnalyticsConsent(userId: string | null) {
 
 export type EntryPoint = "direct" | "share";
 
-/** ANA-001 이벤트 속성 시트에 정의된 16개 이벤트만 보낸다. */
+/** ANA-001 이벤트 속성 시트에 정의된 이벤트만 보낸다. ISS-146 1순위 이벤트를 더했다. */
 type AnalyticsEvents = {
   signup_complete: { signup_method: "google" | "apple" | "kakao" };
   product_add_start: { entry_point: EntryPoint };
@@ -185,6 +186,18 @@ type AnalyticsEvents = {
     product_id: string;
     click_source: "my_product" | "community_product";
   };
+  product_add_abandon: {
+    last_step: "link_input" | "edit" | "folder_select";
+    entry_point: EntryPoint;
+  };
+  already_saved_notice: { action: "confirm" | "dismiss"; entry_point: EntryPoint | "community" };
+  product_extract_result: {
+    result: "success" | "partial" | "fail";
+    fail_reason?: "UNSUPPORTED_SITE" | PageReadFailure;
+    domain: string;
+    duration_ms: number;
+  };
+  csv_validate_fail: { reason: "size" | "schema" };
 };
 
 export function trackEvent<K extends keyof AnalyticsEvents>(
