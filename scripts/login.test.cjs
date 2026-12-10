@@ -330,9 +330,10 @@ test("소셜 버튼이 공통 Button과 지정 로고·색상·콜백을 사용�
   }
 });
 
-test("루트는 폰트·세션 복원이 끝난 뒤 앱과 전역 제재 안내를 표시한다", () => {
+test("루트는 폰트·세션 복원과 업데이트 확인이 끝난 뒤 앱과 전역 제재 안내를 표시한다", () => {
   let isLoaded = false,
     isRestoring = false,
+    isUpdateReady = false,
     effect,
     hidden = 0;
   const providers = ["Auth", "BlockedUsers", "BrowsingMode", "PostDraft", "Posts", "Toast"];
@@ -354,6 +355,10 @@ test("루트는 폰트·세션 복원이 끝난 뒤 앱과 전역 제재 안내�
     "@/global.css": {},
     "@/lib/queryClient": { queryClient: {} },
     "@tanstack/react-query": { QueryClientProvider: "QueryClientProvider" },
+    "@/screens/app-update/AppUpdateGate": { AppUpdateGate: "AppUpdateGate" },
+    "@/screens/app-update/hooks/useAppUpdateNotice": {
+      useAppUpdateNotice: () => ({ isReady: isUpdateReady, notice: null, dismiss: () => {} }),
+    },
     "@/screens/login/components/SessionExpiredModal": {
       SessionExpiredModal: "SessionExpiredModal",
     },
@@ -378,6 +383,10 @@ test("루트는 폰트·세션 복원이 끝난 뒤 앱과 전역 제재 안내�
   effect();
   assert.equal(hidden, 0);
   isLoaded = true;
+  assert.equal(gate().type(gate().props), null);
+  effect();
+  assert.equal(hidden, 0);
+  isUpdateReady = true;
   const content = gate().type(gate().props);
   effect();
   assert.equal(hidden, 1);

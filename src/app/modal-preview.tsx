@@ -13,8 +13,11 @@ import {
 
 type PreviewModal = "folder" | "folderWithActions" | "link" | "report" | null;
 
-const QA_VERSION_POLICY = { latestVersion: "1.0.3", minimumSupportedVersion: "1.0.2" };
-const QA_PREVIOUS_VERSION = "1.0.2";
+const QA_PREVIOUS_VERSION = { version: "1.0.2", build: "11" };
+const QA_VERSION_POLICY = {
+  latestVersion: { version: "1.0.3", build: "12" },
+  minimumSupportedVersion: QA_PREVIOUS_VERSION,
+};
 const QA_RELEASE_NOTES: ReleaseNotes = {
   title: "12월 1차 업데이트",
   changes: [
@@ -73,8 +76,8 @@ export default function ModalPreview() {
     update === "required" &&
     getUpdateNotice({
       ...QA_VERSION_POLICY,
-      installedVersion: "1.0.1",
-      previousVersion: "1.0.1",
+      installedVersion: { version: "1.0.1", build: "10" },
+      previousVersion: { version: "1.0.1", build: "10" },
     }) === "required"
   ) {
     return <AppUpdateNotice kind="required" notes={QA_RELEASE_NOTES} onDismiss={router.back} />;
@@ -134,8 +137,8 @@ export default function ModalPreview() {
         <AppUpdateNotice
           kind="updated"
           notes={QA_RELEASE_NOTES}
-          version={QA_VERSION_POLICY.latestVersion}
-          build="12"
+          version={QA_VERSION_POLICY.latestVersion.version}
+          build={QA_VERSION_POLICY.latestVersion.build}
           onDismiss={closeUpdateNotice}
         />
       )}

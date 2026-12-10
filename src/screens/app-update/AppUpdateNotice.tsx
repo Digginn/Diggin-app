@@ -8,12 +8,14 @@ import { ToastText } from "@/components/ToastText";
 import { TOAST_MESSAGES } from "@/constants/messages";
 
 import { AppUpdateIcon } from "./AppUpdateIcon";
-import { getReleaseNoteLines, openUpdateStore, type ReleaseNotes } from "./updateNotice";
+import {
+  getReleaseNoteLines,
+  openUpdateStore,
+  type AppUpdatePresentation,
+  type ReleaseNotes,
+} from "./updateNotice";
 
-type Props = {
-  notes: ReleaseNotes;
-  onDismiss: () => void;
-} & ({ kind: "available" | "required" } | { kind: "updated"; version: string; build: string });
+type Props = AppUpdatePresentation & { onDismiss: () => void };
 
 const UPDATE_ACTION_LABEL = "업데이트하러 가기";
 
