@@ -11,7 +11,7 @@ import type { FirstVisitGuideKind } from "@/hooks/useFirstVisitGuide";
 import { useNativeModalVisible } from "@/hooks/useNativeModalVisible";
 import { colors } from "@/theme";
 
-type Target = "owned" | "fab" | "wish" | "vote";
+type Target = "owned" | "fab" | "wish" | "vote" | "card";
 type Bounds = { x: number; y: number; width: number; height: number };
 type GuideTargets = Partial<Record<Target, RefObject<View | null>>>;
 
@@ -148,8 +148,19 @@ export function FirstVisitGuide({
   const fab = bounds.fab;
   const wish = bounds.wish;
   const vote = bounds.vote;
+  const card = bounds.card;
   const holes = Object.entries(bounds).map(([target, rect]) => {
     if (target === "vote") return { ...rect, radius: 0 };
+    if (target === "card") {
+      return {
+        ...rect,
+        x: rect.x - 4,
+        y: rect.y - 4,
+        width: rect.width + 8,
+        height: rect.height + 12,
+        radius: 12,
+      };
+    }
     if (target === "wish") {
       return {
         ...rect,
@@ -217,8 +228,9 @@ export function FirstVisitGuide({
           accessibilityRole="button"
           accessibilityLabel="첫 진입 안내 닫기"
           onPress={onClose}
-          className="absolute right-3 size-12 items-center justify-center active:opacity-75"
-          style={{ top: insets.top + (kind === "all" ? 46 : 4) }}
+          className={`absolute size-12 items-center justify-center active:opacity-75 ${kind === "folder-detail" ? "right-margin" : "right-3"}`}
+          // TUT-04는 폴더명 줄 수와 관계없이 화면 위에서 164px(상태 바 50px 포함)에 둔다.
+          style={{ top: insets.top + (kind === "all" ? 46 : kind === "folder-detail" ? 114 : 4) }}
         >
           <CloseIcon />
         </Pressable>
@@ -309,6 +321,25 @@ export function FirstVisitGuide({
               />
             </View>
             <CoachPointer length={37} left={fab.x + fab.width / 2 - 6} top={fab.y - 60} />
+          </>
+        )}
+        {kind === "folder-detail" && card && (
+          <>
+            <View
+              className="absolute w-[150px]"
+              style={{ left: card.x + card.width + 73, top: card.y + 56 }}
+            >
+              <CoachMark
+                title="길게 눌러 선택"
+                description={"아이템을 눌러 선택한 뒤\n한 번에 삭제할 수 있습니다."}
+              />
+            </View>
+            <CoachPointer
+              length={49}
+              direction="left"
+              left={card.x + card.width + 16}
+              top={card.y + 66}
+            />
           </>
         )}
         {kind === "item-detail" && wish && (

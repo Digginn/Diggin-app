@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 
 import { folderKeys, removeProductsFromFolder } from "@/api/folders";
-import { fetchExistingProductIds, productKeys } from "@/api/products";
+import { productKeys } from "@/api/products";
 import { AppBar } from "@/components/app-bar";
 import { ErrorState } from "@/components/ErrorState";
 import { Spinner } from "@/components/Loading";
@@ -13,11 +13,14 @@ import { ActionModal } from "@/components/modal";
 import { TOAST_MESSAGES } from "@/constants/messages";
 import { useFolders } from "@/hooks/useFolders";
 import { useToast } from "@/hooks/useToast";
-import { isMissingProductError } from "@/screens/all/components/AddItemsToFolderSheet";
 import { SelectionActionBar } from "@/screens/all/components/SelectionActionBar";
+import { toggleSelection } from "@/screens/all/domain/selection";
 import { useSelectionBack } from "@/screens/all/hooks/useSelectionBack";
+import { useDeleteProducts } from "@/screens/all/mutations/useDeleteProducts";
+import { FolderItemsDeleteModal } from "@/screens/folder/components/FolderItemsDeleteModal";
 import { FolderNameModal } from "@/screens/folder/components/FolderNameModal";
 import {
+  DELETE_ITEMS_EVERYWHERE_SUCCESS,
   FOLDER_MESSAGES,
   removeItemsSuccessMessage,
 } from "@/screens/folder/constants/folderMessages";
@@ -66,6 +69,8 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
         queryClient.invalidateQueries({ queryKey: folderKeys.all }),
       ]),
   });
+  const deleteEverywhere = useDeleteProducts();
+  const isDeleting = remove.isPending || deleteEverywhere.isPending;
 
   function startSelect(itemId?: string) {
     setSelectedIds(new Set(itemId === undefined ? [] : [itemId]));
@@ -83,16 +88,6 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
   }, [confirming, exitSelectMode, selectedCount]);
   const backSwipeHandlers = useSelectionBack(selectedIds !== null, handleCancel, exitSelectMode);
 
-  /** 사라진 아이템을 선택에서 빼고 알린다. 남은 선택이 없으면 선택 모드도 끝낸다. */
-  function handleMissingProducts(missingIds: readonly string[], forSelection: number) {
-    const current = latest.current;
-    if (!current.selectedIds || current.selectionId !== forSelection) return;
-    const remaining = [...current.selectedIds].filter((id) => !missingIds.includes(id));
-    if (remaining.length === 0) exitSelectMode();
-    else setSelectedIds(new Set(remaining));
-    showToast(TOAST_MESSAGES.SELECT_ITEMS_UNAVAILABLE, "error");
-  }
-
   /** 서버가 처리한 개수가 0이면 모두 이미 빠진 아이템이라 완료 대신 알린다. */
   function finishSelection(processedCount: number, successMessage: string) {
     exitSelectMode();
@@ -100,30 +95,34 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
     else showToast(successMessage, "success");
   }
 
-  function handleRemove() {
+  function handleRemove(isEverywhere: boolean) {
     if (isRemovingRef.current || !selectedIds?.size) return;
     isRemovingRef.current = true;
     const ids = [...selectedIds];
     const forSelection = selectionId;
-    remove.mutate(ids, {
-      onSuccess: (removedCount) =>
-        finishSelection(removedCount, removeItemsSuccessMessage(ids.length)),
-      onError: async (error) => {
-        setConfirming(null);
-        if (isMissingProductError(error)) {
-          const existingIds = await fetchExistingProductIds(ids).catch(() => null);
-          const missingIds = existingIds ? ids.filter((id) => !existingIds.has(id)) : [];
-          if (missingIds.length > 0) {
-            return handleMissingProducts(missingIds, forSelection);
-          }
-        }
-        if (latest.current.selectionId === forSelection)
-          showToast(TOAST_MESSAGES.SELECT_DELETE_FAILED, "error");
+    const callbacks = {
+      // FLD-014 서버는 전부 처리하거나 전부 되돌린다. 실패하면 선택 모드를 끝내고 MSG-FOLDER-015를 띄운다.
+      onError: () => {
+        if (latest.current.selectionId !== forSelection) return;
+        exitSelectMode();
+        showToast(TOAST_MESSAGES.SELECT_DELETE_FAILED, "error");
       },
       onSettled: () => {
         isRemovingRef.current = false;
       },
-    });
+    };
+    if (isEverywhere) {
+      deleteEverywhere.mutate(ids, {
+        ...callbacks,
+        onSuccess: () => finishSelection(ids.length, DELETE_ITEMS_EVERYWHERE_SUCCESS),
+      });
+    } else {
+      remove.mutate(ids, {
+        ...callbacks,
+        onSuccess: (removedCount) =>
+          finishSelection(removedCount, removeItemsSuccessMessage(removedCount)),
+      });
+    }
   }
 
   useEffect(() => {
@@ -165,20 +164,22 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
         onDeleteFolder={() => setIsDeleteConfirmOpen(true)}
         selectedIds={selectedIds ?? undefined}
         onStartSelect={startSelect}
-        onToggleItem={(item) =>
-          setSelectedIds((previous) => {
-            const next = new Set(previous);
-            if (!next.delete(item.id)) next.add(item.id);
-            return next;
-          })
-        }
+        onToggleItem={(item) => {
+          if (selectedIds && !toggleSelection(selectedIds, item.id)) {
+            showToast(TOAST_MESSAGES.SELECT_LIMIT, "error");
+            return;
+          }
+          setSelectedIds(
+            (previous) => previous && (toggleSelection(previous, item.id) ?? previous),
+          );
+        }}
         onCancelSelect={handleCancel}
         panHandlers={backSwipeHandlers}
         footer={
           selectedIds ? (
             <SelectionActionBar
               selectedCount={selectedCount}
-              isDisabled={remove.isPending}
+              isDisabled={isDeleting}
               onDelete={() => {
                 if (!isRemovingRef.current) setConfirming("remove");
               }}
@@ -196,22 +197,15 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
         secondaryAction={{ label: "선택 취소", onPress: exitSelectMode }}
         primaryAction={{ label: "계속 선택", onPress: () => setConfirming(null) }}
       />
-      <ActionModal
+      <FolderItemsDeleteModal
+        key={selectionId}
         visible={confirming === "remove"}
-        onRequestClose={() => {
-          if (!isRemovingRef.current) setConfirming(null);
-        }}
-        type="2Btn"
-        scrimOpacity={0.36}
-        title={`${selectedCount}개 아이템을 삭제하시겠습니까?`}
-        description="ALL과 다른 폴더에서는 그대로 유지됩니다."
-        secondaryAction={{ label: "삭제", isDisabled: remove.isPending, onPress: handleRemove }}
-        primaryAction={{
-          label: "취소",
-          isDisabled: remove.isPending,
-          onPress: () => {
-            if (!isRemovingRef.current) setConfirming(null);
-          },
+        count={selectedCount}
+        isDeleting={isDeleting}
+        onDelete={handleRemove}
+        // FLD-014 취소하면 선택도 모두 풀고 일반 목록으로 돌아간다. 삭제 요청 중에는 받지 않는다.
+        onCancel={() => {
+          if (!isRemovingRef.current) exitSelectMode();
         }}
       />
       {isRenaming && (

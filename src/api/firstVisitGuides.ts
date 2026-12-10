@@ -1,6 +1,6 @@
 import { supabase } from "@/lib/supabase";
 
-export type FirstVisitGuideKind = "all" | "folder" | "item-detail";
+export type FirstVisitGuideKind = "all" | "folder" | "folder-detail" | "item-detail";
 
 export async function fetchDismissedFirstVisitGuides(userId: string) {
   const { data, error } = await supabase.rpc("get_first_visit_guides", {
