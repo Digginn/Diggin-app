@@ -109,6 +109,8 @@ PR #274의 `20261210050109_bulk_delete_limit.sql`이 먼저 적용되어 `202612
 
 CI의 `python3 scripts/validate_csv_migration_recovery.py --product-memos`는 실패 당시 순서를 임시 DB에서 재현한다. 메모 원본을 복구하고 `20261210054916_product_memo_byte_limit.sql`을 정상 순서로 적용한 뒤 전체 pgTAP·lint·Advisors를 검증한다. 새 develop 배포가 끝나면 두 버전의 원격 이력을 확인한다.
 
+사용자 지시에 따라 복구 PR #284의 팀원 승인 예외는 해당 PR과 브랜치의 develop 병합 커밋에 한해 적용한다. CI가 통과한 병합의 새 배포 실행으로 복구한다.
+
 ## 실패했을 때
 
 1. 저장소 Actions → 해당 실행 → 실패한 단계를 확인한다. 설정 값이 없으면 Environment에 등록한다.
