@@ -83,6 +83,7 @@ test("상단 알림 버튼은 알림 화면으로 이동한다", () => {
     "@/screens/all/constants": { WISH_LEVEL_HINT: "hint" },
     "@/hooks/useProductList": { useProductList: () => ({ isPending: false, data: undefined }) },
     "@/hooks/useProductCounts": { useProductCounts: () => ({ data: undefined }) },
+    "./domain/selection": load("../src/screens/all/domain/selection.ts", {}),
     "./mutations/useDeleteProducts": { useDeleteProducts: () => ({ mutate: () => {} }) },
     "./components/RecentSearches": { RecentSearches: "RecentSearches" },
     "./useRecentSearches": { useRecentSearches: () => ({ keywords: [] }) },

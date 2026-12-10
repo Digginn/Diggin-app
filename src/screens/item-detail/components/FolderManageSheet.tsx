@@ -37,10 +37,8 @@ type FolderManageSheetProps = {
   overlay?: ReactNode;
   getCreateErrorMessage?: (error: unknown) => string;
   isInline?: boolean;
-  mode?: "manage" | "add-items" | "move-items";
+  mode?: "manage" | "add-items";
   folderListFallback?: ReactNode;
-  /** 폴더 이동에서 지금 보고 있는 폴더는 고를 수 없다(FLD-013). */
-  disabledFolderId?: string;
 };
 
 export function FolderManageSheet({
@@ -62,7 +60,6 @@ export function FolderManageSheet({
   isInline,
   mode = "manage",
   folderListFallback,
-  disabledFolderId,
 }: FolderManageSheetProps) {
   const [selectedIds, setSelectedIds] = useState(selectedFolderIds);
   const [isCreating, setIsCreating] = useState(false);
@@ -72,8 +69,7 @@ export function FolderManageSheet({
   // isCompleting은 다시 그린 뒤에야 버튼을 막아, 그 사이 들어온 연타는 여기서 막는다.
   const isSubmittingRef = useRef(false);
   const isAddItems = mode === "add-items";
-  const isMoveItems = mode === "move-items";
-  const isBulk = isAddItems || isMoveItems;
+  const isBulk = isAddItems;
   // 재조회 중 삭제된 폴더는 화면에도 없으므로 다음 완료 요청에서 제외한다.
   const completeIds = isBulk
     ? selectedIds.filter((id) => folders.some((folder) => folder.id === id))
@@ -122,11 +118,9 @@ export function FolderManageSheet({
         <View className="gap-1 px-margin pb-4">
           <Text className="text-gray-900 font-label-20">{title}</Text>
           <Text className="text-gray-600 font-label-14">
-            {isMoveItems
-              ? "옮길 폴더를 1개 선택해 주세요."
-              : isAddItems
-                ? "아이템을 추가할 폴더를 모두 선택해 주세요."
-                : "아이템을 담을 폴더를 모두 선택해 주세요."}
+            {isAddItems
+              ? "아이템을 추가할 폴더를 모두 선택해 주세요."
+              : "아이템을 담을 폴더를 모두 선택해 주세요."}
           </Text>
         </View>
       }
@@ -148,9 +142,7 @@ export function FolderManageSheet({
             onSubmit={async (name) => {
               try {
                 const folder = await onCreateFolder(name);
-                setSelectedIds((previous) =>
-                  isMoveItems ? [folder.id] : [...previous, folder.id],
-                );
+                setSelectedIds((previous) => [...previous, folder.id]);
                 listRef.current?.scrollTo({ y: 0, animated: false });
                 setCreateError(null);
                 return true;
@@ -211,7 +203,7 @@ export function FolderManageSheet({
           {orderedFolders.length === 0 && folderListFallback}
           {orderedFolders.map((folder) => {
             const isSelected = selectedIds.includes(folder.id);
-            const isDisabled = isCompleting || folder.id === disabledFolderId;
+            const isDisabled = isCompleting;
             return (
               <View key={folder.id}>
                 <Pressable
@@ -223,15 +215,12 @@ export function FolderManageSheet({
                   className={clsx(
                     "h-12 flex-row items-center justify-between rounded pl-4 pr-1.5 active:opacity-75",
                     isSelected && "bg-gray-100",
-                    folder.id === disabledFolderId && "opacity-40",
                   )}
                   onPress={() => {
                     setSelectedIds((previous) =>
                       isSelected
                         ? previous.filter((id) => id !== folder.id)
-                        : isMoveItems
-                          ? [folder.id]
-                          : [...previous, folder.id],
+                        : [...previous, folder.id],
                     );
                     // 담겨 있는 일반 폴더가 있을 때만 그 폴더에서 뺄지 묻는다.
                     const hasCustomFolder = selectedIds.some((id) =>

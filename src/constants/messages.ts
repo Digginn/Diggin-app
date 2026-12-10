@@ -26,6 +26,8 @@ export const TOAST_MESSAGES = {
   SELECT_DELETED: "삭제되었습니다.",
   SELECT_DELETE_FAILED: "삭제에 실패했습니다. 다시 시도해 주세요.",
   SELECT_ITEMS_UNAVAILABLE: "선택한 아이템 중 삭제되었거나 볼 수 없는 아이템이 있습니다.",
+  // ISS-153 선택 상한(ALL·폴더 상세 공통). MSG ID 미정, 문구는 Figma "최대 N개까지 선택할 수 있습니다." 형식
+  SELECT_LIMIT: "최대 100개까지 선택할 수 있습니다.",
   FILE_INVALID:
     "파일 형식이 올바르지 않아 아이템 정보를 불러오지 못했습니다. 파일을 확인한 뒤 다시 시도해 주세요.",
 } as const;

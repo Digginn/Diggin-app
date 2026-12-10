@@ -515,6 +515,7 @@ export type Database = {
       };
       delete_comment: { Args: { target_comment_id: number }; Returns: undefined };
       delete_community_post: { Args: { target_post_id: number }; Returns: undefined };
+      delete_products: { Args: { target_product_ids: number[] }; Returns: number };
       dismiss_first_visit_guide: {
         Args: { target_guide_kind: string; target_user_id: string };
         Returns: undefined;
