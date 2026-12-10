@@ -53,6 +53,35 @@ select is(
   repeat('가', 499) || E'\n\n' || '👩‍👩‍👦',
   '검증 실패 후 마지막으로 저장된 메모가 남음'
 );
+select is(
+  public.set_product_memo(current_setting('test.memo_own')::bigint, repeat('👨‍👩‍👧‍👦', 500)),
+  repeat('👨‍👩‍👧‍👦', 500),
+  '바이트 상한을 추가해도 조합 이모지 500자는 저장할 수 있음'
+);
+select is(
+  octet_length(public.set_product_memo(
+    current_setting('test.memo_own')::bigint, 'memo' || repeat(E'\n', 32764)
+  )),
+  32768,
+  '정확히 32 KiB인 메모는 저장할 수 있음'
+);
+select throws_ok(
+  $$select public.set_product_memo(current_setting('test.memo_own')::bigint, 'a' || repeat(E'\r\n', 16384))$$,
+  '22023', 'invalid_product_memo', '정규화하면 줄어드는 입력도 원본이 상한을 넘으면 거부'
+);
+select is(
+  public.get_product_memo(current_setting('test.memo_own')::bigint),
+  'memo' || repeat(E'\n', 32764),
+  '바이트 상한 초과 요청은 기존 메모를 변경하지 않음'
+);
+reset role;
+select throws_ok(
+  $$update private.product_memos set body = 'memo' || repeat(E'\n', 32765)
+    where product_id = current_setting('test.memo_own')::bigint$$,
+  '23514', 'new row for relation "product_memos" violates check constraint "product_memos_body_size_check"',
+  '테이블 제약도 상한을 넘는 메모의 저장을 막음'
+);
+set local role authenticated;
 select throws_ok(
   $$select public.get_product_memo(current_setting('test.memo_other')::bigint)$$,
   '42501', 'product_not_found', '다른 회원의 상품 메모 조회 차단'

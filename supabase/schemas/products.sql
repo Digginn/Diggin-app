@@ -811,6 +811,7 @@ grant execute on function private.fill_product_image(bigint, text), public.fill_
 create table private.product_memos (
   product_id bigint primary key references public.products(id) on delete cascade,
   body text not null,
+  constraint product_memos_body_size_check check (octet_length(body) <= 32768),
   constraint product_memos_body_check check (
     body = normalize(body, NFC)
     and strpos(body, E'\r') = 0
@@ -864,6 +865,11 @@ begin
   end if;
   perform private.assert_account_access();
 
+  -- 원본 크기는 정규화나 상품 잠금을 수행하기 전에 제한한다.
+  if octet_length(memo_body) > 32768 then
+    raise exception 'invalid_product_memo' using errcode = '22023';
+  end if;
+
   -- 같은 상품에 대한 저장·삭제를 직렬화하고, 저장 중 상품 삭제를 막는다.
   perform 1 from public.products
   where id = target_product_id and user_id = actor_id
@@ -879,7 +885,8 @@ begin
   end if;
 
   normalized_body := normalize(replace(replace(memo_body, E'\r\n', E'\n'), E'\r', E'\n'), NFC);
-  if normalized_body !~ U&'[^\0009-\000D\0020\00A0\1680\2000-\200A\2028\2029\202F\205F\3000\FEFF]'
+  if octet_length(normalized_body) > 32768
+    or normalized_body !~ U&'[^\0009-\000D\0020\00A0\1680\2000-\200A\2028\2029\202F\205F\3000\FEFF]'
     or not private.folder_name_within_limit(replace(normalized_body, E'\n', ''), 500) then
     raise exception 'invalid_product_memo' using errcode = '22023';
   end if;
