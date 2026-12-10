@@ -780,14 +780,13 @@ test("공용 Card는 가격 없음과 0원을 구분하고 로컬 썸네일을 �
   assert.equal(texts[2].props.children, "원");
 });
 
-test("폴더 상세 삭제 실패 복구 중 바꾼 선택은 유지하고 사라진 아이템만 뺀다", async () => {
+test("폴더 상세 삭제는 일부만 실패해도 선택 모드를 끝내고 실패를 알린다(ISS-151·152)", async () => {
   const state = [];
   const refs = [];
   let cursor = 0;
   let refCursor = 0;
   let removeCallbacks;
   let everywhereCallbacks;
-  let resolveLookup;
   const toasts = [];
   const route = load("../src/app/folder-detail.tsx", {
     "react": {
@@ -814,7 +813,6 @@ test("폴더 상세 삭제 실패 복구 중 바꾼 선택은 유지하고 사�
     },
     "@/api/folders": { folderKeys: { all: ["folders"] }, removeProductsFromFolder: () => {} },
     "@/api/products": {
-      fetchExistingProductIds: () => new Promise((resolve) => (resolveLookup = resolve)),
       productKeys: { all: ["products"] },
     },
     "@/screens/all/components/AddItemsToFolderSheet": {
@@ -878,43 +876,24 @@ test("폴더 상세 삭제 실패 복구 중 바꾼 선택은 유지하고 사�
   assert.equal(deleteModal().visible, true);
   assert.equal(deleteModal().count, 2);
   deleteModal().onDelete(false);
-  const failing = removeCallbacks.onError(new Error("product_not_found"));
-  // 사라진 아이템을 조회하는 동안 B를 해제하고 C를 고른다.
-  screen().onToggleItem({ id: "B" });
-  screen().onToggleItem({ id: "C" });
-  render();
-  resolveLookup(new Set(["B", "C"]));
-  await failing;
+  // 선택한 아이템 하나가 다른 기기에서 지워져 서버가 전체를 거절해도 선택 모드를 끝낸다.
+  removeCallbacks.onError(new Error("product_not_found"));
   removeCallbacks.onSettled();
-  assert.deepEqual([...screen().selectedIds], ["C"]);
-  assert.deepEqual(toasts, ["볼 수 없는 아이템"], "남은 아이템이 있어도 실패 이유를 알린다");
+  assert.equal(screen().selectedIds, undefined);
+  assert.deepEqual(toasts, ["삭제 실패"]);
 
-  // 조회 중 선택을 취소하고 다시 들어가면 이전 실패 결과가 새 선택 모드를 건드리지 않는다.
   const openRemove = (isEverywhere = false) => {
     screen().footer.props.onDelete();
     deleteModal().onDelete(isEverywhere);
   };
-  openRemove();
-  const stale = removeCallbacks.onError(new Error("product_not_found"));
-  removeCallbacks.onSettled();
-  screen().onCancelSelect();
-  render()
-    .find((node) => node.type === "ActionModal" && node.props.visible)
-    .props.secondaryAction.onPress();
-  assert.equal(screen().selectedIds, undefined);
   screen().onStartSelect();
-  resolveLookup(new Set());
-  await stale;
-  assert.equal(screen().selectedIds.size, 0, "새 선택 모드는 닫히지 않는다");
-  assert.equal(toasts.length, 1, "이전 선택의 실패를 다시 알리지 않는다");
-
   // 서버가 하나도 빼지 않았으면 완료 대신 볼 수 없는 아이템이라고 알린다.
   screen().onToggleItem({ id: "D" });
   openRemove();
   removeCallbacks.onSuccess(0);
   removeCallbacks.onSettled();
   assert.equal(screen().selectedIds, undefined);
-  assert.deepEqual(toasts.slice(1), ["볼 수 없는 아이템"]);
+  assert.equal(toasts.at(-1), "볼 수 없는 아이템");
   screen().onStartSelect();
   screen().onToggleItem({ id: "E" });
   openRemove();
@@ -925,7 +904,7 @@ test("폴더 상세 삭제 실패 복구 중 바꾼 선택은 유지하고 사�
   // FLD-014 삭제 실패와 Modal 취소는 선택 모드를 끝낸다.
   screen().onStartSelect("F");
   openRemove();
-  await removeCallbacks.onError(new Error("network"));
+  removeCallbacks.onError(new Error("network"));
   removeCallbacks.onSettled();
   assert.equal(screen().selectedIds, undefined);
   assert.equal(toasts.at(-1), "삭제 실패");
@@ -948,6 +927,12 @@ test("폴더 상세 삭제 실패 복구 중 바꾼 선택은 유지하고 사�
   everywhereCallbacks.onSettled();
   assert.equal(screen().selectedIds, undefined);
   assert.equal(toasts.at(-1), "모두 삭제 완료");
+  screen().onStartSelect("I");
+  openRemove(true);
+  everywhereCallbacks.onError(new Error("product_not_found"));
+  everywhereCallbacks.onSettled();
+  assert.equal(screen().selectedIds, undefined, "모든 곳 삭제가 거절돼도 선택 모드를 끝낸다");
+  assert.equal(toasts.at(-1), "삭제 실패");
   // ISS-153 101개째는 고르지 않고 알린다. 고른 카드 해제는 그대로 된다.
   screen().onStartSelect();
   for (let index = 0; index < 100; index += 1) screen().onToggleItem({ id: `L${index}` });

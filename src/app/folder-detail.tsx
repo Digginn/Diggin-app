@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 
 import { folderKeys, removeProductsFromFolder } from "@/api/folders";
-import { fetchExistingProductIds, productKeys } from "@/api/products";
+import { productKeys } from "@/api/products";
 import { AppBar } from "@/components/app-bar";
 import { ErrorState } from "@/components/ErrorState";
 import { Spinner } from "@/components/Loading";
@@ -13,7 +13,6 @@ import { ActionModal } from "@/components/modal";
 import { TOAST_MESSAGES } from "@/constants/messages";
 import { useFolders } from "@/hooks/useFolders";
 import { useToast } from "@/hooks/useToast";
-import { isMissingProductError } from "@/screens/all/components/AddItemsToFolderSheet";
 import { SelectionActionBar } from "@/screens/all/components/SelectionActionBar";
 import { toggleSelection } from "@/screens/all/domain/selection";
 import { useSelectionBack } from "@/screens/all/hooks/useSelectionBack";
@@ -89,16 +88,6 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
   }, [confirming, exitSelectMode, selectedCount]);
   const backSwipeHandlers = useSelectionBack(selectedIds !== null, handleCancel, exitSelectMode);
 
-  /** 사라진 아이템을 선택에서 빼고 알린다. 남은 선택이 없으면 선택 모드도 끝낸다. */
-  function handleMissingProducts(missingIds: readonly string[], forSelection: number) {
-    const current = latest.current;
-    if (!current.selectedIds || current.selectionId !== forSelection) return;
-    const remaining = [...current.selectedIds].filter((id) => !missingIds.includes(id));
-    if (remaining.length === 0) exitSelectMode();
-    else setSelectedIds(new Set(remaining));
-    showToast(TOAST_MESSAGES.SELECT_ITEMS_UNAVAILABLE, "error");
-  }
-
   /** 서버가 처리한 개수가 0이면 모두 이미 빠진 아이템이라 완료 대신 알린다. */
   function finishSelection(processedCount: number, successMessage: string) {
     exitSelectMode();
@@ -111,33 +100,9 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
     isRemovingRef.current = true;
     const ids = [...selectedIds];
     const forSelection = selectionId;
-    if (isEverywhere) {
-      deleteEverywhere.mutate(ids, {
-        onSuccess: () => finishSelection(ids.length, DELETE_ITEMS_EVERYWHERE_SUCCESS),
-        onError: () => {
-          if (latest.current.selectionId !== forSelection) return;
-          exitSelectMode();
-          showToast(TOAST_MESSAGES.SELECT_DELETE_FAILED, "error");
-        },
-        onSettled: () => {
-          isRemovingRef.current = false;
-        },
-      });
-      return;
-    }
-    remove.mutate(ids, {
-      onSuccess: (removedCount) =>
-        finishSelection(removedCount, removeItemsSuccessMessage(ids.length)),
-      onError: async (error) => {
-        setConfirming(null);
-        if (isMissingProductError(error)) {
-          const existingIds = await fetchExistingProductIds(ids).catch(() => null);
-          const missingIds = existingIds ? ids.filter((id) => !existingIds.has(id)) : [];
-          if (missingIds.length > 0) {
-            return handleMissingProducts(missingIds, forSelection);
-          }
-        }
-        // FLD-014 삭제 실패는 선택 모드를 끝내고 MSG-FOLDER-015를 띄운다.
+    const callbacks = {
+      // FLD-014 서버는 전부 처리하거나 전부 되돌린다. 실패하면 선택 모드를 끝내고 MSG-FOLDER-015를 띄운다.
+      onError: () => {
         if (latest.current.selectionId !== forSelection) return;
         exitSelectMode();
         showToast(TOAST_MESSAGES.SELECT_DELETE_FAILED, "error");
@@ -145,7 +110,19 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
       onSettled: () => {
         isRemovingRef.current = false;
       },
-    });
+    };
+    if (isEverywhere) {
+      deleteEverywhere.mutate(ids, {
+        ...callbacks,
+        onSuccess: () => finishSelection(ids.length, DELETE_ITEMS_EVERYWHERE_SUCCESS),
+      });
+    } else {
+      remove.mutate(ids, {
+        ...callbacks,
+        onSuccess: (removedCount) =>
+          finishSelection(removedCount, removeItemsSuccessMessage(ids.length)),
+      });
+    }
   }
 
   useEffect(() => {
