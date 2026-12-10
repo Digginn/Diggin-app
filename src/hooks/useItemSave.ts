@@ -9,6 +9,7 @@ import { trackEvent, type EntryPoint } from "@/lib/analytics";
 import { extractResult, type PageReadFailure } from "@/screens/save/domain/extractResult";
 import { normalizeProductPage } from "@/screens/save/domain/normalizeProductPage";
 import type { ProductPageRaw } from "@/screens/save/domain/productPageScript";
+import { isUnreadableProductUrl } from "@/screens/save/domain/productPageUrl";
 import type { ItemSaveValues } from "@/types/wish-item";
 
 export const EMPTY_ITEM_SAVE_VALUES: ItemSaveValues = {
@@ -21,6 +22,15 @@ export const EMPTY_ITEM_SAVE_VALUES: ItemSaveValues = {
 };
 
 type Loaded = { values: ItemSaveValues; hasFailed: boolean };
+
+/** ISS-146 이미 저장한 상품 안내로 끝나는 경우는 보내지 않는다. 저장 화면과 같은 링크로 미리 확인한다. */
+function reportExtractResult(loaded: Loaded, result: ReturnType<typeof extractResult>) {
+  const report = () => trackEvent("product_extract_result", result);
+  void findProductIdByUrl(loaded.values.sourceUrl).then(
+    (existingId) => existingId === null && report(),
+    report,
+  );
+}
 
 /**
  * 링크를 받아 아이템 정보를 불러오고 저장 시트를 띄운다. ALL 탭의 아이템 추가와 클립보드
@@ -46,6 +56,17 @@ export function useItemSave() {
     entryPoint.current = from;
     startedAt.current = Date.now();
     trackEvent("product_add_start", { entry_point: from });
+    // SAVE-007 읽을 수 없는 링크는 페이지를 열지 않는다. 로딩 창이 뜨기 전에 닫히면 iOS가 닫힘을 알리지 않아
+    // 시트가 열리지 않으므로 로딩 없이 바로 직접 입력으로 연다.
+    if (isUnreadableProductUrl(sourceUrl)) {
+      const next: Loaded = {
+        values: { ...EMPTY_ITEM_SAVE_VALUES, sourceUrl },
+        hasFailed: true,
+      };
+      reportExtractResult(next, extractResult(sourceUrl, null, "UNSUPPORTED_SITE", next, 0));
+      setLoaded(next);
+      return;
+    }
     setLoading(true);
     setReadingUrl(sourceUrl);
   }, []);
@@ -57,12 +78,9 @@ export function useItemSave() {
       const next: Loaded = raw
         ? normalizeProductPage(raw, readingUrl)
         : { values: { ...EMPTY_ITEM_SAVE_VALUES, sourceUrl: readingUrl }, hasFailed: true };
-      // ISS-146 이미 저장한 상품 안내로 끝나는 경우는 보내지 않는다. 저장 화면과 같은 링크로 미리 확인한다.
-      const result = extractResult(readingUrl, raw, failure, next, Date.now() - startedAt.current);
-      const report = () => trackEvent("product_extract_result", result);
-      void findProductIdByUrl(next.values.sourceUrl).then(
-        (existingId) => existingId === null && report(),
-        report,
+      reportExtractResult(
+        next,
+        extractResult(readingUrl, raw, failure, next, Date.now() - startedAt.current),
       );
       setReadingUrl(null);
       setLoading(false);

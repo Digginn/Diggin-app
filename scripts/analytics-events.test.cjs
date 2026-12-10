@@ -65,6 +65,7 @@ test("저장 시작 경로를 완료 이벤트까지 이어 보내고 중복 저
     "@/hooks/useDetectedLink": { markLinkHandled: () => {} },
     "@/screens/save/domain/normalizeProductPage": {},
     "@/screens/save/domain/extractResult": {},
+    "@/screens/save/domain/productPageUrl": { isUnreadableProductUrl: () => false },
   });
   const itemSave = exports.useItemSave();
   itemSave.start("https://shop.test/a", "share");
@@ -492,4 +493,42 @@ test("동의 확인 전에 열린 app_open은 SDK가 켜질 때 보내고, 동�
     late.instances[0].calls.filter(([call]) => call === "track"),
     [],
   );
+});
+
+test("네이버 가격비교 링크는 로딩 없이 바로 직접 입력을 열고 UNSUPPORTED_SITE로 보낸다(SAVE-007)", async () => {
+  const React = require("react");
+  const loadedStates = [];
+  const loadingStates = [];
+  const { exports, events } = setup("src/hooks/useItemSave.ts", {
+    "react": {
+      ...React,
+      useState: (initial) => {
+        const calls = (useStateCalls = (useStateCalls ?? 0) + 1);
+        const sink = calls === 1 ? loadingStates : calls === 2 ? loadedStates : [];
+        return [initial, (value) => sink.push(value)];
+      },
+      useCallback: (callback) => callback,
+      useRef: (initial) => ({ current: initial }),
+    },
+    "react-native": { AppState: {}, Platform: { OS: "ios" } },
+    "@/hooks/useDetectedLink": { markLinkHandled: () => {} },
+    "@/api/products": { productKeys: { all: ["products"] }, findProductIdByUrl: async () => null },
+    "@/screens/save/domain/normalizeProductPage": {},
+    "@/screens/save/domain/extractResult": {
+      extractResult: (_url, _raw, failure) => ({ result: "fail", fail_reason: failure }),
+    },
+    "@/screens/save/domain/productPageUrl": {
+      isUnreadableProductUrl: (url) => url.startsWith("https://search.shopping.naver.com/catalog/"),
+    },
+  });
+  let useStateCalls = 0;
+  exports.useItemSave().start("https://search.shopping.naver.com/catalog/62203521348?query=x");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(loadingStates, [], "로딩 창을 띄우지 않는다");
+  assert.equal(loadedStates[0].hasFailed, true);
+  assert.equal(loadedStates[0].values.sourceUrl.startsWith("https://search.shopping"), true);
+  assert.deepEqual(JSON.parse(JSON.stringify(events.at(-1))), [
+    "product_extract_result",
+    { result: "fail", fail_reason: "UNSUPPORTED_SITE" },
+  ]);
 });
