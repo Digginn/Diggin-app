@@ -203,7 +203,7 @@ type AnalyticsEvents = {
   already_saved_notice: { action: "confirm" | "dismiss"; entry_point: EntryPoint | "community" };
   product_extract_result: {
     result: "success" | "partial" | "fail";
-    fail_reason?: "UNSUPPORTED_SITE" | PageReadFailure;
+    fail_reason?: PageReadFailure;
     domain: string;
     duration_ms: number;
   };

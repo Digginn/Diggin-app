@@ -5,7 +5,7 @@ import { WebView } from "react-native-webview";
 import { isNaverShortLink, resolveProductPageUrl } from "../api/resolveProductPageUrl";
 import type { PageReadFailure } from "../domain/extractResult";
 import { PRODUCT_PAGE_SCRIPT, type ProductPageRaw } from "../domain/productPageScript";
-import { toMobileSmartStoreUrl } from "../domain/productPageUrl";
+import { isUnreadableProductUrl, toMobileSmartStoreUrl } from "../domain/productPageUrl";
 
 // 페이지 스크립트는 페이지마다 최대 8초를 기다린다. 앱 공유 링크는 짧은 링크→중간 페이지→상품 페이지를 거친다.
 // 로드가 끝나지 않거나 스크립트가 못 돌면(쿠팡 빈 화면) 여기서 끊는다.
@@ -32,6 +32,7 @@ export function ProductPageReader({ url, onDone }: ProductPageReaderProps) {
       ? resolved.target
       : null
     : toMobileSmartStoreUrl(url);
+  const isUnreadable = pageUrl !== null && isUnreadableProductUrl(pageUrl);
   const finish = useCallback(
     (raw: ProductPageRaw | null, failure?: PageReadFailure) => {
       if (isDoneRef.current) return;
@@ -49,6 +50,11 @@ export function ProductPageReader({ url, onDone }: ProductPageReaderProps) {
     return () => clearTimeout(timer);
   }, [finish]);
 
+  // SAVE-007 읽을 수 없는 링크는 페이지를 열지 않고 바로 직접 입력으로 넘긴다.
+  useEffect(() => {
+    if (isUnreadable) finish(null, "UNSUPPORTED_SITE");
+  }, [isUnreadable, finish]);
+
   useEffect(() => {
     if (!isNaverShortLink(url)) return;
     let isActive = true;
@@ -62,7 +68,7 @@ export function ProductPageReader({ url, onDone }: ProductPageReaderProps) {
     };
   }, [url]);
 
-  if (!pageUrl) return null;
+  if (!pageUrl || isUnreadable) return null;
 
   return (
     // iOS 웹뷰는 투명해도 터치를 가져갈 수 있어 크기 0인 틀 안에 넣는다. 안의 웹뷰는 휴대폰 화면 크기로 그려야 쇼핑몰이 모바일 페이지를 준다.

@@ -4,7 +4,8 @@ import { isAppLinkLanding } from "./normalizeProductPage";
 import type { ProductPageRaw } from "./productPageScript";
 
 /** 페이지를 끝까지 읽지 못한 이유. ProductPageReader가 정한다. */
-export type PageReadFailure = "NOT_FOUND" | "BLOCKED" | "TIMEOUT" | "NETWORK_ERROR" | "UNKNOWN";
+export type PageReadFailure =
+  "UNSUPPORTED_SITE" | "NOT_FOUND" | "BLOCKED" | "TIMEOUT" | "NETWORK_ERROR" | "UNKNOWN";
 
 /** 기획 확인(ISS-146): www.·m.만 떼서 musinsa.com처럼 보낸다. 전체 주소·상품 ID는 보내지 않는다. */
 export function productDomain(url: string) {
@@ -25,7 +26,7 @@ export function extractResult(
 ) {
   const base = { domain: productDomain(raw?.finalUrl ?? sourceUrl), duration_ms: durationMs };
   if (loaded.hasFailed) {
-    const failReason: PageReadFailure | "UNSUPPORTED_SITE" = raw
+    const failReason: PageReadFailure = raw
       ? isAppLinkLanding(raw.finalUrl)
         ? "UNSUPPORTED_SITE"
         : "UNKNOWN"
