@@ -59,7 +59,8 @@ begin
   if (select auth.uid()) is null then
     raise exception 'not_authenticated' using errcode = '42501';
   end if;
-  if coalesce(cardinality(target_product_ids), 0) = 0 then
+  if coalesce(cardinality(target_product_ids), 0) = 0
+     or exists (select 1 from unnest(target_product_ids) as picked(id) where picked.id is null) then
     raise exception 'invalid_product_selection' using errcode = '22023';
   end if;
   if cardinality(target_product_ids) > 100 then
@@ -68,6 +69,10 @@ begin
   delete from public.products p
   where p.user_id = (select auth.uid()) and p.id = any(target_product_ids);
   get diagnostics deleted_count = row_count;
+  -- 이미 지워졌거나 다른 회원의 아이템이 있으면 예외로 위 삭제까지 되돌린다.
+  if deleted_count <> (select count(distinct picked.id) from unnest(target_product_ids) as picked(id)) then
+    raise exception 'product_not_found' using errcode = '22023';
+  end if;
   return deleted_count;
 end;
 $function$;

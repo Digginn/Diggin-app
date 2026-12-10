@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(10);
+select plan(12);
 
 insert into auth.users (id, email) values
   ('27000000-0000-0000-0000-000000000001', 'bulk-a@test.dev'),
@@ -56,18 +56,30 @@ select throws_ok(
   $$ select public.delete_products(array[]::bigint[]) $$,
   '22023', 'invalid_product_selection', '빈 선택은 거절한다'
 );
-select is(
-  public.delete_products(array(select g::bigint from generate_series(1000001, 1000100) g)),
-  0, '100개까지는 받는다'
+select throws_ok(
+  $$ select public.delete_products(
+       array[current_setting('test.bulk_p1')::bigint]
+         || array(select g::bigint from generate_series(1000001, 1000099) g)) $$,
+  '22023', 'product_not_found', '100개까지는 상한에 걸리지 않고, 없는 아이템이 섞이면 전체를 거절한다'
+);
+select throws_ok(
+  $$ select public.delete_products(array[
+       current_setting('test.bulk_p1')::bigint,
+       current_setting('test.bulk_foreign_product')::bigint]) $$,
+  '22023', 'product_not_found', '다른 회원의 아이템이 섞이면 전체를 거절한다'
 );
 select is(
-  public.delete_products(array[current_setting('test.bulk_foreign_product')::bigint]),
-  0, '다른 회원의 아이템은 지우지 않는다'
+  (select count(*)::int from public.products), 2, '거절된 요청은 본인 아이템도 지우지 않는다'
+);
+select throws_ok(
+  $$ select public.delete_products(array[current_setting('test.bulk_p1')::bigint, null]) $$,
+  '22023', 'invalid_product_selection', '빈 ID가 섞이면 거절한다'
 );
 select is(
   public.delete_products(array[
-    current_setting('test.bulk_p1')::bigint, current_setting('test.bulk_p2')::bigint]),
-  2, '본인 아이템을 지우고 지운 개수를 돌려준다'
+    current_setting('test.bulk_p1')::bigint, current_setting('test.bulk_p2')::bigint,
+    current_setting('test.bulk_p2')::bigint]),
+  2, '본인 아이템을 지우고 지운 개수를 돌려준다(중복 ID는 한 번으로 센다)'
 );
 
 reset role;
