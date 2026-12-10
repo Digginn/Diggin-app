@@ -485,6 +485,7 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
         cancelFromBack = enabled ? cancel : undefined;
       },
     },
+    "./domain/selection": load("../src/screens/all/domain/selection.ts", {}),
     "./mutations/useDeleteProducts": {
       useDeleteProducts: () => ({
         isPending: pendingDelete !== undefined,
@@ -946,6 +947,7 @@ test("비회원 ALL은 개인 목록을 조회하지 않고 빈 상태를 보이
     "./components/SortLabel": { SortLabel: "SortLabel" },
     "./constants": { WISH_LEVEL_HINT: "hint" },
     "./hooks/useSelectionBack": { useSelectionBack: () => {} },
+    "./domain/selection": load("../src/screens/all/domain/selection.ts", {}),
     "./mutations/useDeleteProducts": { useDeleteProducts: () => ({}) },
   });
   const render = () => {

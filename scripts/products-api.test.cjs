@@ -212,11 +212,11 @@ test("폴더를 고르기 전에 같은 링크가 이미 저장됐는지 링크�
   assert.equal(await empty.api.findProductIdByUrl("https://shop.com/b"), null);
 });
 
-test("선택 삭제는 고른 상품 id를 숫자로 바꿔 한 번에 지운다", async () => {
+test("선택 삭제는 고른 상품 id를 숫자로 바꿔 상한이 있는 RPC로 한 번에 지운다", async () => {
   const { api, calls } = loadProductsApi();
   await api.deleteProducts(["3", "7"]);
-  assert.equal(calls[0].deleted[0], "id");
-  assert.deepEqual([...calls[0].deleted[1]], [3, 7]);
+  assert.equal(calls[0].rpc, "delete_products");
+  assert.deepEqual([...calls[0].args.target_product_ids], [3, 7]);
 });
 
 test("상세는 가격·브랜드가 없으면 빈 값으로, 소장 여부는 나의 소장템 관계로 넘긴다", async () => {
