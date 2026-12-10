@@ -68,7 +68,9 @@ jobs:
                  (mergedPr.number === 177 && mergedPr.head.ref === "chore/175-register-retool-test-operator") ||
                  (mergedPr.number === 190 && mergedPr.head.ref === "fix/189-shared-db-migration-recovery") ||
                  (mergedPr.number === 267 && mergedPr.head.ref === "fix/257-analytics-consent-migration-recovery") ||
-                 (mergedPr.number === 268 && mergedPr.head.ref === "fix/263-folder-name-migration-recovery"))) {
+                 (mergedPr.number === 268 && mergedPr.head.ref === "fix/263-folder-name-migration-recovery") ||
+                 (mergedPr.number === 284 && mergedPr.head.ref === "fix/276-product-memo-migration-recovery" &&
+                  mergedPr.head.repo?.full_name === "Digginn/Diggin-app"))) {
               core.info(`PR #${mergedPr.number}: user authorized deployment without a teammate approval.`);
               return;
             }
@@ -140,7 +142,7 @@ jobs:
           )"
           echo "::add-mask::$DB_URL"
           export DB_URL
-          python3 scripts/deploy_shared_db.py
+          python3 scripts/deploy_shared_db.py --allow-product-memo-recovery
 
       - name: Apply the reviewed Auth policy after migrations
         env:
