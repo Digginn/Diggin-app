@@ -89,6 +89,7 @@ function MemoEditor({
   const [isFocused, setFocused] = useState(false);
   const [isKeyboardVisible, setKeyboardVisible] = useState(() => Keyboard.isVisible());
   const [isExitOpen, setExitOpen] = useState(false);
+  const [isDeleteOpen, setDeleteOpen] = useState(false);
   const [isSaving, setSaving] = useState(false);
   const [isLeaving, setLeaving] = useState(false);
   const [inputHeight, setInputHeight] = useState(0);
@@ -158,6 +159,16 @@ function MemoEditor({
     if (requestInFlight.current) return;
     if (hasDraft) openExit();
     else setLeaving(true);
+  }
+
+  function requestDelete() {
+    if (requestInFlight.current) return;
+    Keyboard.dismiss();
+    setDeleteOpen(true);
+  }
+
+  function closeDelete() {
+    setDeleteOpen(false);
   }
 
   function changeText(next: string) {
@@ -306,7 +317,7 @@ function MemoEditor({
               <Button
                 variant="secondary"
                 isDisabled={isSaving || isLeaving}
-                onPress={() => void submit(null)}
+                onPress={requestDelete}
               >
                 삭제
               </Button>
@@ -322,6 +333,21 @@ function MemoEditor({
           </View>
         </View>
       </View>
+      <ActionModal
+        visible={isDeleteOpen}
+        type="2Btn"
+        title="메모를 삭제하시겠습니까?"
+        description="삭제한 메모는 복구할 수 없습니다."
+        secondaryAction={{ label: "취소", onPress: closeDelete }}
+        primaryAction={{
+          label: "삭제하기",
+          onPress: () => {
+            closeDelete();
+            void submit(null);
+          },
+        }}
+        onRequestClose={closeDelete}
+      />
       <ActionModal
         visible={isExitOpen}
         type="2Btn"
