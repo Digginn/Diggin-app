@@ -1,14 +1,11 @@
-import { useState } from "react";
-import { Text, TextInput, View } from "react-native";
+import { TextInput, View } from "react-native";
 
+import { TextLimitCounter } from "@/components/TextLimitCounter";
+import { useTextLimit } from "@/hooks/useTextLimit";
 import { colors } from "@/theme";
+import { normalizeText } from "@/utils/text";
 
-import {
-  isSingleGraphemeInsertion,
-  limitBlankLines,
-  limitPostBody,
-  postBodyLength,
-} from "../domain/postBody";
+import { limitBlankLines, POST_BODY_LIMIT, postBodyLength } from "../domain/postBody";
 
 export function CommunityBodyField({
   value,
@@ -21,14 +18,19 @@ export function CommunityBodyField({
   isVote: boolean;
   hasError?: boolean;
 }) {
-  const [hasOverflowed, setOverflowed] = useState(false);
-  const count = postBodyLength(value);
-  // 5자 미만은 아래 안내만 띄운다. 길이 초과와 서버 금칙어 거부는 빨간 테두리로 표시한다.
-  const isInvalid = hasOverflowed || hasError;
+  const { limitInput, onSelectionChange, ...counter } = useTextLimit(
+    value,
+    POST_BODY_LIMIT,
+    postBodyLength,
+  );
+  const isAtLimit = counter.count === POST_BODY_LIMIT;
+  const borderColor = hasError
+    ? "border-semantic-error"
+    : isAtLimit
+      ? "border-gray-600"
+      : "border-gray-300";
   return (
-    <View
-      className={`h-[120px] w-full rounded-field border-field bg-gray-0 p-4 ${isInvalid ? "border-semantic-error" : "border-gray-300"}`}
-    >
+    <View className={`h-[120px] w-full rounded-field border-field bg-gray-0 p-4 ${borderColor}`}>
       <TextInput
         accessibilityLabel={isVote ? "투표글 본문" : "게시글 본문"}
         className="flex-1 p-0 text-gray-900 font-b1"
@@ -41,22 +43,13 @@ export function CommunityBodyField({
         }
         placeholderTextColor={colors.gray[400]}
         value={value}
-        onChangeText={(next) => {
-          const nextCount = postBodyLength(next);
-          if (nextCount > 50) {
-            setOverflowed(true);
-            // 상한에서 한 글자를 입력하면 본문을 유지하고, 여러 글자 붙여넣기만 잘라 반영한다.
-            if (count === 50 && isSingleGraphemeInsertion(value, next)) return;
-          } else if (nextCount < 50) setOverflowed(false);
-          onChangeText(limitPostBody(limitBlankLines(next)));
-        }}
+        onChangeText={(next) => onChangeText(limitInput(normalizeText(limitBlankLines(next))))}
+        onSelectionChange={onSelectionChange}
       />
       {!hasError && (
-        <Text
-          className={`self-end font-note ${isInvalid ? "text-semantic-error" : "text-gray-600"}`}
-        >
-          {count}/{50}자
-        </Text>
+        <View className="self-end">
+          <TextLimitCounter {...counter} limit={POST_BODY_LIMIT} />
+        </View>
       )}
     </View>
   );

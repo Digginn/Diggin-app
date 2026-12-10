@@ -1,5 +1,13 @@
 import type { Session } from "@supabase/supabase-js";
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { AppState } from "react-native";
 
 import { fetchAccountAccess, type AccountAccess } from "@/api/accountAccess";
@@ -12,6 +20,7 @@ import { supabase } from "@/lib/supabase";
 
 type Auth = {
   session: Session | null;
+  getSessionGeneration: (viewer: string) => number | null;
   /** 저장된 세션을 아직 읽는 중이다(AUTH-009). 끝나기 전에는 첫 화면을 정하지 않는다. */
   isRestoring: boolean;
   /** 사용자가 로그아웃하지 않았는데 세션이 끊겼다(AUTH-010). */
@@ -31,13 +40,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isSessionExpired, setIsSessionExpired] = useState(false);
   const isSigningOutRef = useRef(false);
   const sessionRef = useRef<Session | null>(null);
+  const sessionGeneration = useRef(0);
   const revision = useRef(0);
   const [suspension, setSuspension] = useState<AccountAccess | null>(null);
 
+  const updateSession = useCallback((nextSession: Session | null) => {
+    if (sessionRef.current?.user.id !== nextSession?.user.id) sessionGeneration.current += 1;
+    sessionRef.current = nextSession;
+    setSession(nextSession);
+  }, []);
+  // 캐시를 비우는 인증 콜백 직후에도 렌더를 기다리지 않고 이전 세션의 응답을 구분한다.
+  const getSessionGeneration = useCallback(
+    (viewer: string) => (sessionRef.current?.user.id === viewer ? sessionGeneration.current : null),
+    [],
+  );
+
   useEffect(() => {
     void supabase.auth.getSession().then(({ data }) => {
-      sessionRef.current = data.session;
-      setSession(data.session);
+      updateSession(data.session);
       setIsRestoring(false);
       // 저장된 토큰이 아직 유효해도 다른 곳에서 끊긴 세션일 수 있다.
       if (data.session) void checkSession();
@@ -45,9 +65,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // 갱신 토큰이 만료·철회되면 SDK가 SIGNED_OUT을 보낸다. 네트워크 오류는 세션을 유지한다.
     const { data } = supabase.auth.onAuthStateChange((event, nextSession) => {
       const previous = sessionRef.current;
-      sessionRef.current = nextSession;
       const currentRevision = ++revision.current;
-      setSession(nextSession);
+      updateSession(nextSession);
       if (event !== "SIGNED_OUT") {
         if (nextSession) void syncAnalyticsConsent(nextSession.user.id);
         return;
@@ -79,7 +98,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     });
     return () => data.subscription.unsubscribe();
-  }, []);
+  }, [updateSession]);
 
   // 운영자가 이메일 철회 요청으로 바꾼 동의는 앱을 다시 열거나 앱으로 돌아올 때 반영한다.
   useEffect(() => {
@@ -116,8 +135,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await signOut();
     } finally {
-      sessionRef.current = null;
-      setSession(null);
+      updateSession(null);
       queryClient.clear();
     }
   }
@@ -126,6 +144,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider
       value={{
         session,
+        getSessionGeneration,
         isRestoring,
         isSessionExpired,
         confirmSessionExpired: () => setIsSessionExpired(false),

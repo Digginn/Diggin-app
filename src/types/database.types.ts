@@ -515,6 +515,7 @@ export type Database = {
       };
       delete_comment: { Args: { target_comment_id: number }; Returns: undefined };
       delete_community_post: { Args: { target_post_id: number }; Returns: undefined };
+      delete_product_memo: { Args: { target_product_id: number }; Returns: string };
       delete_products: { Args: { target_product_ids: number[] }; Returns: number };
       dismiss_first_visit_guide: {
         Args: { target_guide_kind: string; target_user_id: string };
@@ -585,6 +586,7 @@ export type Database = {
           isSetofReturn: true;
         };
       };
+      get_product_memo: { Args: { target_product_id: number }; Returns: string };
       get_push_enabled: { Args: Record<PropertyKey, never>; Returns: boolean };
       has_unread_notices: { Args: Record<PropertyKey, never>; Returns: boolean };
       has_unread_notifications: { Args: Record<PropertyKey, never>; Returns: boolean };
@@ -665,6 +667,7 @@ export type Database = {
         Args: { folder_ids: number[]; target_product_id: number };
         Returns: undefined;
       };
+      set_product_memo: { Args: { memo_body: string; target_product_id: number }; Returns: string };
       set_push_enabled: { Args: { enabled: boolean }; Returns: boolean };
       store_apple_refresh_token: {
         Args: { refresh_token: string; target_user: string };
