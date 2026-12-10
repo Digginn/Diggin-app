@@ -57,3 +57,16 @@ test("uses native UTF-16 selection offsets and keeps the existing prefix and suf
   );
   assert.equal(text.limitTextEdit(previous, input, 4, text.textLength, null), previous);
 });
+
+test("accepts only the part that fits when a paste has one possible insertion point", () => {
+  const limit = (previous, next) => text.limitTextEdit(previous, next, 4, text.textLength, null);
+  assert.equal(limit("abc", "🙂XYabc"), "🙂abc");
+  assert.equal(limit("a👍🏽b", "a👍🏽👩‍👩‍👦e\u0301Zb"), "a👍🏽👩‍👩‍👦b");
+  assert.equal(limit("abc", "abcdef"), "abcd");
+});
+
+test("keeps existing text if selection is missing and the paste position is ambiguous", () => {
+  const repeated = "a".repeat(29);
+  assert.equal(text.limitTextEdit(repeated, "aaZ" + repeated, 30, text.textLength, null), repeated);
+  assert.equal(text.limitTextEdit("abcd", "aXYZd", 4, text.textLength, null), "abcd");
+});

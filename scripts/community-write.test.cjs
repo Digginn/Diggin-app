@@ -125,8 +125,11 @@ test("입력창은 50자 초과를 막고 카운터만 0.3초 흔들린 뒤 기�
   const shake = limit.animations.at(-1);
   assert.deepEqual(
     Array.from(shake.steps, (step) => step.toValue),
-    [-3, 3, -3, 0],
+    [-4, 4, -3, 3, -1, 0],
   );
+  assert.ok(shake.steps.every((step) => step.duration === 50));
+  assert.deepEqual(shake.steps[0].easing, [0.42, 0, 0.58, 1]);
+  assert.deepEqual(shake.steps.at(-1).easing, [0, 0, 0.58, 1]);
   assert.equal(
     shake.steps.reduce((ms, step) => ms + step.duration, 0),
     300,

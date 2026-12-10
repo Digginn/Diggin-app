@@ -10,6 +10,34 @@ export function textLength(value: string) {
 
 export type TextSelection = { start: number; end: number };
 
+function findUniqueInsertion(previous: string, next: string): TextSelection | null {
+  const addedLength = next.length - previous.length;
+  if (addedLength <= 0) return null;
+
+  let prefixEnd = 0;
+  while (prefixEnd < previous.length && previous[prefixEnd] === next[prefixEnd]) {
+    prefixEnd += 1;
+  }
+
+  let suffixStart = previous.length;
+  while (suffixStart > 0 && previous[suffixStart - 1] === next[suffixStart + addedLength - 1]) {
+    suffixStart -= 1;
+  }
+  if (suffixStart > prefixEnd) return null;
+
+  // 접두부와 접미부 사이에서 기존 글자를 모두 보존하는 자소 경계가 하나일 때만 사용한다.
+  let insertion = suffixStart === 0 ? 0 : null;
+  let offset = 0;
+  for (const part of splitGraphemes(previous)) {
+    offset += part.length;
+    if (offset > prefixEnd) break;
+    if (offset < suffixStart) continue;
+    if (insertion !== null) return null;
+    insertion = offset;
+  }
+  return insertion === null ? null : { start: insertion, end: insertion };
+}
+
 export function limitTextEdit(
   previous: string,
   next: string,
@@ -20,7 +48,7 @@ export function limitTextEdit(
   const nextCount = countCharacters(next);
   if (nextCount <= limit || nextCount < countCharacters(previous)) return next;
 
-  const range = selection ?? (previous.length === 0 ? { start: 0, end: 0 } : null);
+  const range = selection ?? findUniqueInsertion(previous, next);
   if (!range || range.start < 0 || range.end < range.start || range.end > previous.length) {
     return previous;
   }

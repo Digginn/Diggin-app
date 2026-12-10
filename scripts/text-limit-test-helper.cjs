@@ -23,6 +23,7 @@ function createTextLimitHarness() {
   const native = {
     Text: "Text",
     Platform: { OS: "android" },
+    Easing: { bezier: (...points) => points },
     Animated: {
       View: "AnimatedView",
       Value: class {

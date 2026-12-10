@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Animated, Platform, type TextInputSelectionChangeEvent } from "react-native";
+import { Animated, Easing, Platform, type TextInputSelectionChangeEvent } from "react-native";
 
 import { limitTextEdit, type TextSelection } from "@/utils/text";
+
+const SHAKE_OFFSETS = [-4, 4, -3, 3, -1, 0];
+const SHAKE_STEP_MS = 50;
+const SHAKE_EASE_IN_OUT = Easing.bezier(0.42, 0, 0.58, 1);
+const SHAKE_EASE_OUT = Easing.bezier(0, 0, 0.58, 1);
 
 export function useTextLimit(
   value: string,
@@ -51,10 +56,11 @@ export function useTextLimit(
     stopShake();
     setIsExceeding(true);
     const shake = Animated.sequence(
-      [-3, 3, -3, 0].map((toValue) =>
+      SHAKE_OFFSETS.map((toValue, index) =>
         Animated.timing(counterOffset, {
           toValue,
-          duration: 75,
+          duration: SHAKE_STEP_MS,
+          easing: index === SHAKE_OFFSETS.length - 1 ? SHAKE_EASE_OUT : SHAKE_EASE_IN_OUT,
           useNativeDriver: Platform.OS !== "web",
         }),
       ),
