@@ -256,8 +256,8 @@ begin
       continue;
     end if;
 
-    insert into public.products (user_id, url, name, brand, price, saved_at, restriction_labels)
-    values (current_user_id, item->>'url', item->>'name', item->>'brand', price_value, saved_time, restriction_labels)
+    insert into public.products (user_id, url, name, brand, price, saved_at, restriction_labels, source)
+    values (current_user_id, item->>'url', item->>'name', item->>'brand', price_value, saved_time, restriction_labels, 'import')
     on conflict on constraint products_user_id_url_key do nothing
     returning id into target_product_id;
     was_duplicate := target_product_id is null;

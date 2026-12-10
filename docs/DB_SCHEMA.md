@@ -154,6 +154,7 @@ products
   image_checked_at timestamptz null                   이미지를 읽어 본 시각. 링크 저장은 저장 시각, null = 아직 시도하지 않은 CSV 상품. 컬럼 추가 전 상품은 saved_at = created_at(링크·직접 입력)이면 created_at으로 채움
   wish_level  wish_level null                         나의 소장템 상품은 null
   saved_at    timestamptz not null default now()      CSV는 등록일
+  source      text null, direct·share·community·import  저장 출처(ISS-146, #278). 컬럼 추가 전 상품·이전 버전 앱 저장은 null(분석에서 unknown)
   created_at, updated_at
   unique (user_id, url), unique (id, user_id), index (user_id, saved_at desc, id desc)
 
@@ -186,7 +187,7 @@ import_failures
   index (job_id), index (user_id)
 ```
 
-- products 앱 grant: select, delete, update(name, brand, price, wish_level). insert는 RPC `save_product`로만(상품과 폴더 관계를 한 트랜잭션에, 중복 URL이면 기존 id 반환).
+- products 앱 grant: select, delete, update(name, brand, price, wish_level). insert는 RPC `save_product`로만(상품과 폴더 관계를 한 트랜잭션에, 중복 URL이면 기존 id 반환). `save_product`의 마지막 선택 인자 `product_source`로 저장 출처를 받고(앱 저장 direct·share, 게시글 아이템 저장 community), CSV 가져오기는 import로 넣는다. 기본값 null이라 이전 앱 호출과 호환되며, 중복 저장은 처음 출처를 바꾸지 않는다. 앱은 출처를 고칠 수 없다.
 - 상품명·브랜드 초과: 직접 입력·수정은 거부, 자동 추출·CSV는 상한까지 자른다(이모지 중간에서 자르지 않음).
 - 나의 소장템에 든 상품에 wish_level을 넣으면 트리거로 막는다. 단건 소장 추가·해제는 `set_owned`, ALL의 일괄 소장 추가는 `add_products_to_folders`로 처리한다(PDT-008, #261).
 - product_folders insert 시 folders.last_added_at을 now()로 갱신하고, 빼거나 지워도 되돌리지 않는다(FLD-001 "상품 삭제는 순서를 바꾸지 않는다"). 많이 담은 순은 관계 개수로 센다.

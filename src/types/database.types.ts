@@ -238,6 +238,7 @@ export type Database = {
           price: number | null;
           restriction_labels: string[];
           saved_at: string;
+          source: string | null;
           updated_at: string;
           url: string;
           user_id: string;
@@ -254,6 +255,7 @@ export type Database = {
           price?: number | null;
           restriction_labels?: string[];
           saved_at?: string;
+          source?: string | null;
           updated_at?: string;
           url: string;
           user_id?: string;
@@ -269,6 +271,7 @@ export type Database = {
           price?: number | null;
           restriction_labels?: string[];
           saved_at?: string;
+          source?: string | null;
           updated_at?: string;
           url?: string;
           user_id?: string;
@@ -635,6 +638,7 @@ export type Database = {
           product_name: string;
           product_price?: number;
           product_restriction_labels?: string[];
+          product_source?: string;
           product_url: string;
           product_wish_level?: Database["public"]["Enums"]["wish_level"];
         };
