@@ -10,21 +10,30 @@ import type { AppUpdatePresentation } from "./updateNotice";
 type NoticeProps = {
   notice: AppUpdatePresentation;
   dismiss: () => void;
+  markUpdateShown: () => void;
 };
 
-function UpdateModal({ notice, dismiss }: NoticeProps) {
+function UpdateModal({ notice, dismiss, markUpdateShown }: NoticeProps) {
   const [isVisible, setIsVisible] = useState(false);
   useEffect(() => whenNativeModalIdle(() => setIsVisible(true)), []);
-  return isVisible ? <AppUpdateNotice {...notice} onDismiss={dismiss} /> : null;
+  return isVisible ? (
+    <AppUpdateNotice
+      {...notice}
+      onDismiss={dismiss}
+      onShown={notice.kind === "updated" ? markUpdateShown : undefined}
+    />
+  ) : null;
 }
 
 export function AppUpdateGate({
   notice,
   dismiss,
+  markUpdateShown,
   children,
 }: {
   notice: AppUpdatePresentation | null;
   dismiss: () => void;
+  markUpdateShown: () => void;
   children: ReactNode;
 }) {
   const isRequired = notice?.kind === "required";
@@ -45,7 +54,14 @@ export function AppUpdateGate({
   return (
     <>
       {children}
-      {notice && <UpdateModal key={notice.kind} notice={notice} dismiss={dismiss} />}
+      {notice && (
+        <UpdateModal
+          key={notice.kind}
+          notice={notice}
+          dismiss={dismiss}
+          markUpdateShown={markUpdateShown}
+        />
+      )}
     </>
   );
 }

@@ -15,7 +15,7 @@ import {
   type ReleaseNotes,
 } from "./updateNotice";
 
-type Props = AppUpdatePresentation & { onDismiss: () => void };
+type Props = AppUpdatePresentation & { onDismiss: () => void; onShown?: () => void };
 
 const UPDATE_ACTION_LABEL = "업데이트하러 가기";
 
@@ -127,6 +127,7 @@ export function AppUpdateNotice(props: Props) {
       isFullScreen
       isScrollable
       onRequestClose={onDismiss}
+      onShow={props.onShown}
       insetClassName={kind === "updated" ? "px-4 pb-[72px]" : "px-4"}
       cardClassName="max-w-[343px] rounded-[24px]"
       className="p-6"

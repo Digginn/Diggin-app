@@ -39,7 +39,11 @@ function SplashGate({ isFontReady, children }: { isFontReady: boolean; children:
   }, [isReady]);
 
   return isReady ? (
-    <AppUpdateGate notice={appUpdate.notice} dismiss={appUpdate.dismiss}>
+    <AppUpdateGate
+      notice={appUpdate.notice}
+      dismiss={appUpdate.dismiss}
+      markUpdateShown={appUpdate.markUpdateShown}
+    >
       {children}
     </AppUpdateGate>
   ) : null;

@@ -19,6 +19,14 @@ export type AppUpdatePresentation =
   | { kind: "available" | "required"; notes: ReleaseNotes }
   | ({ kind: "updated"; notes: ReleaseNotes } & AppVersion);
 
+export const REQUIRED_UPDATE_FALLBACK: AppUpdatePresentation = {
+  kind: "required",
+  notes: {
+    title: "필수 업데이트",
+    changes: ["앱을 계속 사용하려면 최신 버전으로 업데이트해 주세요."],
+  },
+};
+
 type VersionContext = AppUpdatePolicy & {
   installedVersion: AppVersion;
   previousVersion: AppVersion | null;
@@ -50,22 +58,28 @@ function compareVersions(left: AppVersion, right: AppVersion) {
   return compareParts(left.version, right.version) || compareParts(left.build, right.build);
 }
 
+export function isAppUpdatePolicy(policy: AppUpdatePolicy | null): policy is AppUpdatePolicy {
+  if (!policy || !isAppVersion(policy.latestVersion)) return false;
+  const minimum = policy.minimumSupportedVersion;
+  return (
+    minimum === null ||
+    (isAppVersion(minimum) && compareVersions(minimum, policy.latestVersion) <= 0)
+  );
+}
+
 export function getUpdateNotice({
   installedVersion,
   previousVersion,
   latestVersion,
   minimumSupportedVersion,
 }: VersionContext): UpdateNoticeKind | null {
-  if (!isAppVersion(installedVersion) || !isAppVersion(latestVersion)) return null;
-  if (minimumSupportedVersion) {
-    if (
-      !isAppVersion(minimumSupportedVersion) ||
-      compareVersions(minimumSupportedVersion, latestVersion) > 0
-    ) {
-      return null;
-    }
-    if (compareVersions(installedVersion, minimumSupportedVersion) < 0) return "required";
-  }
+  if (
+    !isAppVersion(installedVersion) ||
+    !isAppUpdatePolicy({ latestVersion, minimumSupportedVersion })
+  )
+    return null;
+  if (minimumSupportedVersion && compareVersions(installedVersion, minimumSupportedVersion) < 0)
+    return "required";
   if (!isAppVersion(previousVersion)) return null;
   if (compareVersions(installedVersion, previousVersion) > 0) return "updated";
   return compareVersions(installedVersion, latestVersion) < 0 ? "available" : null;
@@ -81,6 +95,14 @@ export async function resolveUpdateNotice(
   if (kind === "updated") {
     const notes = await getNotes(versions.installedVersion);
     return notes ? { kind, notes, ...versions.installedVersion } : null;
+  }
+  if (kind === "required") {
+    try {
+      const notes = await getNotes(versions.latestVersion);
+      return notes ? { kind, notes } : REQUIRED_UPDATE_FALLBACK;
+    } catch {
+      return REQUIRED_UPDATE_FALLBACK;
+    }
   }
   const notes = await getNotes(versions.latestVersion);
   return notes ? { kind, notes } : null;

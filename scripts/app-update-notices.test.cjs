@@ -147,7 +147,17 @@ test("업데이트 후 안내는 실제 설치된 릴리스의 변경사항을 �
   assert.equal(await update.resolveUpdateNotice(versionContext, async () => null), null);
 });
 
-function createStartupCheck({ installed, stored, fetchPolicy }) {
+const firstRunKey = "@diggin/app-update/last-run-version";
+const lastShownKey = "@diggin/app-update/last-shown-version";
+const defaultNotes = { title: "업데이트", changes: ["변경"] };
+
+function createStartupCheck({
+  installed,
+  storage = new Map(),
+  readStorage = async (key) => storage.get(key) ?? null,
+  fetchPolicy,
+  fetchNotes = async () => defaultNotes,
+}) {
   const effects = [];
   const timers = new Set();
   const previous = { current: null };
@@ -157,9 +167,9 @@ function createStartupCheck({ installed, stored, fetchPolicy }) {
     "hooks/useAppUpdateNotice.ts",
     {
       "@react-native-async-storage/async-storage": {
-        getItem: async () => stored,
-        setItem: async (_key, value) => {
-          stored = value;
+        getItem: readStorage,
+        setItem: async (key, value) => {
+          storage.set(key, value);
         },
       },
       "expo-application": {
@@ -195,7 +205,7 @@ function createStartupCheck({ installed, stored, fetchPolicy }) {
       },
       "../api/appUpdates": {
         fetchAppUpdatePolicy: fetchPolicy,
-        fetchAppReleaseNotes: async () => ({ title: "업데이트", changes: ["변경"] }),
+        fetchAppReleaseNotes: fetchNotes,
       },
       "../updateNotice": update,
     },
@@ -220,10 +230,8 @@ function createStartupCheck({ installed, stored, fetchPolicy }) {
     get state() {
       return state;
     },
-    get stored() {
-      return stored;
-    },
     dismiss: () => render().dismiss(),
+    markUpdateShown: () => render().markUpdateShown(),
     expire: () => [...timers].forEach((callback) => callback()),
     subscribeToResume() {
       render();
@@ -236,11 +244,12 @@ function createStartupCheck({ installed, stored, fetchPolicy }) {
 
 const flushCheck = () => new Promise((resolve) => setImmediate(resolve));
 
-test("조회가 실패해도 스플래시를 해제하고 설치 버전을 기록한다", async () => {
-  const installed = version("1.0.9", "11");
+test("처음 설치한 기기는 오프라인이어도 비교 기준을 기록한다", async () => {
+  const installed = versionContext.latestVersion;
+  const storage = new Map();
   const check = createStartupCheck({
     installed,
-    stored: JSON.stringify(version("1.0.2")),
+    storage,
     fetchPolicy: async () => {
       throw new Error("network unavailable");
     },
@@ -248,8 +257,63 @@ test("조회가 실패해도 스플래시를 해제하고 설치 버전을 기�
   await flushCheck();
   assert.equal(check.state.isReady, true);
   assert.equal(check.state.notice, null);
-  assert.equal(check.stored, JSON.stringify(installed));
+  assert.equal(storage.get(firstRunKey), JSON.stringify(installed));
+  assert.equal(storage.has(lastShownKey), false);
   check.stop();
+
+  const online = createStartupCheck({
+    installed,
+    storage,
+    fetchPolicy: async () => versionContext,
+  });
+  await flushCheck();
+  assert.equal(online.state.notice, null);
+  online.stop();
+});
+
+test("업데이트 후 정책 또는 변경사항 조회 실패는 표시 기록을 남기지 않아 재시도할 수 있다", async () => {
+  const installed = versionContext.latestVersion;
+  const previous = JSON.stringify(versionContext.previousVersion);
+  const storage = new Map([[firstRunKey, previous]]);
+  const offline = async () => {
+    throw new Error("network unavailable");
+  };
+  const fetchPolicy = async () => versionContext;
+
+  for (const options of [
+    { fetchPolicy: offline },
+    { fetchPolicy, fetchNotes: offline },
+    { fetchPolicy, fetchNotes: async () => null },
+    { fetchPolicy, fetchNotes: () => new Promise(() => {}) },
+  ]) {
+    const check = createStartupCheck({ installed, storage, ...options });
+    await flushCheck();
+    check.expire();
+    assert.equal(check.state.isReady, true);
+    assert.equal(check.state.notice, null);
+    assert.equal(storage.get(firstRunKey), previous);
+    assert.equal(storage.has(lastShownKey), false);
+    check.stop();
+  }
+
+  const beforeDisplay = createStartupCheck({ installed, storage, fetchPolicy });
+  await flushCheck();
+  assert.equal(beforeDisplay.state.notice.kind, "updated");
+  assert.equal(storage.has(lastShownKey), false);
+  beforeDisplay.stop();
+
+  const displayed = createStartupCheck({ installed, storage, fetchPolicy });
+  await flushCheck();
+  assert.equal(displayed.state.notice.kind, "updated");
+  displayed.markUpdateShown();
+  await flushCheck();
+  assert.equal(storage.get(lastShownKey), JSON.stringify(installed));
+  displayed.stop();
+
+  const afterDisplay = createStartupCheck({ installed, storage, fetchPolicy });
+  await flushCheck();
+  assert.equal(afterDisplay.state.notice, null);
+  afterDisplay.stop();
 });
 
 test("조회 제한 시간을 지나 도착한 강제 정책은 앱 진입을 다시 막지 않는다", async () => {
@@ -271,6 +335,82 @@ test("조회 제한 시간을 지나 도착한 강제 정책은 앱 진입을 �
   deliverPolicy(versionContext);
   await flushCheck();
   assert.equal(check.state.notice, null);
+  check.stop();
+});
+
+test("확인된 강제 업데이트는 변경사항이 누락되거나 조회가 실패해도 유지한다", async () => {
+  for (const fetchNotes of [
+    async () => null,
+    async () => {
+      throw new Error("notes unavailable");
+    },
+  ]) {
+    const check = createStartupCheck({
+      installed: version("1.0.1"),
+      fetchPolicy: async () => versionContext,
+      fetchNotes,
+    });
+    await flushCheck();
+    assert.equal(check.state.isReady, true);
+    assert.equal(check.state.notice, update.REQUIRED_UPDATE_FALLBACK);
+    check.stop();
+  }
+});
+
+test("강제 판정 이후 저장소나 변경사항이 지연돼도 제한 시간에 강제 화면을 띄운다", async () => {
+  let notesRequested = false;
+  const neverResolves = () => new Promise(() => {});
+  const check = createStartupCheck({
+    installed: version("1.0.1"),
+    readStorage: neverResolves,
+    fetchPolicy: async () => versionContext,
+    fetchNotes: () => {
+      notesRequested = true;
+      return neverResolves();
+    },
+  });
+  await flushCheck();
+  assert.equal(notesRequested, true);
+  check.expire();
+  assert.equal(check.state.isReady, true);
+  assert.equal(check.state.notice, update.REQUIRED_UPDATE_FALLBACK);
+  check.stop();
+});
+
+test("스토어 복귀 후 정책이 실패하거나 유효하지 않으면 이미 표시된 강제 화면을 유지한다", async () => {
+  let fetchPolicy = async () => versionContext;
+  let fetchNotes = async () => defaultNotes;
+  const check = createStartupCheck({
+    installed: version("1.0.1"),
+    fetchPolicy: (...args) => fetchPolicy(...args),
+    fetchNotes: (...args) => fetchNotes(...args),
+  });
+  await flushCheck();
+  const required = check.state.notice;
+  assert.equal(required.kind, "required");
+  const unsubscribe = check.subscribeToResume();
+  for (const unsuccessful of [
+    async () => {
+      throw new Error("policy unavailable");
+    },
+    async () => null,
+    async () => ({ ...versionContext, minimumSupportedVersion: version("2.0.0") }),
+    () => new Promise(() => {}),
+  ]) {
+    fetchPolicy = unsuccessful;
+    check.resume();
+    await flushCheck();
+    check.expire();
+    assert.equal(check.state.notice, required);
+  }
+  fetchPolicy = async () => ({ ...versionContext, minimumSupportedVersion: null });
+  fetchNotes = async () => {
+    throw new Error("notes unavailable");
+  };
+  check.resume();
+  await flushCheck();
+  assert.equal(check.state.notice, null);
+  unsubscribe();
   check.stop();
 });
 
@@ -298,13 +438,15 @@ test("강제 화면에서 복귀할 때 최신 정책을 다시 읽고 일반 �
   check.stop();
 });
 
-test("강제 업데이트가 진행 중이면 앱 내비게이션과 Android 뒤로가기를 차단한다", () => {
+test("강제 업데이트는 화면을 차단하고, 업데이트 후 안내만 실제 표시를 기록한다", () => {
   let onBack;
   let cleanup;
+  let isModalReady = false;
+  let recorded = 0;
   const { AppUpdateGate } = loadUpdateModule("AppUpdateGate.tsx", {
     "expo-status-bar": { StatusBar: "StatusBar" },
     "react": {
-      useState: (value) => [value, () => {}],
+      useState: (value) => [isModalReady || value, () => {}],
       useEffect: (effect) => {
         cleanup = effect();
       },
@@ -323,13 +465,14 @@ test("강제 업데이트가 진행 중이면 앱 내비게이션과 Android 뒤
         },
       },
     },
-    "@/hooks/useNativeModalVisible": {},
+    "@/hooks/useNativeModalVisible": { whenNativeModalIdle: () => {} },
     "./AppUpdateNotice": { AppUpdateNotice: "AppUpdateNotice" },
   });
   const children = React.createElement("NavigationStack");
   const required = AppUpdateGate({
     notice: { kind: "required", notes: { title: "업데이트", changes: ["변경"] } },
     dismiss: () => {},
+    markUpdateShown: () => {},
     children,
   });
   assert.deepEqual(
@@ -339,6 +482,27 @@ test("강제 업데이트가 진행 중이면 앱 내비게이션과 Android 뒤
   assert.equal(onBack(), true);
   cleanup();
   assert.equal(onBack, undefined);
+
+  const renderModal = (notice) => {
+    const gate = AppUpdateGate({
+      notice,
+      dismiss: () => {},
+      markUpdateShown: () => {
+        recorded += 1;
+      },
+      children,
+    });
+    const modal = gate.props.children[1];
+    return modal.type(modal.props);
+  };
+  const updated = { kind: "updated", notes: defaultNotes, ...versionContext.latestVersion };
+  assert.equal(renderModal(updated), null);
+  isModalReady = true;
+  assert.equal(renderModal({ kind: "available", notes: defaultNotes }).props.onShown, undefined);
+  const opened = renderModal(updated);
+  assert.equal(recorded, 0);
+  opened.props.onShown();
+  assert.equal(recorded, 1);
 });
 
 test("최대 네 줄의 변경사항을 사용하며 사소한 변경은 마지막 줄을 차지한다", () => {
@@ -431,10 +595,12 @@ test("세 화면에 시안의 버튼과 버전 표기 규칙을 적용한다", (
     kind: "updated",
     notes,
     onDismiss,
+    onShown: onDismiss,
     version: "1.0.3",
     build: "12",
   });
   assert.equal(updated.type, "Modal");
+  assert.equal(updated.props.onShow, onDismiss);
   assert.match(visibleText(updated), /v1\.0\.3\(12\).*12월 1차 업데이트.*확인/);
   assert.doesNotMatch(visibleText(updated), /주요 업데이트 내용|업데이트하러 가기/);
 });
