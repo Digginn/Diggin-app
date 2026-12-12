@@ -140,6 +140,7 @@ export function CommunitySaveForm({
       return saveProduct(
         { ...normalizeSaveValues(values), wishLevel: isOwned ? null : values.wishLevel },
         ids,
+        "community",
       );
     },
     onSuccess: (result) => {
@@ -301,10 +302,25 @@ export function CommunitySaveForm({
                 type="2Btn"
                 title="이미 저장한 아이템입니다."
                 description="기존에 저장한 아이템을 확인하시겠습니까?"
-                secondaryAction={{ label: "괜찮아요", onPress: onBack }}
+                secondaryAction={{
+                  label: "괜찮아요",
+                  onPress: () => {
+                    trackEvent("already_saved_notice", {
+                      action: "dismiss",
+                      entry_point: "community",
+                    });
+                    onBack();
+                  },
+                }}
                 primaryAction={{
                   label: "확인하기",
-                  onPress: () => router.replace(`/items/${duplicateId}?from=already_saved`),
+                  onPress: () => {
+                    trackEvent("already_saved_notice", {
+                      action: "confirm",
+                      entry_point: "community",
+                    });
+                    router.replace(`/items/${duplicateId}?from=already_saved`);
+                  },
                 }}
                 onRequestClose={onBack}
               />

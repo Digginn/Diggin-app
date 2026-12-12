@@ -290,3 +290,36 @@ test("화면 이탈로 주소 확인을 취소하면 요청을 중단하고 미�
   assert.equal(await resolveProductPageUrl(SHORT, abort.signal), SHORT);
   assert.equal(requests, 1);
 });
+
+test("네이버 가격비교 링크는 페이지를 열지 않고 바로 직접 입력으로 넘긴다(SAVE-007·ISS-138)", async () => {
+  const CATALOG = "https://search.shopping.naver.com/catalog/12345678901?query=x";
+  const effects = [];
+  const done = [];
+  const api = resolver(() => assert.fail("가격비교 페이지는 열지 않는다"));
+  const { ProductPageReader } = load("../src/screens/save/components/ProductPageReader.tsx", {
+    "react": {
+      useState: () => [null, () => {}],
+      useRef: (initial) => ({ current: initial }),
+      useCallback: (callback) => callback,
+      useEffect: (effect) => effects.push(effect),
+    },
+    "react-native": { View: "View", useWindowDimensions: () => ({ width: 393, height: 852 }) },
+    "react-native-webview": { WebView: "WebView" },
+    "../domain/productPageScript": { PRODUCT_PAGE_SCRIPT: "extract" },
+    "../api/resolveProductPageUrl": api,
+  });
+  assert.equal(
+    ProductPageReader({ url: CATALOG, onDone: (...args) => done.push(args) }),
+    null,
+    "웹뷰를 그리지 않는다",
+  );
+  effects.forEach((effect) => effect());
+  assert.deepEqual(done, [[null, "UNSUPPORTED_SITE"]]);
+
+  // 가격비교로 가는 짧은 링크는 실제 주소만 확인해 판별에 넘긴다.
+  const { resolveProductPageUrl } = resolver(async () => ({
+    status: 302,
+    headers: new Headers({ Location: CATALOG }),
+  }));
+  assert.equal(await resolveProductPageUrl(SHORT), CATALOG);
+});

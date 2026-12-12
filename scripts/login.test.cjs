@@ -358,6 +358,7 @@ test("루트는 폰트·세션 복원이 끝난 뒤 앱과 전역 제재 안내�
       SessionExpiredModal: "SessionExpiredModal",
     },
     "@/lib/pushNotifications": { registerDevicePush: async () => {} },
+    "@/lib/appOpen": { startAppOpenTracking: () => {} },
     "@/components/PushNotifications": {
       PushNotifications: "PushNotifications",
     },

@@ -27,6 +27,7 @@ test("아이템 저장은 통신 오류만 연결 확인 토스트로 구분한�
     "@/components/Loading": { LoadingDialog: "LoadingDialog" },
     "@/constants/messages": { TOAST_MESSAGES },
     "@/hooks/useItemSave": { EMPTY_ITEM_SAVE_VALUES: {} },
+    "@/lib/analytics": { trackEvent: () => {} },
     "@/hooks/useToast": { useToast: () => () => {} },
     "@/screens/save/components/ItemSavePage": { ItemSavePage: "ItemSavePage" },
     "@/screens/save/components/ProductPageReader": { ProductPageReader: "ProductPageReader" },
@@ -329,6 +330,7 @@ test("폴더 선택하기는 폴더 목록이 없으면 다시 불러오고, 그
       View: "View",
     },
     "react-native-safe-area-context": { useSafeAreaInsets: () => ({ bottom: 0 }) },
+    "@/lib/analytics": { trackEvent: () => {} },
     "@/api/products": { findProductIdByUrl: async () => null },
     "@/components/app-bar": { AppBar: "AppBar" },
     "@/components/app-bar/NotificationButton": { NotificationButton: "NotificationButton" },
@@ -465,6 +467,7 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
         };
       },
     },
+    "@/lib/analytics": { trackEvent: () => {} },
     "@/hooks/useToast": {
       useToast:
         () =>
@@ -935,6 +938,7 @@ test("비회원 ALL은 개인 목록을 조회하지 않고 빈 상태를 보이
         return { isPending: true, isError: false };
       },
     },
+    "@/lib/analytics": { trackEvent: () => {} },
     "@/hooks/useToast": { useToast: () => () => {} },
     "@/screens/save/components/ItemLinkSheet": { ItemLinkSheet: "ItemLinkSheet" },
     "./components/AddItemsToFolderSheet": { AddItemsToFolderSheet: "AddItemsToFolderSheet" },

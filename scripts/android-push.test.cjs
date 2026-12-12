@@ -51,8 +51,16 @@ function setup({
   restoring = false,
   last = null,
   lastGate,
+  appOpen,
 } = {}) {
-  const calls = { routes: [], cleared: 0, invalidated: 0, removed: 0, handler: null };
+  const calls = {
+    routes: [],
+    cleared: 0,
+    invalidated: 0,
+    removed: 0,
+    handler: null,
+    openSources: [],
+  };
   let cleanup, pressed, received;
   const { PushNotifications } = load("src/components/PushNotifications.tsx", {
     "react": {
@@ -76,6 +84,7 @@ function setup({
         isRestoring: restoring,
       }),
     },
+    "@/lib/appOpen": appOpen ?? { noteAppOpenSource: (source) => calls.openSources.push(source) },
     "@/screens/notification/api/notifications": { notificationKeys: { all: ["notifications"] } },
     "expo-notifications": {
       DEFAULT_ACTION_IDENTIFIER: "default",
@@ -120,6 +129,33 @@ test("Android 종료 상태 알림과 실행 중 선택을 연결하고 같은 �
   assert.equal(h.calls.routes[1].pathname, "/votes/[id]");
   assert.equal(h.calls.routes[1].params.id, "9007199254740993", "큰 ID를 Number로 바꾸지 않는다");
   assert.equal(h.calls.cleared, 2);
+  assert.deepEqual(
+    h.calls.openSources,
+    ["push", "push"],
+    "알림을 눌러 연 경우를 app_open 경로로 남긴다",
+  );
+});
+
+test("초기 조회가 비어도 1.2초 뒤 리스너로 들어온 알림은 cold/push로 한 번만 집계한다", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 0 });
+  const events = [];
+  const appOpen = load(
+    "src/lib/appOpen.ts",
+    {
+      "react-native": { AppState: { addEventListener: () => {} } },
+      "@/lib/analytics": { trackAppOpen: (event) => events.push({ ...event }) },
+    },
+    { Date, setTimeout, clearTimeout },
+  );
+  appOpen.startAppOpenTracking();
+  const h = setup({ last: null, appOpen });
+  await tick();
+  t.mock.timers.tick(1200);
+  assert.equal(events.length, 0);
+  h.press(response(payload));
+  t.mock.timers.tick(5000);
+  assert.deepEqual(events, [{ launch_type: "cold", source: "push" }]);
+  h.stop();
 });
 
 test("다른 계정 알림은 무시하고 비회원·알 수 없는 payload는 알림 목록으로 보낸다", () => {
