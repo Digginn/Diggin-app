@@ -42,6 +42,7 @@ function setup(params = { id: "1" }, bottomInset = 0) {
   const product = { isSuccess: true };
   const ownedRequests = [];
   const toasts = [];
+  const folderRefetches = [];
   const mocks = {
     "react": {
       useEffect: (effect) => void effect(),
@@ -79,7 +80,12 @@ function setup(params = { id: "1" }, bottomInset = 0) {
     },
     "@/hooks/useFirstVisitGuide": { useFirstVisitGuide: () => ({ isVisible: false }) },
     "@/hooks/useToast": { useToast: () => (message) => toasts.push(message) },
-    "@/hooks/useFolders": { useFolders: () => ({ data: [] }) },
+    "@/hooks/useFolders": {
+      useFolders: () => ({
+        data: [],
+        refetch: async () => (folderRefetches.push(1), { data: [] }),
+      }),
+    },
     "@/hooks/useCreateFolder": { useCreateFolder: () => ({}) },
     "@/hooks/useProductCounts": { useProductCounts: () => ({}) },
     "@/hooks/useLinkDetectionPause": { useLinkDetectionPause: () => {} },
@@ -91,10 +97,18 @@ function setup(params = { id: "1" }, bottomInset = 0) {
         data: { values: { thumbnailUrl: state.thumbnailUrl, brand: "" } },
       }),
     },
-    "./queries/useProductFolderIds": { useProductFolderIds: () => ({ data: [] }) },
+    "./queries/useProductFolderIds": {
+      useProductFolderIds: () => ({
+        data: [],
+        isStale: true,
+        refetch: async () => (folderRefetches.push(1), { data: [] }),
+      }),
+    },
     "./queries/useProductMemo": { useProductMemo: () => ({ data: null }) },
     "./mutations/useUpdateProduct": { useUpdateProduct: () => ({}) },
-    "./mutations/useSaveProductFolders": { useSaveProductFolders: () => ({}) },
+    "./mutations/useSaveProductFolders": {
+      useSaveProductFolders: () => ({ isPending: false, reset: () => {} }),
+    },
     "./mutations/useSetOwned": {
       useSetOwned: () => ({
         isPending: false,
@@ -140,6 +154,7 @@ function setup(params = { id: "1" }, bottomInset = 0) {
     product,
     ownedRequests,
     toasts,
+    folderRefetches,
   };
 }
 
@@ -232,4 +247,15 @@ test("상품 상세 바구니는 모달 없이 소장·해제하고 결과를 To
     (node) => node.props.isOwned !== undefined && node.props.folderCount !== undefined,
   );
   assert.equal(footer.props.isOwned, false);
+});
+
+test("바구니 소장 요청과 목록 갱신이 끝나기 전에는 폴더 관리를 열지 않는다", async () => {
+  const { ItemDetailScreen, ownedRequests, folderRefetches } = setup({ id: "7", from: "all" });
+  const find = (type) => nodes(ItemDetailScreen()).find((node) => node.type === type);
+  find("OwnedToggle").props.onToggle();
+  await find("FolderManageButton").props.onPress();
+  assert.equal(folderRefetches.length, 0, "옛 폴더 목록으로 시트를 열면 완료할 때 소장이 풀린다");
+  ownedRequests[0].callbacks.onSettled();
+  await find("FolderManageButton").props.onPress();
+  assert.equal(folderRefetches.length, 1, "갱신이 끝나면 폴더 목록을 새로 받아 연다");
 });

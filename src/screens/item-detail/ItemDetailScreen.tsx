@@ -14,7 +14,7 @@ import { Button } from "@/components/Button";
 import { ErrorState } from "@/components/ErrorState";
 import { FallbackImg } from "@/components/FallbackImg";
 import { FirstVisitGuide } from "@/components/FirstVisitGuide";
-import { WISH_LEVEL_HINT_WIDE } from "@/components/ItemInfoFields";
+import { WISH_LEVEL_HINT, WISH_LEVEL_HINT_WIDE } from "@/components/ItemInfoFields";
 import { LoadingDialog } from "@/components/Loading";
 import { ActionModal } from "@/components/modal";
 import { requestProductImageNow } from "@/components/ProductImageFiller";
@@ -165,9 +165,11 @@ export function ItemDetailScreen() {
     isHeaderDisabled ? "text-gray-400" : isDark ? "text-gray-0" : "text-gray-900";
 
   async function openFolderSheet() {
+    // 바구니 소장 요청과 목록 갱신이 끝나기 전에 열면 소장 폴더가 빠진 옛 목록으로 저장해 소장이 풀린다.
+    if (setOwned.isPending || isTogglingOwnedRef.current) return;
     const [folderResult, folderIdsResult] = await Promise.all([
       folders.data ? folders : folders.refetch(),
-      folderIds.data ? folderIds : folderIds.refetch(),
+      folderIds.data && !folderIds.isStale ? folderIds : folderIds.refetch(),
     ]);
     if (!folderResult.data || !folderIdsResult.data) {
       showToast(TOAST_MESSAGES.SYS_001, "error");
@@ -282,6 +284,7 @@ export function ItemDetailScreen() {
                     )
                   }
                   hint={WISH_LEVEL_HINT_WIDE}
+                  hintSeenKey={WISH_LEVEL_HINT}
                 />
               )}
             </View>
@@ -289,7 +292,7 @@ export function ItemDetailScreen() {
               isOwned={isOwned}
               hasHelp={ownedHelp.isVisible}
               isTooltipOpen={isOwnedTooltipOpen}
-              isDisabled={setOwned.isPending}
+              isDisabled={setOwned.isPending || saveFolders.isPending}
               basketRef={basketGuideRef}
               onToggle={toggleOwned}
               onOpenTooltip={() => setOwnedTooltipOpen(true)}
