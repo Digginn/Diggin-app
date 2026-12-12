@@ -57,73 +57,66 @@ export function useAppUpdateNotice() {
   });
   const startupPreviousVersion = useRef<Promise<AppVersion | null> | null>(null);
 
-  const check = useCallback((isResuming: boolean) => {
-    if (!supportsUpdatePolicy) return noop;
-
-    const controller = new AbortController();
-    const { signal } = controller;
-    let isCurrent = true;
-    let hasConfirmedPolicy = false;
-    let fallback: AppUpdatePresentation | null = null;
-    const finish = (notice: AppUpdatePresentation | null) => {
-      if (!isCurrent) return;
-      isCurrent = false;
-      clearTimeout(timeout);
-      setState((current) => ({
-        isReady: true,
-        notice:
-          !hasConfirmedPolicy && current.notice?.kind === "required"
-            ? current.notice
-            : (notice ?? fallback),
-      }));
-    };
-    const timeout = setTimeout(() => {
-      finish(null);
-      controller.abort();
-    }, VERSION_CHECK_TIMEOUT_MS);
-
-    const previousVersion = isResuming
-      ? Promise.resolve(installedVersion)
-      : (startupPreviousVersion.current ??= loadPreviousVersion(installedVersion));
-    const getNotes = (version: AppVersion) => fetchAppReleaseNotes(platform, version, signal);
-    void fetchAppUpdatePolicy(platform, signal)
-      .then(async (policy) => {
-        if (!isCurrent || !isAppUpdatePolicy(policy)) return null;
-        hasConfirmedPolicy = true;
-        const context = { ...policy, installedVersion, previousVersion: null };
-        if (getUpdateNotice(context) === "required") {
-          fallback = REQUIRED_UPDATE_FALLBACK;
-          return resolveUpdateNotice(context, getNotes);
-        }
-        const previous = await previousVersion;
-        if (!isCurrent) return null;
-        return resolveUpdateNotice({ ...context, previousVersion: previous }, getNotes);
-      })
-      .then(finish, () => finish(null));
-
-    return () => {
-      isCurrent = false;
-      clearTimeout(timeout);
-      controller.abort();
-    };
-  }, []);
-
-  useEffect(() => check(false), [check]);
-
-  const isUpdateRequired = state.notice?.kind === "required";
   useEffect(() => {
-    if (!isUpdateRequired) return;
+    if (!supportsUpdatePolicy) return;
+
+    let isUpdateRequired = false;
     let cancelCheck = noop;
-    const subscription = AppState.addEventListener("change", (nextState) => {
-      if (nextState !== "active") return;
+    const finishStartup = () => {
+      setState((current) => (current.isReady ? current : { ...current, isReady: true }));
+    };
+
+    const check = async (isResuming: boolean) => {
       cancelCheck();
-      cancelCheck = check(true);
+      const controller = new AbortController();
+      const { signal } = controller;
+      const timeout = setTimeout(() => {
+        controller.abort();
+        finishStartup();
+      }, VERSION_CHECK_TIMEOUT_MS);
+      cancelCheck = () => {
+        controller.abort();
+        clearTimeout(timeout);
+      };
+
+      const previousVersion = isResuming
+        ? installedVersion
+        : (startupPreviousVersion.current ??= loadPreviousVersion(installedVersion));
+      try {
+        const policy = await fetchAppUpdatePolicy(platform, signal);
+        if (signal.aborted || !isAppUpdatePolicy(policy)) return;
+        const context = { ...policy, installedVersion, previousVersion: null };
+        const required = getUpdateNotice(context) === "required";
+        isUpdateRequired = required;
+        // 정책만으로 진입 여부를 결정한다. 저장된 버전과 안내 문구는 화면을 연 뒤 반영한다.
+        setState((current) => {
+          if (required && current.notice?.kind === "required") return current;
+          return { isReady: true, notice: required ? REQUIRED_UPDATE_FALLBACK : null };
+        });
+        const previous = required ? null : await previousVersion;
+        if (signal.aborted) return;
+        const notice = await resolveUpdateNotice(
+          { ...context, previousVersion: previous },
+          (version) => fetchAppReleaseNotes(platform, version, signal),
+        );
+        if (!signal.aborted && notice) setState({ isReady: true, notice });
+      } catch {
+        // 조회 실패 시에는 마지막으로 확인한 강제 화면 또는 이미 열린 앱을 유지한다.
+      } finally {
+        clearTimeout(timeout);
+        if (!signal.aborted) finishStartup();
+      }
+    };
+
+    void check(false);
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active" && isUpdateRequired) void check(true);
     });
     return () => {
       subscription.remove();
       cancelCheck();
     };
-  }, [check, isUpdateRequired]);
+  }, []);
 
   const dismiss = useCallback(() => {
     setState((current) =>

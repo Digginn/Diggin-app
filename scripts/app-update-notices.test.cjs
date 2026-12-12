@@ -233,10 +233,6 @@ function createStartupCheck({
     dismiss: () => render().dismiss(),
     markUpdateShown: () => render().markUpdateShown(),
     expire: () => [...timers].forEach((callback) => callback()),
-    subscribeToResume() {
-      render();
-      return effects[1]();
-    },
     resume: () => onAppStateChange?.("active"),
     stop: stopStartup,
   };
@@ -357,23 +353,74 @@ test("확인된 강제 업데이트는 변경사항이 누락되거나 조회가
   }
 });
 
-test("강제 판정 이후 저장소나 변경사항이 지연돼도 제한 시간에 강제 화면을 띄운다", async () => {
-  let notesRequested = false;
-  const neverResolves = () => new Promise(() => {});
+test("강제 정책 확인 즉시 기본 화면을 열고 변경사항이 도착하면 문구를 갱신한다", async () => {
+  const notes = Promise.withResolvers();
   const check = createStartupCheck({
     installed: version("1.0.1"),
-    readStorage: neverResolves,
+    readStorage: () => new Promise(() => {}),
     fetchPolicy: async () => versionContext,
-    fetchNotes: () => {
-      notesRequested = true;
-      return neverResolves();
-    },
+    fetchNotes: () => notes.promise,
   });
   await flushCheck();
-  assert.equal(notesRequested, true);
-  check.expire();
   assert.equal(check.state.isReady, true);
   assert.equal(check.state.notice, update.REQUIRED_UPDATE_FALLBACK);
+  notes.resolve(defaultNotes);
+  await flushCheck();
+  assert.equal(check.state.notice.kind, "required");
+  assert.equal(check.state.notice.notes, defaultNotes);
+  check.stop();
+});
+
+test("일반·업데이트 후 안내는 저장된 버전과 문구를 기다리는 동안에도 앱 진입을 허용한다", async () => {
+  for (const [installed, kind] of [
+    [versionContext.installedVersion, "available"],
+    [versionContext.latestVersion, "updated"],
+  ]) {
+    const stored = Promise.withResolvers();
+    const notes = Promise.withResolvers();
+    const check = createStartupCheck({
+      installed,
+      readStorage: () => stored.promise,
+      fetchPolicy: async () => versionContext,
+      fetchNotes: () => notes.promise,
+    });
+    await flushCheck();
+    assert.equal(check.state.isReady, true);
+    assert.equal(check.state.notice, null);
+    stored.resolve(JSON.stringify(versionContext.previousVersion));
+    await flushCheck();
+    assert.equal(check.state.notice, null);
+    notes.resolve(defaultNotes);
+    await flushCheck();
+    assert.equal(check.state.notice.kind, kind);
+    check.stop();
+  }
+});
+
+test("스토어 복귀 후 차단 해제와 일반 안내가 이전 요청의 늦은 문구에 덮이지 않는다", async () => {
+  let policy = versionContext;
+  const requiredNotes = Promise.withResolvers();
+  const availableNotes = Promise.withResolvers();
+  let notes = requiredNotes;
+  const check = createStartupCheck({
+    installed: version("1.0.1"),
+    fetchPolicy: async () => policy,
+    fetchNotes: () => notes.promise,
+  });
+  await flushCheck();
+  assert.equal(check.state.notice, update.REQUIRED_UPDATE_FALLBACK);
+  policy = { ...versionContext, minimumSupportedVersion: null };
+  notes = availableNotes;
+  check.resume();
+  await flushCheck();
+  assert.equal(check.state.notice, null);
+  availableNotes.resolve(defaultNotes);
+  await flushCheck();
+  assert.equal(check.state.notice.kind, "available");
+  check.dismiss();
+  requiredNotes.resolve(defaultNotes);
+  await flushCheck();
+  assert.equal(check.state.notice, null);
   check.stop();
 });
 
@@ -388,7 +435,6 @@ test("스토어 복귀 후 정책이 실패하거나 유효하지 않으면 이�
   await flushCheck();
   const required = check.state.notice;
   assert.equal(required.kind, "required");
-  const unsubscribe = check.subscribeToResume();
   for (const unsuccessful of [
     async () => {
       throw new Error("policy unavailable");
@@ -410,7 +456,6 @@ test("스토어 복귀 후 정책이 실패하거나 유효하지 않으면 이�
   check.resume();
   await flushCheck();
   assert.equal(check.state.notice, null);
-  unsubscribe();
   check.stop();
 });
 
@@ -424,7 +469,6 @@ test("강제 화면에서 복귀할 때 최신 정책을 다시 읽고 일반 �
   assert.equal(check.state.notice.kind, "required");
   check.dismiss();
   assert.equal(check.state.notice.kind, "required");
-  const unsubscribe = check.subscribeToResume();
   check.resume();
   await flushCheck();
   assert.equal(check.state.notice.kind, "required");
@@ -434,7 +478,6 @@ test("강제 화면에서 복귀할 때 최신 정책을 다시 읽고 일반 �
   assert.equal(check.state.notice.kind, "available");
   check.dismiss();
   assert.equal(check.state.notice, null);
-  unsubscribe();
   check.stop();
 });
 
