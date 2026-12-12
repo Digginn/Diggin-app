@@ -3,6 +3,7 @@ import { clearSharedPayloads, getSharedPayloads } from "expo-sharing";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, Platform } from "react-native";
 
+import { noteAppOpenSource } from "@/lib/appOpen";
 import { keepShareLink } from "@/lib/pendingShareLink";
 import { ShareSaveScreen } from "@/screens/save/ShareSaveScreen";
 
@@ -21,6 +22,7 @@ export default function AndroidShareRoute() {
       .join(" ")
       .trim();
     clearSharedPayloads();
+    if (shared) noteAppOpenSource("share");
     const next = { receivedAt, shared };
     consumed.current = next;
     setIncoming(next);

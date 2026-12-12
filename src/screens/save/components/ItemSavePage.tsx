@@ -19,6 +19,7 @@ import { ToastText } from "@/components/ToastText";
 import { TOAST_MESSAGES } from "@/constants/messages";
 import { useCreateFolder } from "@/hooks/useCreateFolder";
 import { useFolders } from "@/hooks/useFolders";
+import { trackEvent, type EntryPoint } from "@/lib/analytics";
 import { FolderManageSheet } from "@/screens/item-detail/components/FolderManageSheet";
 import { ITEM_INFO_DESCRIPTION } from "@/screens/item-detail/components/ItemEditSheet";
 import type { ItemSaveValues } from "@/types/wish-item";
@@ -29,6 +30,7 @@ type ItemSavePageProps = {
   visible: boolean;
   initialValues: ItemSaveValues;
   hasExtractionFailed: boolean;
+  entryPoint: EntryPoint;
   onRequestClose: () => void;
   onSubmit: (values: ItemSaveValues, folderIds: string[]) => Promise<unknown>;
   /** SAVE-012 이미 저장한 링크면 기존 아이템 상세로 보낸다. */
@@ -46,6 +48,7 @@ export function ItemSavePage({
   visible,
   initialValues,
   hasExtractionFailed,
+  entryPoint,
   onRequestClose,
   onSubmit,
   onOpenDuplicate,
@@ -58,6 +61,8 @@ export function ItemSavePage({
   const [overlay, setOverlay] = useState<ItemInfoOverlay>(null);
   const [isExitOpen, setExitOpen] = useState(false);
   const [isFolderOpen, setFolderOpen] = useState(false);
+  // 폴더 선택까지 갔다가 돌아와 나가도 마지막으로 도달한 단계로 집계한다.
+  const hasReachedFolderRef = useRef(false);
   const [duplicateId, setDuplicateId] = useState<string | null>(null);
   const [isChecking, setChecking] = useState(false);
   // 상태는 다시 그린 뒤에야 버튼을 막아, 그 사이 들어온 연타는 ref로 막는다.
@@ -93,8 +98,17 @@ export function ItemSavePage({
     onRequestClose();
   }
 
+  // ISS-146 저장하지 않고 나간 단계.
+  function abandon() {
+    trackEvent("product_add_abandon", {
+      last_step: hasReachedFolderRef.current ? "folder_select" : "edit",
+      entry_point: entryPoint,
+    });
+    close();
+  }
+
   function requestClose() {
-    if (!isDirty) return close();
+    if (!isDirty) return abandon();
     setOverlay(null);
     setExitOpen(true);
   }
@@ -121,7 +135,10 @@ export function ItemSavePage({
     setChecking(false);
     if (productId) setDuplicateId(productId);
     else if (!folderResult.data) setToast(TOAST_MESSAGES.SYS_001);
-    else setFolderOpen(true);
+    else {
+      hasReachedFolderRef.current = true;
+      setFolderOpen(true);
+    }
   }
 
   return (
@@ -197,6 +214,7 @@ export function ItemSavePage({
         secondaryAction={{
           label: "괜찮아요",
           onPress: () => {
+            trackEvent("already_saved_notice", { action: "dismiss", entry_point: entryPoint });
             setDuplicateId(null);
             close();
           },
@@ -206,6 +224,7 @@ export function ItemSavePage({
           onPress: () => {
             if (!duplicateId || isOpeningDuplicateRef.current) return;
             isOpeningDuplicateRef.current = true;
+            trackEvent("already_saved_notice", { action: "confirm", entry_point: entryPoint });
             onOpenDuplicate(duplicateId);
             setDuplicateId(null);
           },
@@ -222,7 +241,7 @@ export function ItemSavePage({
           label: "나가기",
           onPress: () => {
             setExitOpen(false);
-            close();
+            abandon();
           },
         }}
         onRequestClose={() => setExitOpen(false)}

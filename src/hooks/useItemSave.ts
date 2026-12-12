@@ -3,11 +3,13 @@ import { useCallback, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
 
 import { folderKeys } from "@/api/folders";
-import { productKeys, saveProduct } from "@/api/products";
+import { findProductIdByUrl, productKeys, saveProduct } from "@/api/products";
 import { markLinkHandled } from "@/hooks/useDetectedLink";
 import { trackEvent, type EntryPoint } from "@/lib/analytics";
+import { extractResult, type PageReadFailure } from "@/screens/save/domain/extractResult";
 import { normalizeProductPage } from "@/screens/save/domain/normalizeProductPage";
 import type { ProductPageRaw } from "@/screens/save/domain/productPageScript";
+import { isUnreadableProductUrl } from "@/screens/save/domain/productPageUrl";
 import type { ItemSaveValues } from "@/types/wish-item";
 
 export const EMPTY_ITEM_SAVE_VALUES: ItemSaveValues = {
@@ -20,6 +22,15 @@ export const EMPTY_ITEM_SAVE_VALUES: ItemSaveValues = {
 };
 
 type Loaded = { values: ItemSaveValues; hasFailed: boolean };
+
+/** ISS-146 이미 저장한 상품 안내로 끝나는 경우는 보내지 않는다. 저장 화면과 같은 링크로 미리 확인한다. */
+function reportExtractResult(loaded: Loaded, result: ReturnType<typeof extractResult>) {
+  const report = () => trackEvent("product_extract_result", result);
+  void findProductIdByUrl(loaded.values.sourceUrl).then(
+    (existingId) => existingId === null && report(),
+    report,
+  );
+}
 
 /**
  * 링크를 받아 아이템 정보를 불러오고 저장 시트를 띄운다. ALL 탭의 아이템 추가와 클립보드
@@ -37,23 +48,43 @@ export function useItemSave() {
 
   const [readingUrl, setReadingUrl] = useState<string | null>(null);
   const entryPoint = useRef<EntryPoint>("direct");
+  // 화면에 넘길 진입 경로. ref는 렌더 중에 읽을 수 없어 따로 둔다.
+  const [startedFrom, setStartedFrom] = useState<EntryPoint>("direct");
+  const startedAt = useRef(0);
 
   const start = useCallback((sourceUrl: string, from: EntryPoint = "direct") => {
     // 링크 입력 시트로 직접 넣은 링크를 클립보드에서 다시 묻지 않는다.
     markLinkHandled(sourceUrl);
     entryPoint.current = from;
+    setStartedFrom(from);
+    startedAt.current = Date.now();
     trackEvent("product_add_start", { entry_point: from });
+    // SAVE-007 읽을 수 없는 링크는 페이지를 열지 않는다. 로딩 창이 뜨기 전에 닫히면 iOS가 닫힘을 알리지 않아
+    // 시트가 열리지 않으므로 로딩 없이 바로 직접 입력으로 연다.
+    if (isUnreadableProductUrl(sourceUrl)) {
+      const next: Loaded = {
+        values: { ...EMPTY_ITEM_SAVE_VALUES, sourceUrl },
+        hasFailed: true,
+      };
+      reportExtractResult(next, extractResult(sourceUrl, null, "UNSUPPORTED_SITE", next, 0));
+      setLoaded(next);
+      return;
+    }
     setLoading(true);
     setReadingUrl(sourceUrl);
   }, []);
 
   const finishReading = useCallback(
-    (raw: ProductPageRaw | null) => {
+    (raw: ProductPageRaw | null, failure?: PageReadFailure) => {
       if (readingUrl === null) return;
       // 페이지를 못 열면 링크만 남기고 사용자가 직접 채우게 한다(SAVE-007).
       const next: Loaded = raw
         ? normalizeProductPage(raw, readingUrl)
         : { values: { ...EMPTY_ITEM_SAVE_VALUES, sourceUrl: readingUrl }, hasFailed: true };
+      reportExtractResult(
+        next,
+        extractResult(readingUrl, raw, failure, next, Date.now() - startedAt.current),
+      );
       setReadingUrl(null);
       setLoading(false);
       if (Platform.OS === "ios") setWaiting(next);
@@ -85,7 +116,7 @@ export function useItemSave() {
   const queryClient = useQueryClient();
   const save = useMutation({
     mutationFn: ({ values, folderIds }: { values: ItemSaveValues; folderIds: string[] }) =>
-      saveProduct(values, folderIds),
+      saveProduct(values, folderIds, entryPoint.current),
     onSuccess: ({ isDuplicate }) => {
       if (isDuplicate) return;
       trackEvent("product_add_complete", { entry_point: entryPoint.current });
@@ -105,6 +136,8 @@ export function useItemSave() {
     isLoading,
     values: loaded?.values ?? null,
     hasFailed: loaded?.hasFailed ?? false,
+    // 로그인 뒤 이어 저장하는 공유 링크도 처음 진입 경로(share)로 집계한다.
+    entryPoint: startedFrom,
     // 불러오는 중과 시트가 뜨기 직전에도 다른 창이 끼어들면 안 된다.
     isBusy: isLoading || waiting !== null || loaded !== null,
     start,

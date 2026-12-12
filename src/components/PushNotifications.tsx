@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { Platform } from "react-native";
 
 import { useAuth } from "@/contexts/AuthContext";
+import { noteAppOpenSource, notePushOpenChecked } from "@/lib/appOpen";
 import { notificationKeys } from "@/screens/notification/api/notifications";
 
 /** 콜드 스타트와 실행 중 알림 선택을 같은 경로로 처리한다. 외부 URL은 이동 대상으로 받지 않는다. */
@@ -32,6 +33,7 @@ export function PushNotifications() {
       const request = response.notification.request;
       if (lastHandled.current === request.identifier) return;
       lastHandled.current = request.identifier;
+      noteAppOpenSource("push");
       void Notifications.clearLastNotificationResponseAsync().catch(() => {});
       const data = request.content.data ?? {};
       // 다른 계정으로 도착한 알림은 계정 전환 뒤 상세를 열지 않는다.
@@ -60,7 +62,8 @@ export function PushNotifications() {
       .then((response) => {
         if (response) handle(response);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(notePushOpenChecked);
     return () => {
       isActive = false;
       Notifications.setNotificationHandler(null);

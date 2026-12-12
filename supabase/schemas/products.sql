@@ -16,6 +16,8 @@ create table public.products (
   wish_level public.wish_level,
   -- CSV로 가져온 상품은 원래 등록일을 넣는다.
   saved_at timestamptz not null default now(),
+  -- ISS-146 저장 출처. 컬럼 추가 전 상품과 이전 버전 앱이 저장한 상품은 null이고 분석에는 unknown으로 보낸다.
+  source text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint products_id_user_id_key unique (id, user_id),
@@ -24,7 +26,8 @@ create table public.products (
   -- 상품명·브랜드는 명세가 NFC 정규화 후 문자 수라 char_length로 센다.
   constraint products_name_length check (char_length(name) between 1 and 100),
   constraint products_brand_length check (char_length(brand) between 1 and 30),
-  constraint products_price_non_negative check (price >= 0)
+  constraint products_price_non_negative check (price >= 0),
+  constraint products_source_check check (source in ('direct', 'share', 'community', 'import'))
 );
 
 create index products_user_id_saved_at_idx on public.products (user_id, saved_at desc, id desc);
@@ -211,7 +214,8 @@ create or replace function private.save_product(
   product_image_url text default null,
   product_wish_level public.wish_level default null,
   folder_ids bigint[] default null,
-  product_restriction_labels text[] default '{}'
+  product_restriction_labels text[] default '{}',
+  product_source text default null
 )
 returns table (product_id bigint, is_duplicate boolean)
 language plpgsql
@@ -250,7 +254,7 @@ begin
     where f.id = any (coalesce(folder_ids, '{}')) and f.user_id = current_user_id and f.kind = 'owned'
   );
 
-  insert into public.products (user_id, url, name, brand, price, image_url, image_checked_at, wish_level, restriction_labels)
+  insert into public.products (user_id, url, name, brand, price, image_url, image_checked_at, wish_level, restriction_labels, source)
   values (
     current_user_id,
     product_url,
@@ -260,7 +264,8 @@ begin
     product_image_url,
     now(),
     case when is_owned then null else product_wish_level end,
-    coalesce(product_restriction_labels, '{}')
+    coalesce(product_restriction_labels, '{}'),
+    product_source
   )
   on conflict on constraint products_user_id_url_key do nothing
   returning id into saved_id;
@@ -340,7 +345,8 @@ create or replace function public.save_product(
   product_image_url text default null,
   product_wish_level public.wish_level default null,
   folder_ids bigint[] default null,
-  product_restriction_labels text[] default '{}'
+  product_restriction_labels text[] default '{}',
+  product_source text default null
 )
 returns table (product_id bigint, is_duplicate boolean)
 language sql
@@ -355,7 +361,8 @@ as $$
     product_image_url,
     product_wish_level,
     folder_ids,
-    product_restriction_labels
+    product_restriction_labels,
+    product_source
   );
 $$;
 
@@ -714,14 +721,14 @@ revoke execute on function private.touch_folder_last_added() from public, anon, 
 revoke execute on function private.reject_owned_product_wish_level() from public, anon, authenticated;
 revoke execute on function private.reject_wish_level_in_owned_folder() from public, anon, authenticated;
 revoke execute on function private.product_input_error(text, text, text, integer) from public, anon, authenticated;
-revoke execute on function private.save_product(text, text, text, integer, text, public.wish_level, bigint[], text[]) from public, anon;
+revoke execute on function private.save_product(text, text, text, integer, text, public.wish_level, bigint[], text[], text) from public, anon;
 revoke execute on function private.set_owned(bigint, boolean, boolean, public.wish_level) from public, anon;
 revoke execute on function private.set_product_folders(bigint, bigint[]) from public, anon;
 grant execute on function private.set_product_folders(bigint, bigint[]) to authenticated;
-grant execute on function private.save_product(text, text, text, integer, text, public.wish_level, bigint[], text[]) to authenticated;
+grant execute on function private.save_product(text, text, text, integer, text, public.wish_level, bigint[], text[], text) to authenticated;
 grant execute on function private.set_owned(bigint, boolean, boolean, public.wish_level) to authenticated;
 
-revoke execute on function public.save_product(text, text, text, integer, text, public.wish_level, bigint[], text[]) from public, anon;
+revoke execute on function public.save_product(text, text, text, integer, text, public.wish_level, bigint[], text[], text) from public, anon;
 revoke execute on function public.set_owned(bigint, boolean, boolean, public.wish_level) from public, anon;
 revoke execute on function public.set_product_folders(bigint, bigint[]) from public, anon;
 grant execute on function public.set_product_folders(bigint, bigint[]) to authenticated;
@@ -739,7 +746,7 @@ grant execute on function private.move_products_to_folder(bigint[], bigint, bigi
   public.remove_products_from_folder(bigint[], bigint) to authenticated;
 revoke execute on function public.delete_products(bigint[]) from public, anon, service_role;
 grant execute on function public.delete_products(bigint[]) to authenticated;
-grant execute on function public.save_product(text, text, text, integer, text, public.wish_level, bigint[], text[]) to authenticated;
+grant execute on function public.save_product(text, text, text, integer, text, public.wish_level, bigint[], text[], text) to authenticated;
 grant execute on function public.set_owned(bigint, boolean, boolean, public.wish_level) to authenticated;
 
 alter table public.products enable row level security;

@@ -84,11 +84,17 @@ export function ItemDetailScreen() {
   const sentViewId = useRef<string | null>(null);
   // 상세를 새로 열 때만 1회 보낸다. 수정 시트·백그라운드 복귀 뒤 다시 조회해도 같은 화면에서는 보내지 않는다.
   // 추천 상품처럼 entry_point가 정해지지 않은 경로로 연 상세는 보내지 않는다.
+  const viewedSource = product.data?.source;
   useEffect(() => {
-    if (!viewedId || sentViewId.current === viewedId || !isEntryPoint(from)) return;
+    if (!viewedId || !viewedSource || sentViewId.current === viewedId || !isEntryPoint(from))
+      return;
     sentViewId.current = viewedId;
-    trackEvent("saved_product_view", { product_id: viewedId, entry_point: from });
-  }, [viewedId, from]);
+    trackEvent("saved_product_view", {
+      product_id: viewedId,
+      entry_point: from,
+      product_source: viewedSource,
+    });
+  }, [viewedId, viewedSource, from]);
   const counts = useProductCounts();
   const updateProduct = useUpdateProduct(id);
   const item = product.data?.values;

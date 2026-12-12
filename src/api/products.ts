@@ -122,8 +122,16 @@ export async function fetchExistingProductIds(ids: readonly string[]) {
   return existingIds;
 }
 
+/** ISS-146 저장 출처. 출처 컬럼 추가 전 상품과 이전 버전 앱이 저장한 상품은 unknown이다. */
+export type ProductSource = "direct" | "share" | "community" | "import";
+
 /** needsImage는 이미지를 아직 읽지 않은 CSV 상품이다. 상세 화면을 열면 이미지를 읽는다. */
-export type ProductDetail = { values: ItemSaveValues; isOwned: boolean; needsImage: boolean };
+export type ProductDetail = {
+  values: ItemSaveValues;
+  isOwned: boolean;
+  needsImage: boolean;
+  source: ProductSource | "unknown";
+};
 
 export async function fetchProductMemo(id: string): Promise<string | null> {
   const { data, error } = await supabase.rpc("get_product_memo", {
@@ -152,7 +160,7 @@ export async function fetchProduct(id: string): Promise<ProductDetail> {
   const { data, error } = await supabase
     .from("products")
     .select(
-      "name, brand, price, url, image_url, image_checked_at, wish_level, restriction_labels, product_folders(folders(kind))",
+      "name, brand, price, url, image_url, image_checked_at, wish_level, restriction_labels, source, product_folders(folders(kind))",
     )
     .eq("id", Number(id))
     .single();
@@ -160,8 +168,10 @@ export async function fetchProduct(id: string): Promise<ProductDetail> {
   const row = data as Omit<ProductRow, "id"> & {
     wish_level: WishLevelKey | null;
     restriction_labels: string[];
+    source: ProductSource | null;
   };
   return {
+    source: row.source ?? "unknown",
     isOwned: row.product_folders.some((relation) => relation.folders?.kind === "owned"),
     needsImage: needsImage(row),
     values: {
@@ -183,7 +193,11 @@ function toPrice(price: string) {
 }
 
 /** SAVE-012·013 같은 링크가 이미 있으면 저장하지 않고 기존 상품 id를 돌려받는다. */
-export async function saveProduct(values: ItemSaveValues, folderIds: readonly string[] = []) {
+export async function saveProduct(
+  values: ItemSaveValues,
+  folderIds: readonly string[] = [],
+  source?: ProductSource,
+) {
   const price = toPrice(values.price);
   const { data, error, status } = await supabase.rpc("save_product", {
     product_url: values.sourceUrl,
@@ -196,6 +210,7 @@ export async function saveProduct(values: ItemSaveValues, folderIds: readonly st
     ...(values.restrictionLabels?.length && {
       product_restriction_labels: values.restrictionLabels,
     }),
+    ...(source && { product_source: source }),
   });
   if (error) {
     // SDK는 응답을 못 받은 fetch 실패를 status 0으로 반환한다. 기기별 오류 문구에 의존하지 않는다.

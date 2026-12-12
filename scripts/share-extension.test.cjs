@@ -255,10 +255,36 @@ test("이미 저장한 링크는 저장하지 않고 안내하며, 확인하면 
   await find(await run(LINK), "ItemEditSheet").props.onSubmit(VALUES);
   assert.deepEqual(calls.saves, []);
   const { duplicate } = find(render(LINK), "ItemEditSheet").props;
+  analyticsEvents.length = 0;
+  // 공유 확장이 닫히기 전에 안내 선택 이벤트를 보낸다. 보내는 동안 다른 버튼을 눌러도 첫 선택만 처리한다.
   duplicate.onConfirm();
-  assert.deepEqual(calls.opened, ["items/42"]);
   duplicate.onDismiss();
-  assert.equal(calls.closed, 1, "괜찮아요는 공유를 닫는다");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(calls.opened, ["items/42"]);
+  assert.equal(calls.closed, 0, "확인을 누른 뒤의 괜찮아요는 무시한다");
+  assert.deepEqual(JSON.parse(JSON.stringify(analyticsEvents)), [
+    ["already_saved_notice", { action: "confirm", entry_point: "share" }],
+  ]);
+
+  const other = loadShareSave({ session: { user: { id: "u" } }, existingId: "42" });
+  await other.find(await other.run(LINK), "ItemEditSheet").props.onSubmit(VALUES);
+  analyticsEvents.length = 0;
+  other.find(other.render(LINK), "ItemEditSheet").props.duplicate.onDismiss();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(other.calls.closed, 1, "괜찮아요는 공유를 닫는다");
+  assert.deepEqual(JSON.parse(JSON.stringify(analyticsEvents)), [
+    ["already_saved_notice", { action: "dismiss", entry_point: "share" }],
+  ]);
+
+  const editing = loadShareSave({ session: { user: { id: "u" } } });
+  await editing.run(LINK);
+  analyticsEvents.length = 0;
+  editing.find(editing.render(LINK), "ItemEditSheet").props.onRequestClose();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(JSON.parse(JSON.stringify(analyticsEvents)), [
+    ["product_add_abandon", { last_step: "edit", entry_point: "share" }],
+  ]);
+  assert.equal(editing.calls.closed, 1, "정보 수정에서 닫으면 이벤트를 보낸 뒤 닫는다");
 });
 
 test("폴더를 고르는 사이 같은 링크가 저장됐으면 폴더 선택을 닫고 중복 안내를 띄운다", async () => {

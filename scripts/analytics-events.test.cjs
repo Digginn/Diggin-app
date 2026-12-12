@@ -56,16 +56,16 @@ test("저장 시작 경로를 완료 이벤트까지 이어 보내고 중복 저
       useState: (initial) => [initial, () => {}],
       useCallback: (callback) => callback,
       useRef: (() => {
-        const ref = { current: undefined };
-        return (initial) => {
-          ref.current ??= initial;
-          return ref;
-        };
+        const refs = [];
+        let index = 0;
+        return (initial) => (refs[index++] ??= { current: initial });
       })(),
     },
     "react-native": { AppState: {}, Platform: { OS: "android" } },
     "@/hooks/useDetectedLink": { markLinkHandled: () => {} },
     "@/screens/save/domain/normalizeProductPage": {},
+    "@/screens/save/domain/extractResult": {},
+    "@/screens/save/domain/productPageUrl": { isUnreadableProductUrl: () => false },
   });
   const itemSave = exports.useItemSave();
   itemSave.start("https://shop.test/a", "share");
@@ -379,4 +379,162 @@ test("이전 계정의 늦은 동의 저장 응답은 분석을 켜거나 사용
     !switched.instances[0].calls.some(([name, value]) => name === "setUserId" && value === "A"),
     "B로 바뀐 뒤 A의 응답이 사용자를 A로 바꾸지 않는다",
   );
+});
+
+test("링크 불러오기 결과는 성공·일부·실패와 이유, www.·m.을 뗀 도메인을 보낸다(ISS-146)", () => {
+  const normalize = load("src/screens/save/domain/normalizeProductPage.ts", {
+    "unicode-segmenter/grapheme": require("unicode-segmenter/grapheme"),
+    "./productPageScript": { APP_LINK_HOST: /(^|\.)(airbridge\.io|abr\.ge)$/i },
+    "./productPageUrl": { toMobileSmartStoreUrl: (url) => url },
+    "./restrictedProduct": {
+      isRestrictedProduct: () => false,
+      normalizeRestrictionLabels: (l) => l,
+    },
+  });
+  const { extractResult, productDomain } = load("src/screens/save/domain/extractResult.ts", {
+    "./normalizeProductPage": normalize,
+  });
+  const values = (extra) => ({
+    name: "코트",
+    price: "1000",
+    thumbnailUrl: "https://i/1",
+    ...extra,
+  });
+  const raw = (finalUrl) => ({ finalUrl, og: {} });
+  assert.equal(productDomain("https://www.musinsa.com/products/1?x=1"), "musinsa.com");
+  assert.equal(productDomain("https://m.29cm.co.kr/a"), "29cm.co.kr");
+  assert.equal(productDomain("https://smartstore.naver.com/a/products/1"), "smartstore.naver.com");
+  assert.equal(
+    productDomain("https://alice@example.test/product"),
+    "example.test",
+    "사용자 정보는 보내지 않는다",
+  );
+  assert.equal(productDomain("https://a:b@www.shop.com:8443/p"), "shop.com");
+  const plain = (value) => JSON.parse(JSON.stringify(value));
+  assert.deepEqual(
+    plain(
+      extractResult(
+        "https://link.test/a",
+        raw("https://www.shop.com/p/1"),
+        undefined,
+        { values: values(), hasFailed: false },
+        120,
+      ),
+    ),
+    { domain: "shop.com", duration_ms: 120, result: "success" },
+  );
+  assert.equal(
+    extractResult(
+      "https://a.com",
+      raw("https://a.com/p"),
+      undefined,
+      { values: values({ price: "" }), hasFailed: false },
+      1,
+    ).result,
+    "partial",
+    "상품명은 있고 가격이 없으면 일부 성공이다",
+  );
+  assert.equal(
+    extractResult(
+      "https://a.com",
+      raw("https://a.com/p"),
+      undefined,
+      { values: values({ thumbnailUrl: null }), hasFailed: false },
+      1,
+    ).result,
+    "partial",
+  );
+  const failed = (sourceUrl, page, failure) =>
+    plain(extractResult(sourceUrl, page, failure, { values: values(), hasFailed: true }, 5));
+  assert.deepEqual(failed("https://naver.me/x", null, "TIMEOUT"), {
+    domain: "naver.me",
+    duration_ms: 5,
+    result: "fail",
+    fail_reason: "TIMEOUT",
+  });
+  assert.equal(failed("https://a.com", null, "BLOCKED").fail_reason, "BLOCKED");
+  assert.equal(failed("https://a.com", null, undefined).fail_reason, "UNKNOWN");
+  assert.equal(
+    failed("https://abr.ge/x", raw("https://go.abr.ge/x"), undefined).fail_reason,
+    "UNSUPPORTED_SITE",
+  );
+  assert.equal(
+    failed("https://a.com", raw("https://a.com/login"), undefined).fail_reason,
+    "UNKNOWN",
+  );
+  assert.equal(
+    failed("https://shop.com/p/1", raw("https://nid.naver.com/login"), undefined).domain,
+    "shop.com",
+    "로그인 페이지로 넘어가 실패해도 원래 쇼핑몰 도메인으로 센다",
+  );
+});
+
+test("동의 확인 전에 열린 app_open은 SDK가 켜질 때 보내고, 동의하지 않으면 버린다(ISS-146)", async () => {
+  const agreed = loadAnalytics();
+  agreed.analytics.trackAppOpen({ launch_type: "cold", source: "direct" });
+  assert.equal(agreed.instances.length, 0);
+  await agreed.analytics.syncAnalyticsConsent("u1");
+  assert.deepEqual(
+    agreed.instances[0].calls.filter(([call]) => call === "track"),
+    [["track", "app_open"]],
+  );
+  agreed.analytics.trackAppOpen({ launch_type: "warm", source: "push" });
+  assert.equal(agreed.instances[0].calls.filter(([call]) => call === "track").length, 2);
+
+  const declined = loadAnalytics({ consent: { usage_analysis: false, overseas_transfer: true } });
+  declined.analytics.trackAppOpen({ launch_type: "cold", source: "direct" });
+  await declined.analytics.syncAnalyticsConsent("u1");
+  declined.analytics.applyAnalyticsConsent("u1", { usage_analysis: true, overseas_transfer: true });
+  assert.deepEqual(
+    declined.instances[0].calls.filter(([call]) => call === "track"),
+    [],
+    "동의하지 않은 때의 실행은 나중에 동의해도 보내지 않는다",
+  );
+  // 동의 확인이 먼저 끝난 뒤(동의 안 함) 기록된 실행도 들고 있지 않는다.
+  const late = loadAnalytics({ consent: { usage_analysis: false, overseas_transfer: false } });
+  await late.analytics.syncAnalyticsConsent("u1");
+  late.analytics.trackAppOpen({ launch_type: "cold", source: "direct" });
+  late.analytics.applyAnalyticsConsent("u1", { usage_analysis: true, overseas_transfer: true });
+  assert.deepEqual(
+    late.instances[0].calls.filter(([call]) => call === "track"),
+    [],
+  );
+});
+
+test("네이버 가격비교 링크는 로딩 없이 바로 직접 입력을 열고 UNSUPPORTED_SITE로 보낸다(SAVE-007)", async () => {
+  const React = require("react");
+  const loadedStates = [];
+  const loadingStates = [];
+  const { exports, events } = setup("src/hooks/useItemSave.ts", {
+    "react": {
+      ...React,
+      useState: (initial) => {
+        const calls = (useStateCalls = (useStateCalls ?? 0) + 1);
+        const sink = calls === 1 ? loadingStates : calls === 2 ? loadedStates : [];
+        return [initial, (value) => sink.push(value)];
+      },
+      useCallback: (callback) => callback,
+      useRef: (initial) => ({ current: initial }),
+    },
+    "react-native": { AppState: {}, Platform: { OS: "ios" } },
+    "@/hooks/useDetectedLink": { markLinkHandled: () => {} },
+    "@/api/products": { productKeys: { all: ["products"] }, findProductIdByUrl: async () => null },
+    "@/screens/save/domain/normalizeProductPage": {},
+    "@/screens/save/domain/extractResult": {
+      extractResult: (_url, _raw, failure) => ({ result: "fail", fail_reason: failure }),
+    },
+    "@/screens/save/domain/productPageUrl": {
+      isUnreadableProductUrl: (url) => url.startsWith("https://search.shopping.naver.com/catalog/"),
+    },
+  });
+  let useStateCalls = 0;
+  exports.useItemSave().start("https://search.shopping.naver.com/catalog/62203521348?query=x");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(loadingStates, [], "로딩 창을 띄우지 않는다");
+  assert.equal(loadedStates[0].hasFailed, true);
+  assert.equal(loadedStates[0].values.sourceUrl.startsWith("https://search.shopping"), true);
+  assert.deepEqual(JSON.parse(JSON.stringify(events.at(-1))), [
+    "product_extract_result",
+    { result: "fail", fail_reason: "UNSUPPORTED_SITE" },
+  ]);
 });

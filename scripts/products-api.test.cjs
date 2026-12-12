@@ -186,6 +186,8 @@ test("저장은 빈 가격·이미지·위시레벨을 보내지 않아 null로 
     ["신발", "전체이용가"],
     "추출한 카테고리·연령 표시를 서버 검사에 전달한다",
   );
+  await api.saveProduct(values, [], "share");
+  assert.equal(calls[3].args.product_source, "share", "ISS-146 저장 경로를 출처로 보낸다");
 });
 
 test("같은 링크면 저장하지 않았다는 표시와 기존 상품 id를 돌려준다(SAVE-012)", async () => {
