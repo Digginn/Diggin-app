@@ -48,8 +48,10 @@ export function startAppOpenTracking() {
   reportCold();
   let backgroundAt: number | null = null;
   AppState.addEventListener("change", (state) => {
-    if (state === "background") backgroundAt = Date.now();
-    else if (state === "active" && backgroundAt !== null) {
+    if (state === "background") {
+      backgroundAt = Date.now();
+      pendingCold?.();
+    } else if (state === "active" && backgroundAt !== null) {
       const openedAt = Date.now();
       if (openedAt - backgroundAt > WARM_AFTER_MS) {
         setTimeout(() => send("warm", openedAt), SOURCE_SETTLE_MS);

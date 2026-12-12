@@ -37,7 +37,9 @@ test("app_open은 실행 시 cold, 5분 넘게 백그라운드에 있다 돌아�
   const { app, events, change } = setup(t);
   app.startAppOpenTracking();
   app.startAppOpenTracking();
+  change("inactive");
   t.mock.timers.tick(1200);
+  change("active");
   assert.equal(events.length, 0);
   app.noteAppOpenSource("push");
   assert.deepEqual(JSON.parse(JSON.stringify(events)), [{ launch_type: "cold", source: "push" }]);
@@ -66,6 +68,34 @@ test("app_open은 실행 시 cold, 5분 넘게 백그라운드에 있다 돌아�
     launch_type: "warm",
     source: "direct",
   });
+});
+
+test("직접 실행 2초 뒤 백그라운드로 가고 3초에 푸시로 복귀하면 cold/direct만 기록한다", (t) => {
+  const { app, events, change } = setup(t);
+  app.startAppOpenTracking();
+  t.mock.timers.tick(2000);
+  change("background");
+  assert.deepEqual(JSON.parse(JSON.stringify(events)), [{ launch_type: "cold", source: "direct" }]);
+
+  t.mock.timers.tick(1000);
+  change("active");
+  app.noteAppOpenSource("push");
+  t.mock.timers.tick(5000);
+  assert.equal(events.length, 1);
+});
+
+test("직접 실행 뒤 5분 넘게 백그라운드에 있으면 복귀 푸시는 warm/push로 기록한다", (t) => {
+  const { app, events, change } = setup(t);
+  app.startAppOpenTracking();
+  change("background");
+  t.mock.timers.tick(5 * 60 * 1000 + 1);
+  app.noteAppOpenSource("push");
+  change("active");
+  t.mock.timers.tick(1000);
+  assert.deepEqual(JSON.parse(JSON.stringify(events)), [
+    { launch_type: "cold", source: "direct" },
+    { launch_type: "warm", source: "push" },
+  ]);
 });
 
 test("출처가 없으면 5초에 direct를 한 번만 보내고 이후 알림으로 다시 보내지 않는다", (t) => {
