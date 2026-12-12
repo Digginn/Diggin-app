@@ -103,6 +103,14 @@ PR #265의 `20261202135859_folder_detail_bulk_move_remove.sql`이 먼저 배포�
 
 CI의 `python3 scripts/validate_csv_migration_recovery.py --folder-name`은 두 원본 파일을 제외한 PR #265 이력을 임시 DB에 재현한다. 그 상태에서 원본 SQL을 실제 배포 스크립트로 복구하고 전체 pgTAP·lint·Advisors를 검증한다. CI 통과 후 사용자 지시에 따라 복구 PR #268을 팀원 승인 없이 병합한다. 새 develop 배포에서 두 버전의 적용을 확인한다.
 
+### PR #277의 메모 마이그레이션 누락 복구
+
+PR #274의 `20261210050109_bulk_delete_limit.sql`이 먼저 적용되어 `20261209130557_product_memos.sql`이 과거 순서의 미적용 파일로 남았다. 공유 개발 배포에서만 `--allow-product-memo-recovery`를 사용한다. 배포 스크립트는 선행 버전이 적용됐고 메모 원본의 정규화된 SHA-256이 일치하는 경우에 한해 누락된 버전을 적용한다.
+
+CI의 `python3 scripts/validate_csv_migration_recovery.py --product-memos`는 실패 당시 순서를 임시 DB에서 재현한다. 메모 원본을 복구하고 `20261210054916_product_memo_byte_limit.sql`을 정상 순서로 적용한 뒤 전체 pgTAP·lint·Advisors를 검증한다. 새 develop 배포가 끝나면 두 버전의 원격 이력을 확인한다.
+
+사용자 지시에 따라 복구 PR #284의 팀원 승인 예외는 해당 PR과 브랜치의 develop 병합 커밋에 한해 적용한다. CI가 통과한 병합의 새 배포 실행으로 복구한다.
+
 ## 실패했을 때
 
 1. 저장소 Actions → 해당 실행 → 실패한 단계를 확인한다. 설정 값이 없으면 Environment에 등록한다.

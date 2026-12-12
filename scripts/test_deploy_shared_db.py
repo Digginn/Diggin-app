@@ -30,8 +30,12 @@ class DeploymentTests(unittest.TestCase):
         self.csv = {name.split("_")[0] for name in CSV_RECOVERY}
         self.remote = self.local - self.csv
 
-    def plan(self, remote=None):
-        return deployment_plan(self.directory, history(self.local, self.remote if remote is None else remote))
+    def plan(self, remote=None, *, allow_product_memo_recovery=False):
+        return deployment_plan(
+            self.directory,
+            history(self.local, self.remote if remote is None else remote),
+            allow_product_memo_recovery=allow_product_memo_recovery,
+        )
 
     def test_known_csv_gaps_require_include_all(self):
         pending, include_all = self.plan()
@@ -162,6 +166,40 @@ class DeploymentTests(unittest.TestCase):
         self.local.add(self.future_version)
         with self.assertRaisesRegex(ValueError, "already deployed bulk folder add"):
             self.plan(self.local - {"20261129060137", "20261130150035"})
+
+    def test_bulk_delete_first_recovers_product_memos_and_preserves_byte_limit_order(self):
+        pending = [
+            "20261209130557_product_memos.sql",
+            "20261210054916_product_memo_byte_limit.sql",
+        ]
+        remote = {version for version in self.local if version <= "20261210050109"}
+        remote.remove("20261209130557")
+        expected = pending + sorted(
+            path.name for path in self.directory.glob("*.sql")
+            if path.name.split("_")[0] > "20261210054916"
+        )
+        self.assertEqual(self.plan(remote, allow_product_memo_recovery=True), (expected, True))
+        self.assertEqual(self.plan(remote | {"20261209130557"}), (expected[1:], False))
+
+    def test_product_memo_recovery_requires_explicit_opt_in(self):
+        with self.assertRaisesRegex(ValueError, "Unreviewed out-of-order.*product_memos"):
+            self.plan(self.local - {"20261209130557"})
+
+    def test_modified_product_memo_migration_is_rejected(self):
+        with (self.directory / "20261209130557_product_memos.sql").open("a", encoding="utf-8") as file:
+            file.write("\nselect 1;\n")
+        with self.assertRaisesRegex(ValueError, "Unreviewed out-of-order.*product_memos"):
+            self.plan(self.local - {"20261209130557"}, allow_product_memo_recovery=True)
+
+    def test_bulk_delete_baseline_is_required_for_product_memo_recovery(self):
+        remote = self.local - {"20261209130557", "20261210050109"}
+        with self.assertRaisesRegex(ValueError, "already deployed bulk delete limit"):
+            self.plan(remote, allow_product_memo_recovery=True)
+
+    def test_product_memo_opt_in_does_not_allow_another_historical_gap(self):
+        remote = self.local - {"20261209130557", "20261203113310"}
+        with self.assertRaisesRegex(ValueError, "Unreviewed out-of-order.*20261203113310"):
+            self.plan(remote, allow_product_memo_recovery=True)
 
     def test_unknown_historical_gap_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "Unreviewed out-of-order"):
