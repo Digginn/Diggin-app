@@ -12,6 +12,8 @@ type TooltipProps = {
   onClose: () => void;
   arrowPosition?: TooltipArrowPosition;
   className?: string;
+  /** 문구에 줄바꿈을 넣은 넓은 말풍선(Figma ToolTip 최대 너비 340)에 쓴다. */
+  maxWidthClassName?: string;
 };
 
 const ARROW_WIDTH = 13.8564;
@@ -35,13 +37,19 @@ const arrowRotations: Partial<Record<TooltipArrowPosition, string>> = {
   bottom: "180deg",
 };
 
-export function Tooltip({ message, onClose, arrowPosition = "top", className }: TooltipProps) {
+export function Tooltip({
+  message,
+  onClose,
+  arrowPosition = "top",
+  className,
+  maxWidthClassName = "max-w-[193px]",
+}: TooltipProps) {
   const { Arrow, Close } = tooltipIcons[arrowPosition];
   const isAndroid = Platform.OS === "android";
 
   return (
     <View
-      className={`relative min-h-14 min-w-28 max-w-[193px] justify-center self-start px-8 ${isAndroid ? "py-4" : "py-[18px]"} ${className ?? ""}`}
+      className={`relative min-h-14 min-w-28 ${maxWidthClassName} justify-center self-start px-8 ${isAndroid ? "py-4" : "py-[18px]"} ${className ?? ""}`}
     >
       <View className="absolute inset-0 rounded-lg bg-gray-1000" pointerEvents="none" />
       <View

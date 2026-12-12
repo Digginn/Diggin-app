@@ -1,3 +1,4 @@
+import type { RefObject } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import BasketCheckedIcon from "@/assets/images/icon-basket-checked.svg";
@@ -14,14 +15,16 @@ type OwnedToggleProps = {
   hasHelp: boolean;
   isTooltipOpen: boolean;
   isDisabled?: boolean;
+  /** TUT-03 나의 소장템 안내가 바구니 아이콘 위치를 잰다(PDT-012). */
+  basketRef?: RefObject<View | null>;
   onToggle: () => void;
   onOpenTooltip: () => void;
   onCloseTooltip: () => void;
 };
 
-function Basket({ isOwned }: { isOwned: boolean }) {
+function Basket({ isOwned, basketRef }: { isOwned: boolean; basketRef?: RefObject<View | null> }) {
   return (
-    <View className="size-6 items-center justify-center">
+    <View ref={basketRef} collapsable={false} className="size-6 items-center justify-center">
       {isOwned ? <BasketCheckedIcon /> : <BasketIcon />}
     </View>
   );
@@ -33,6 +36,7 @@ export function OwnedToggle({
   hasHelp,
   isTooltipOpen,
   isDisabled = false,
+  basketRef,
   onToggle,
   onOpenTooltip,
   onCloseTooltip,
@@ -48,16 +52,16 @@ export function OwnedToggle({
     >
       {isOwned ? (
         <View className="flex-row items-center gap-1 rounded-full bg-gray-0 py-1 pl-2 pr-3">
-          <Basket isOwned />
+          <Basket isOwned basketRef={basketRef} />
           <Text className="text-gray-900 font-label-12-semibold">나의 소장템</Text>
         </View>
       ) : hasHelp ? (
         <View className="h-7 justify-center rounded-l-full bg-gray-0 pl-2 pr-1">
-          <Basket isOwned={false} />
+          <Basket isOwned={false} basketRef={basketRef} />
         </View>
       ) : (
         <View className="size-8 items-center justify-center rounded-full bg-gray-0">
-          <Basket isOwned={false} />
+          <Basket isOwned={false} basketRef={basketRef} />
         </View>
       )}
     </Pressable>

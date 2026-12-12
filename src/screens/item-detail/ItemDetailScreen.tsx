@@ -14,7 +14,7 @@ import { Button } from "@/components/Button";
 import { ErrorState } from "@/components/ErrorState";
 import { FallbackImg } from "@/components/FallbackImg";
 import { FirstVisitGuide } from "@/components/FirstVisitGuide";
-import { WISH_LEVEL_HINT } from "@/components/ItemInfoFields";
+import { WISH_LEVEL_HINT_WIDE } from "@/components/ItemInfoFields";
 import { LoadingDialog } from "@/components/Loading";
 import { ActionModal } from "@/components/modal";
 import { requestProductImageNow } from "@/components/ProductImageFiller";
@@ -82,6 +82,7 @@ export function ItemDetailScreen() {
   const showToast = useToast();
   const wishGuideRef = useRef<View>(null);
   const voteGuideRef = useRef<View>(null);
+  const basketGuideRef = useRef<View>(null);
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const product = useProduct(id);
   const memo = useProductMemo(id, product.isSuccess);
@@ -280,7 +281,7 @@ export function ItemDetailScreen() {
                       },
                     )
                   }
-                  hint={WISH_LEVEL_HINT}
+                  hint={WISH_LEVEL_HINT_WIDE}
                 />
               )}
             </View>
@@ -289,6 +290,7 @@ export function ItemDetailScreen() {
               hasHelp={ownedHelp.isVisible}
               isTooltipOpen={isOwnedTooltipOpen}
               isDisabled={setOwned.isPending}
+              basketRef={basketGuideRef}
               onToggle={toggleOwned}
               onOpenTooltip={() => setOwnedTooltipOpen(true)}
               onCloseTooltip={() => {
@@ -473,7 +475,7 @@ export function ItemDetailScreen() {
       {guide.isVisible && (
         <FirstVisitGuide
           kind="item-detail"
-          targets={{ wish: wishGuideRef, vote: voteGuideRef }}
+          targets={{ wish: wishGuideRef, vote: voteGuideRef, basket: basketGuideRef }}
           onClose={guide.dismiss}
         />
       )}
