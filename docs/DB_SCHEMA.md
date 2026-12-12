@@ -121,8 +121,8 @@ report_reason의 앞 4개는 `src/components/modal/ReportModal.tsx`의 사유 �
 - `set_owned(product_id, is_owned, keep_other_folders = true, new_wish_level?)`: 소장 추가 시 위시레벨을 비우고 나의 소장템에 담는다. `keep_other_folders = false`면 다른 폴더에서 뺀다(MSG-PDT-009). 해제할 때 `new_wish_level`을 안 넘기면 위시레벨 미선택(null)으로 둔다(10/17 결정, PDT-008 필수 여부는 PM 확인 중).
 - `set_product_folders(product_id, folder_ids)`: 폴더 관리 시트의 최종 선택을 한 트랜잭션으로 반영한다. 상품 행을 잠그고, 내 폴더가 아니면 `folder_not_found`로 아무것도 바꾸지 않는다. 나의 소장템이 바뀌면 `set_owned` 규칙을 따른다.
 - `add_products_to_folders(target_product_ids, folder_ids)`: ALL에서 선택한 아이템을 선택한 폴더에 한 번에 추가한다(#261). 기존 소속을 유지하고 이미 담긴 관계는 건너뛴다. 요청 전체를 검증해 내 상품이나 내 폴더가 아닌 항목이 하나라도 섞이면 전부 거부한다. 나의 소장템을 선택하면 위시레벨을 비운다.
-- `move_products_to_folder(target_product_ids, source_folder_id, target_folder_id, keep_other_folders?)`: 폴더 상세에서 선택한 아이템을 다른 폴더 1개로 옮긴다(#264, FLD-013). 원래 폴더에 남아 있는 상품만 옮기고(다른 기기에서 이미 빠진 상품은 건드리지 않음), 원래 폴더 관계만 지우고 다른 소속은 유지하며, 대상 폴더에 이미 있던 관계는 담은 시각을 유지한다. 같은 폴더로는 옮길 수 없고(`invalid_folder_selection`), 내 상품·폴더가 아니면 전부 거부한다. 나의 소장템으로 옮길 때 다른 일반 폴더에도 든 상품이 있는데 `keep_other_folders`가 없으면 `keep_other_folders_required`(P0001)로 되묻고, false면 일반 폴더에서도 뺀다. 위시레벨은 비우고, 나의 소장템에서 옮기면 소장 해제된다. 실제로 옮긴 개수를 돌려준다.
-- `remove_products_from_folder(target_product_ids, folder_id)`: 폴더 상세에서 선택한 아이템을 그 폴더에서만 뺀다(#264, FLD-014). 상품과 다른 폴더 소속은 유지하고, 나의 소장템이면 소장 해제되며 위시레벨은 비운 채로 둔다. 실제로 뺀 개수를 돌려준다. 한 번에 100개를 넘으면 `bulk_limit_exceeded`(22023)로 전체를 거절한다(#270, ISS-153).
+- `move_products_to_folder(target_product_ids, source_folder_id, target_folder_id, keep_other_folders?)`: 폴더 상세에서 선택한 아이템을 다른 폴더 1개로 옮긴다(#264, FLD-013). 원래 폴더에 남아 있는 상품만 옮기고(다른 기기에서 이미 빠진 상품은 건드리지 않음), 원래 폴더 관계만 지우고 다른 소속은 유지하며, 대상 폴더에 이미 있던 관계는 담은 시각을 유지한다. 같은 폴더로는 옮길 수 없고(`invalid_folder_selection`), 내 상품·폴더가 아니면 전부 거부한다. 나의 소장템으로 옮길 때 다른 일반 폴더에도 든 상품이 있는데 `keep_other_folders`가 없으면 `keep_other_folders_required`(P0001)로 되묻고, false면 일반 폴더에서도 뺀다. 위시레벨은 비우고(소장 직전 값은 owned_previous_wish_level에 남김), 나의 소장템에서 옮기면 소장 해제되며 위시레벨을 되돌린다. 실제로 옮긴 개수를 돌려준다.
+- `remove_products_from_folder(target_product_ids, folder_id)`: 폴더 상세에서 선택한 아이템을 그 폴더에서만 뺀다(#264, FLD-014). 상품과 다른 폴더 소속은 유지하고, 나의 소장템이면 소장 해제되며 위시레벨을 소장 직전 값으로 되돌린다(FLD-014 2026.12.09). 실제로 뺀 개수를 돌려준다. 한 번에 100개를 넘으면 `bulk_limit_exceeded`(22023)로 전체를 거절한다(#270, ISS-153).
 - `delete_products(target_product_ids)`: ALL·상품 상세·폴더 상세(ALL 탭 및 모든 폴더에서 삭제)에서 고른 본인 상품을 지운다(#270). `security invoker`라 기존 본인 상품 삭제 RLS를 그대로 쓴다. 이미 지워졌거나 다른 회원의 상품이 하나라도 섞이면 `product_not_found`(22023)로 전체를 되돌린다(ISS-152 전부 성공 또는 전부 미반영). 빈 선택·빈 ID는 `invalid_product_selection`, 100개 초과는 `bulk_limit_exceeded`(22023)로 거절하고 지운 개수를 돌려준다. 이전 앱 버전 호환을 위해 products 직접 delete 권한은 아직 남겨 두었다.
 - product_folders: 앱은 일반 폴더만 직접 담기(insert)·빼기(delete). 나의 소장템은 서버 RPC에서 처리한다. 담으면 `folders.last_added_at`을 담은 시각으로 바꾸고, 빼도 되돌리지 않는다.
 - 메모(PDT-010·011): `private.product_memos`는 상품당 한 행이다. 앱은 인증·계정 상태·상품 소유권을 확인하는 `get_product_memo`, `set_product_memo`, `delete_product_memo`를 호출한다. 저장 시 줄바꿈을 LF로 통일하고 NFC로 정규화한다. 줄바꿈을 제외하고 사용자 인식 문자 500자까지 허용하며 공백만 있는 내용은 거부한다. 원본과 정규화된 본문은 각각 최대 32 KiB(32,768바이트)다. 저장 RPC는 정규화와 상품 잠금 전에 원본 크기를 검사하고, 초과하면 `invalid_product_memo`(`22023`)를 반환한다. 테이블 제약도 저장 본문에 같은 바이트 상한을 적용한다. 상품 또는 계정이 삭제되면 메모도 함께 삭제된다.
@@ -155,6 +155,7 @@ products
   image_url   text null                               null = Placeholder, 저장 후 변경 불가(CSV 상품은 fill_product_image로 한 번 채움)
   image_checked_at timestamptz null                   이미지를 읽어 본 시각. 링크 저장은 저장 시각, null = 아직 시도하지 않은 CSV 상품. 컬럼 추가 전 상품은 saved_at = created_at(링크·직접 입력)이면 created_at으로 채움
   wish_level  wish_level null                         나의 소장템 상품은 null
+  owned_previous_wish_level wish_level null          소장 직전 위시레벨. 해제하면 wish_level로 되돌리고 비움(PDT-008·FLD-014, #279)
   saved_at    timestamptz not null default now()      CSV는 등록일
   created_at, updated_at
   unique (user_id, url), unique (id, user_id), index (user_id, saved_at desc, id desc)
@@ -190,6 +191,7 @@ import_failures
 
 - products 앱 grant: select, delete, update(name, brand, price, wish_level). insert는 RPC `save_product`로만(상품과 폴더 관계를 한 트랜잭션에, 중복 URL이면 기존 id 반환).
 - 상품명·브랜드 초과: 직접 입력·수정은 거부, 자동 추출·CSV는 상한까지 자른다(이모지 중간에서 자르지 않음).
+- 소장할 때(`set_owned`, 폴더 관리, ALL 일괄 담기) 소장 직전 wish_level을 owned_previous_wish_level에 남기고 비운다. 나의 소장템 관계가 지워지면 경로와 무관하게 `product_folders_restore_wish_level` 트리거가 그 값으로 되돌린다(#279). `set_owned`로 해제하며 새 위시레벨을 넘기면 그 값이 우선한다. 앱은 owned_previous_wish_level을 고칠 수 없다.
 - 나의 소장템에 든 상품에 wish_level을 넣으면 트리거로 막는다. 단건 소장 추가·해제는 `set_owned`, ALL의 일괄 소장 추가는 `add_products_to_folders`로 처리한다(PDT-008, #261).
 - product_folders insert 시 folders.last_added_at을 now()로 갱신하고, 빼거나 지워도 되돌리지 않는다(FLD-001 "상품 삭제는 순서를 바꾸지 않는다"). 많이 담은 순은 관계 개수로 센다.
 - 복합 FK라 남의 폴더에 내 상품을 넣는 행은 DB가 거부한다.
@@ -417,7 +419,7 @@ private.notification_settings  user_id PK FK profiles cascade, push_enabled defa
 
 ## 8-1. 계정별 첫 진입 안내 (#152)
 
-- `private.first_visit_guides`는 사용자별 ALL(`all`)·FOLDER(`folder`)·폴더 상세(`folder-detail`, #270)·상품 상세(`item-detail`) 안내를 닫은 시각을 각각 저장한다. `(user_id, guide_kind)` unique로 중복 기록을 막는다.
+- `private.first_visit_guides`는 사용자별 ALL(`all`)·FOLDER(`folder`)·폴더 상세(`folder-detail`, #270)·상품 상세(`item-detail`) 안내와 상품 상세 나의 소장템 ? 툴팁(`owned-tooltip`, #279)을 닫은 시각을 각각 저장한다. `(user_id, guide_kind)` unique로 중복 기록을 막는다.
 - `get_first_visit_guides(target_user_id)`와 `dismiss_first_visit_guide(target_user_id, target_guide_kind)` RPC만 허용한다. 실제 세션·계정 상태와 대상 UUID가 본인인지 검사하며, 앱의 테이블 직접 접근은 차단한다.
 - 같은 계정은 재로그인·재설치·다른 기기에서도 닫은 안내를 반복하지 않는다. 기존 기기 저장 기록은 계정 소유자를 구분할 수 없어 승계하지 않는다. 따라서 전환 후 서버 기록이 없는 기존 사용자도 각 안내를 한 번 다시 본다. 탈퇴 시 프로필 FK cascade로 기록도 삭제되므로 새 UUID로 재가입하면 다시 안내한다.
 - 비회원·인증 복원 중에는 표시하지 않는다. 조회 실패 시에는 안내를 표시하고, 닫기 저장 실패 시 현재 앱 실행 중에만 재노출을 막는다. 다음 실행까지의 중복 방지는 서버 저장 성공을 전제로 한다.

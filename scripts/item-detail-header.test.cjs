@@ -40,6 +40,8 @@ function setup(params = { id: "1" }, bottomInset = 0) {
   const refs = [];
   let refCursor = 0;
   const product = { isSuccess: true };
+  const ownedRequests = [];
+  const toasts = [];
   const mocks = {
     "react": {
       useEffect: (effect) => void effect(),
@@ -76,7 +78,7 @@ function setup(params = { id: "1" }, bottomInset = 0) {
         moreSvg({ ...props, color: className === "text-gray-0" ? "#FFFFFF" : "#1E1E1E" }),
     },
     "@/hooks/useFirstVisitGuide": { useFirstVisitGuide: () => ({ isVisible: false }) },
-    "@/hooks/useToast": { useToast: () => () => {} },
+    "@/hooks/useToast": { useToast: () => (message) => toasts.push(message) },
     "@/hooks/useFolders": { useFolders: () => ({ data: [] }) },
     "@/hooks/useCreateFolder": { useCreateFolder: () => ({}) },
     "@/hooks/useProductCounts": { useProductCounts: () => ({}) },
@@ -93,6 +95,28 @@ function setup(params = { id: "1" }, bottomInset = 0) {
     "./queries/useProductMemo": { useProductMemo: () => ({ data: null }) },
     "./mutations/useUpdateProduct": { useUpdateProduct: () => ({}) },
     "./mutations/useSaveProductFolders": { useSaveProductFolders: () => ({}) },
+    "./mutations/useSetOwned": {
+      useSetOwned: () => ({
+        isPending: false,
+        mutate: (isOwned, callbacks) => ownedRequests.push({ isOwned, callbacks }),
+      }),
+    },
+    "./components/OwnedToggle": { OwnedToggle: "OwnedToggle" },
+    "@/constants/messages": {
+      TOAST_MESSAGES: {
+        PDT_017: "TOAST_MESSAGES.PDT_017",
+        PDT_018: "TOAST_MESSAGES.PDT_018",
+        SYS_001: "TOAST_MESSAGES.SYS_001",
+        SYS_002: "TOAST_MESSAGES.SYS_002",
+        ALL_004: "TOAST_MESSAGES.ALL_004",
+        ALL_005: "TOAST_MESSAGES.ALL_005",
+        ALL_007: "TOAST_MESSAGES.ALL_007",
+        ALL_008: "TOAST_MESSAGES.ALL_008",
+        EXT_001: "TOAST_MESSAGES.EXT_001",
+      },
+      STATE_MESSAGES: { loadFailed: "loadFailed" },
+      selectFolderSavedMessage: () => "",
+    },
     "./hooks/useIsImageDark": {
       useIsImageDark: (url, frame, area) => {
         sampled.push({ url, frame, area });
@@ -107,7 +131,16 @@ function setup(params = { id: "1" }, bottomInset = 0) {
     refCursor = 0;
     return ItemDetailScreen();
   };
-  return { ItemDetailScreen: render, IconButton, state, sampled, events, product };
+  return {
+    ItemDetailScreen: render,
+    IconButton,
+    state,
+    sampled,
+    events,
+    product,
+    ownedRequests,
+    toasts,
+  };
 }
 
 test("상품 상세 헤더의 각 48px 터치 영역 밝기를 따로 확인하고 케밥 SVG에 색을 전달한다", () => {
@@ -174,4 +207,29 @@ test("상품 상세 하단 두 버튼은 시스템 안전 영역을 피하고 �
     assert.ok(nodes(footer).some((node) => node.props.children === "웹사이트 이동"));
     assert.ok(nodes(footer).some((node) => node.type === "FolderManageButton"));
   }
+});
+
+test("상품 상세 바구니는 모달 없이 소장·해제하고 결과를 Toast로 알리며 요청 중 연타는 막는다(PDT-008)", () => {
+  const { ItemDetailScreen, ownedRequests, toasts } = setup({ id: "7", from: "all" });
+  const toggle = () => nodes(ItemDetailScreen()).find((node) => node.type === "OwnedToggle");
+  assert.equal(toggle().props.isOwned, false);
+  toggle().props.onToggle();
+  toggle().props.onToggle();
+  assert.equal(ownedRequests.length, 1, "응답 전 다시 눌러도 한 번만 요청한다");
+  assert.equal(ownedRequests[0].isOwned, true);
+  ownedRequests[0].callbacks.onSuccess();
+  ownedRequests[0].callbacks.onSettled();
+  assert.deepEqual(toasts, ["TOAST_MESSAGES.PDT_017"]);
+  toggle().props.onToggle();
+  ownedRequests[1].callbacks.onError();
+  ownedRequests[1].callbacks.onSettled();
+  assert.equal(
+    toasts.at(-1),
+    "TOAST_MESSAGES.SYS_001",
+    "실패하면 상태를 바꾸지 않고 연결 안내를 띄운다",
+  );
+  const footer = nodes(ItemDetailScreen()).find(
+    (node) => node.props.isOwned !== undefined && node.props.folderCount !== undefined,
+  );
+  assert.equal(footer.props.isOwned, false);
 });

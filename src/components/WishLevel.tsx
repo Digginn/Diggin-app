@@ -221,7 +221,39 @@ export function WishLevel({
           />
         </View>
 
-        {hint ? (
+        {hint && isUp ? (
+          // Figma MSG-PDT-011: 위로 펼치면 ?는 목록 바로 위, 말풍선은 그 위에 아래쪽 꼬리로 둔다.
+          <>
+            <Pressable
+              accessibilityLabel="위시 레벨 설명"
+              accessibilityRole="button"
+              className="absolute size-12 items-center justify-center active:opacity-75"
+              style={{
+                top: chipLayout.y - listHeight - HINT_BUTTON_SIZE,
+                left: chipLayout.x - 5,
+              }}
+              onPress={() => setHintOpen((prev) => !prev)}
+            >
+              <HintIcon className="size-6" />
+            </Pressable>
+            {isHintOpen ? (
+              <View
+                className="absolute"
+                style={{
+                  bottom: screenHeight - (chipLayout.y - listHeight - HINT_BUTTON_SIZE) + 11,
+                  left: chipLayout.x,
+                }}
+              >
+                <Tooltip
+                  arrowPosition="bottom"
+                  maxWidthClassName="max-w-[340px]"
+                  message={hint}
+                  onClose={() => setHintOpen(false)}
+                />
+              </View>
+            ) : null}
+          </>
+        ) : hint ? (
           <View
             className="absolute flex-row items-start"
             style={{

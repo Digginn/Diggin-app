@@ -130,7 +130,8 @@ select is(
     (select count(*) from public.product_folders),
     (select count(*) from public.products),
     (select count(*) from public.products where wish_level is null))::text),
-  row(1::bigint, 2::bigint, 2::bigint)::text, '폴더 관계만 지워지고 다른 폴더 소속·상품·비워진 위시레벨은 그대로다'
+  row(1::bigint, 2::bigint, 0::bigint)::text,
+  '폴더 관계만 지워지고 다른 폴더 소속·상품은 유지하며, 위시레벨은 소장 직전 값으로 되돌린다(FLD-014 2026.12.09)'
 );
 
 select * from finish();
