@@ -66,7 +66,8 @@ export function OwnedToggle({
   if (isOwned || !hasHelp) return toggle;
 
   return (
-    <View className="h-12 flex-row items-center">
+    // Figma ChipRow gap 8. 미소장(바구니만)은 48 터치 영역의 안쪽 여백이 같은 8을 만든다.
+    <View className="ml-2 h-12 flex-row items-center">
       {toggle}
       <Pressable
         accessibilityRole="button"
