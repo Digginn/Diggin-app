@@ -14,6 +14,8 @@ create table public.products (
   restriction_labels text[] not null default '{}',
   -- 나의 소장템에 든 상품은 null이다(PDT-008).
   wish_level public.wish_level,
+  -- 소장 직전 위시레벨. 소장을 해제하면 wish_level로 되돌리고 비운다(PDT-008·FLD-014, #279).
+  owned_previous_wish_level public.wish_level,
   -- CSV로 가져온 상품은 원래 등록일을 넣는다.
   saved_at timestamptz not null default now(),
   created_at timestamptz not null default now(),
@@ -203,6 +205,26 @@ create trigger product_folders_reject_owned_wish_level
 before insert on public.product_folders
 for each row execute function private.reject_wish_level_in_owned_folder();
 
+-- PDT-008·FLD-014 나의 소장템에서 빠지면(바구니·폴더 관리·폴더 상세 빼기 등 경로와 무관) 소장 직전 위시레벨로 되돌린다.
+create or replace function private.restore_wish_level_after_unowned()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.products p
+  set wish_level = p.owned_previous_wish_level, owned_previous_wish_level = null
+  from public.folders f
+  where f.id = old.folder_id and f.kind = 'owned' and p.id = old.product_id;
+  return old;
+end;
+$$;
+
+create trigger product_folders_restore_wish_level
+after delete on public.product_folders
+for each row execute function private.restore_wish_level_after_unowned();
+
 create or replace function private.save_product(
   product_url text,
   product_name text,
@@ -315,7 +337,10 @@ begin
   where user_id = current_user_id and kind = 'owned';
 
   if is_owned then
-    update public.products set wish_level = null where id = target_product_id;
+    -- 이미 소장 중이면 wish_level이 null이라 저장해 둔 값을 지키도록 coalesce한다.
+    update public.products
+    set owned_previous_wish_level = coalesce(wish_level, owned_previous_wish_level), wish_level = null
+    where id = target_product_id;
     insert into public.product_folders (product_id, folder_id, user_id)
     values (target_product_id, owned_folder_id, current_user_id)
     on conflict do nothing;
@@ -324,10 +349,12 @@ begin
       where product_id = target_product_id and folder_id <> owned_folder_id;
     end if;
   else
-    -- 해제할 때 위시레벨을 고르지 않으면 미선택(null)으로 둔다. 저장할 때 미선택을 허용하는 것(SAVE-011)과 같다.
+    -- 관계를 지우면 트리거가 소장 직전 위시레벨로 되돌린다. 해제하며 새로 고른 위시레벨이 있으면 그 값을 쓴다.
     delete from public.product_folders
     where product_id = target_product_id and folder_id = owned_folder_id;
-    update public.products set wish_level = new_wish_level where id = target_product_id;
+    if new_wish_level is not null then
+      update public.products set wish_level = new_wish_level where id = target_product_id;
+    end if;
   end if;
 end;
 $$;
@@ -492,9 +519,9 @@ begin
     raise exception 'folder_not_found' using errcode = '22023';
   end if;
 
-  -- set_owned와 같이 소장템에 담기 전에 위시레벨을 비운다.
+  -- set_owned와 같이 소장템에 담기 전에 위시레벨을 비우고 해제 때 되돌릴 값으로 남긴다.
   if exists (select 1 from public.folders f where f.id = any(folder_ids) and f.kind = 'owned') then
-    update public.products p set wish_level = null
+    update public.products p set owned_previous_wish_level = p.wish_level, wish_level = null
     where p.user_id = current_user_id and p.id = any(target_product_ids) and p.wish_level is not null;
   end if;
 
@@ -581,7 +608,7 @@ begin
     ) then
       raise exception 'keep_other_folders_required' using errcode = 'P0001';
     end if;
-    update public.products p set wish_level = null
+    update public.products p set owned_previous_wish_level = p.wish_level, wish_level = null
     where p.user_id = current_user_id and p.id = any(moving_ids) and p.wish_level is not null;
     if not coalesce(keep_other_folders, true) then
       delete from public.product_folders pf
@@ -590,7 +617,7 @@ begin
     end if;
   end if;
 
-  -- 나의 소장템에서 빼면 소장 해제다. 위시레벨은 비운 채로 둔다(PDT-008).
+  -- 나의 소장템에서 빼면 소장 해제다. 트리거가 소장 직전 위시레벨로 되돌린다(PDT-008).
   delete from public.product_folders pf
   where pf.folder_id = source_folder_id and pf.product_id = any(moving_ids);
 
@@ -713,6 +740,7 @@ grant execute on function private.is_restricted_product(text, text[]) to authent
 revoke execute on function private.touch_folder_last_added() from public, anon, authenticated;
 revoke execute on function private.reject_owned_product_wish_level() from public, anon, authenticated;
 revoke execute on function private.reject_wish_level_in_owned_folder() from public, anon, authenticated;
+revoke execute on function private.restore_wish_level_after_unowned() from public, anon, authenticated;
 revoke execute on function private.product_input_error(text, text, text, integer) from public, anon, authenticated;
 revoke execute on function private.save_product(text, text, text, integer, text, public.wish_level, bigint[], text[]) from public, anon;
 revoke execute on function private.set_owned(bigint, boolean, boolean, public.wish_level) from public, anon;
