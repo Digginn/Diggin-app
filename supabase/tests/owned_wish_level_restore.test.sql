@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(12);
+select plan(13);
 
 insert into auth.users (id, email) values ('27900000-0000-0000-0000-000000000001', 'owned@test.dev');
 
@@ -68,6 +68,13 @@ select throws_ok(
   $$ update public.products set owned_previous_wish_level = 'high'
      where id = current_setting('test.p3')::bigint $$,
   '42501', null, '앱은 소장 직전 위시레벨을 고칠 수 없다'
+);
+
+-- 소장 중인 상품을 지워도 위시레벨 복구 트리거가 삭제를 막지 않는다.
+select public.set_owned(current_setting('test.p2')::bigint, true);
+select is(
+  public.delete_products(array[current_setting('test.p2')::bigint]),
+  1, '소장 중인 상품도 지울 수 있다'
 );
 
 -- PDT-008 ? 툴팁을 닫은 기록

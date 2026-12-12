@@ -107,6 +107,8 @@ export function ItemDetailScreen() {
     if (isTogglingOwnedRef.current) return;
     isTogglingOwnedRef.current = true;
     const nextOwned = !isOwned;
+    // 소장하면 ?가 사라지므로 열린 툴팁도 닫는다. 해제했을 때 닫지 않은 툴팁이 다시 뜨지 않게 한다.
+    setOwnedTooltipOpen(false);
     setOwned.mutate(nextOwned, {
       onSuccess: () =>
         showToast(nextOwned ? TOAST_MESSAGES.PDT_017 : TOAST_MESSAGES.PDT_018, "success"),
