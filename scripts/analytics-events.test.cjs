@@ -12,7 +12,7 @@ function load(file, mocks) {
     ts.transpileModule(readFileSync(path.join(__dirname, "..", file), "utf8"), {
       compilerOptions: { module: ts.ModuleKind.CommonJS },
     }).outputText,
-    { module, exports: module.exports, require: (name) => mocks[name] ?? require(name) },
+    { module, exports: module.exports, URL, require: (name) => mocks[name] ?? require(name) },
   );
   return module.exports;
 }
@@ -410,6 +410,10 @@ test("링크 불러오기 결과는 성공·일부·실패와 이유, www.·m.�
     "사용자 정보는 보내지 않는다",
   );
   assert.equal(productDomain("https://a:b@www.shop.com:8443/p"), "shop.com");
+  assert.equal(productDomain("https://shop.example:invalid/p"), "");
+  assert.equal(productDomain("diggin://shop.example/p"), "");
+  assert.equal(productDomain("/products/1"), "");
+  assert.equal(productDomain("http://[::1]:8080/p"), "[::1]");
   const plain = (value) => JSON.parse(JSON.stringify(value));
   assert.deepEqual(
     plain(

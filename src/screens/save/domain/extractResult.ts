@@ -9,9 +9,13 @@ export type PageReadFailure =
 
 /** 기획 확인(ISS-146): www.·m.만 떼서 musinsa.com처럼 보낸다. 전체 주소·상품 ID는 보내지 않는다. */
 export function productDomain(url: string) {
-  // user:pass@ 같은 사용자 정보와 포트는 떼고 호스트만 남긴다.
-  const host = /^https?:\/\/(?:[^/?#@]*@)?([^/?#:@]+)/i.exec(url)?.[1]?.toLowerCase() ?? "";
-  return host.replace(/^(www|m)\./, "");
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return "";
+    return parsed.hostname.replace(/^(www|m)\./, "");
+  } catch {
+    return "";
+  }
 }
 
 /**
