@@ -48,12 +48,15 @@ export function useItemSave() {
 
   const [readingUrl, setReadingUrl] = useState<string | null>(null);
   const entryPoint = useRef<EntryPoint>("direct");
+  // 화면에 넘길 진입 경로. ref는 렌더 중에 읽을 수 없어 따로 둔다.
+  const [startedFrom, setStartedFrom] = useState<EntryPoint>("direct");
   const startedAt = useRef(0);
 
   const start = useCallback((sourceUrl: string, from: EntryPoint = "direct") => {
     // 링크 입력 시트로 직접 넣은 링크를 클립보드에서 다시 묻지 않는다.
     markLinkHandled(sourceUrl);
     entryPoint.current = from;
+    setStartedFrom(from);
     startedAt.current = Date.now();
     trackEvent("product_add_start", { entry_point: from });
     // SAVE-007 읽을 수 없는 링크는 페이지를 열지 않는다. 로딩 창이 뜨기 전에 닫히면 iOS가 닫힘을 알리지 않아
@@ -133,6 +136,8 @@ export function useItemSave() {
     isLoading,
     values: loaded?.values ?? null,
     hasFailed: loaded?.hasFailed ?? false,
+    // 로그인 뒤 이어 저장하는 공유 링크도 처음 진입 경로(share)로 집계한다.
+    entryPoint: startedFrom,
     // 불러오는 중과 시트가 뜨기 직전에도 다른 창이 끼어들면 안 된다.
     isBusy: isLoading || waiting !== null || loaded !== null,
     start,

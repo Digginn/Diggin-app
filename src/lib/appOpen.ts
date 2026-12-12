@@ -6,21 +6,42 @@ import { trackAppOpen } from "@/lib/analytics";
 const WARM_AFTER_MS = 5 * 60 * 1000;
 // 푸시·공유로 열린 표시는 앱이 앞으로 온 직후에 들어와, 잠깐 기다렸다가 경로를 정한다.
 const SOURCE_SETTLE_MS = 1000;
-const SOURCE_WINDOW_MS = 3000;
+// 콜드 스타트는 초기 알림 응답 확인이 끝난 뒤 정한다. 확인 자체가 없을 때(웹 등)를 대비해 이만큼만 기다린다.
+const COLD_PUSH_CHECK_MAX_MS = 5000;
 
 let noted: { source: "push" | "share"; at: number } | null = null;
 let isStarted = false;
+let isPushChecked = false;
+let pendingCold: (() => void) | null = null;
 
 /** 푸시 알림을 눌러 열었거나 다른 앱에서 공유로 열렸을 때 부른다. */
 export function noteAppOpenSource(source: "push" | "share") {
   noted = { source, at: Date.now() };
 }
 
+/** 콜드 스타트의 초기 알림 응답 확인이 끝나면 부른다. 응답이 늦게 와도 push로 집계한다. */
+export function notePushOpenChecked() {
+  isPushChecked = true;
+  pendingCold?.();
+}
+
+/** 열린 시점 직전부터 남은 표시만 이번 실행의 경로로 본다. 실행 중에 누른 알림은 다음 실행에 남지 않는다. */
+function send(launchType: "cold" | "warm", openedAt: number) {
+  const source = noted && noted.at >= openedAt - SOURCE_SETTLE_MS ? noted.source : "direct";
+  trackAppOpen({ launch_type: launchType, source });
+  noted = null;
+}
+
 function report(launchType: "cold" | "warm") {
+  const openedAt = Date.now();
   setTimeout(() => {
-    const isRecent = noted !== null && Date.now() - noted.at < SOURCE_WINDOW_MS;
-    trackAppOpen({ launch_type: launchType, source: isRecent && noted ? noted.source : "direct" });
-    noted = null;
+    if (launchType === "warm" || isPushChecked) return send(launchType, openedAt);
+    const fallback = setTimeout(() => pendingCold?.(), COLD_PUSH_CHECK_MAX_MS - SOURCE_SETTLE_MS);
+    pendingCold = () => {
+      pendingCold = null;
+      clearTimeout(fallback);
+      send("cold", openedAt);
+    };
   }, SOURCE_SETTLE_MS);
 }
 

@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 import { Platform } from "react-native";
 
 import { useAuth } from "@/contexts/AuthContext";
-import { noteAppOpenSource } from "@/lib/appOpen";
+import { noteAppOpenSource, notePushOpenChecked } from "@/lib/appOpen";
 import { notificationKeys } from "@/screens/notification/api/notifications";
 
 /** 콜드 스타트와 실행 중 알림 선택을 같은 경로로 처리한다. 외부 URL은 이동 대상으로 받지 않는다. */
@@ -62,7 +62,8 @@ export function PushNotifications() {
       .then((response) => {
         if (response) handle(response);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(notePushOpenChecked);
     return () => {
       isActive = false;
       Notifications.setNotificationHandler(null);

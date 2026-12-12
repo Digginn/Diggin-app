@@ -21,6 +21,7 @@ function setup() {
       exports: module.exports,
       Date: { now: () => now },
       setTimeout: (callback) => timers.push(callback),
+      clearTimeout: () => {},
       require: (name) =>
         ({
           "react-native": {
@@ -39,8 +40,11 @@ test("app_open은 실행 시 cold, 5분 넘게 백그라운드에 있다 돌아�
   const { app, events, flush, at, change } = setup();
   app.startAppOpenTracking();
   app.startAppOpenTracking();
-  app.noteAppOpenSource("push");
   flush();
+  assert.equal(events.length, 0, "콜드 스타트는 초기 알림 응답 확인을 기다린다");
+  at(1200);
+  app.noteAppOpenSource("push");
+  app.notePushOpenChecked();
   assert.deepEqual(JSON.parse(JSON.stringify(events)), [{ launch_type: "cold", source: "push" }]);
 
   change("background");
@@ -67,4 +71,15 @@ test("app_open은 실행 시 cold, 5분 넘게 백그라운드에 있다 돌아�
     launch_type: "warm",
     source: "direct",
   });
+});
+
+test("초기 알림 응답 확인이 오지 않으면 일정 시간 뒤 direct로 보낸다", () => {
+  const { app, events, flush } = setup();
+  app.startAppOpenTracking();
+  flush();
+  assert.equal(events.length, 0);
+  flush();
+  assert.deepEqual(JSON.parse(JSON.stringify(events)), [{ launch_type: "cold", source: "direct" }]);
+  app.notePushOpenChecked();
+  assert.equal(events.length, 1, "늦게 온 확인으로 다시 보내지 않는다");
 });

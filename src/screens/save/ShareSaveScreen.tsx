@@ -51,6 +51,8 @@ export function ShareSaveScreen({
   const createFolder = useCreateFolder();
   const showToast = useToast();
   const isMounted = useRef(true);
+  const isClosingRef = useRef(false);
+  const hasReachedFolderRef = useRef(false);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -100,11 +102,16 @@ export function ShareSaveScreen({
     // 폴더 목록 없이 열면 빈 목록이라 폴더 없이 저장하게 된다.
     if (!folderResult.data) return showToast(TOAST_MESSAGES.SYS_001, "error");
     save.reset();
+    hasReachedFolderRef.current = true;
     setFolderValues(values);
   }
 
   // iOS 공유 확장은 닫히면 바로 꺼져 모아 둔 이벤트를 먼저 보낸다.
-  function closeAfterFlush(next: () => void) {
+  // 보내는 동안 다른 버튼을 눌러도 첫 선택만 처리한다.
+  function closeAfterFlush(track: () => void, next: () => void) {
+    if (isClosingRef.current) return;
+    isClosingRef.current = true;
+    track();
     void flushAnalytics()
       .catch(() => {})
       .finally(next);
@@ -164,22 +171,38 @@ export function ShareSaveScreen({
         duplicate={
           duplicateId
             ? {
-                onConfirm: () => {
-                  trackEvent("already_saved_notice", { action: "confirm", entry_point: "share" });
-                  closeAfterFlush(() => onOpenItem(duplicateId));
-                },
-                onDismiss: () => {
-                  trackEvent("already_saved_notice", { action: "dismiss", entry_point: "share" });
-                  closeAfterFlush(onClose);
-                },
+                onConfirm: () =>
+                  closeAfterFlush(
+                    () =>
+                      trackEvent("already_saved_notice", {
+                        action: "confirm",
+                        entry_point: "share",
+                      }),
+                    () => onOpenItem(duplicateId),
+                  ),
+                onDismiss: () =>
+                  closeAfterFlush(
+                    () =>
+                      trackEvent("already_saved_notice", {
+                        action: "dismiss",
+                        entry_point: "share",
+                      }),
+                    onClose,
+                  ),
               }
             : undefined
         }
-        onRequestClose={() => {
-          // ISS-146 정보 수정 단계에서 저장하지 않고 닫은 경우. 폴더 선택은 닫으면 이 단계로 돌아온다.
-          trackEvent("product_add_abandon", { last_step: "edit", entry_point: "share" });
-          closeAfterFlush(onClose);
-        }}
+        onRequestClose={() =>
+          // ISS-146 저장하지 않고 닫은 경우. 폴더 선택까지 갔다 돌아왔으면 마지막 도달 단계로 집계한다.
+          closeAfterFlush(
+            () =>
+              trackEvent("product_add_abandon", {
+                last_step: hasReachedFolderRef.current ? "folder_select" : "edit",
+                entry_point: "share",
+              }),
+            onClose,
+          )
+        }
         onSubmit={openFolderSelect}
         submitLabel="폴더 선택하기"
       />

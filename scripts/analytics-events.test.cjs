@@ -404,6 +404,12 @@ test("링크 불러오기 결과는 성공·일부·실패와 이유, www.·m.�
   assert.equal(productDomain("https://www.musinsa.com/products/1?x=1"), "musinsa.com");
   assert.equal(productDomain("https://m.29cm.co.kr/a"), "29cm.co.kr");
   assert.equal(productDomain("https://smartstore.naver.com/a/products/1"), "smartstore.naver.com");
+  assert.equal(
+    productDomain("https://alice@example.test/product"),
+    "example.test",
+    "사용자 정보는 보내지 않는다",
+  );
+  assert.equal(productDomain("https://a:b@www.shop.com:8443/p"), "shop.com");
   const plain = (value) => JSON.parse(JSON.stringify(value));
   assert.deepEqual(
     plain(
