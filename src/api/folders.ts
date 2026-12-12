@@ -185,6 +185,15 @@ export async function saveProductFolders(productId: string, folderIds: readonly 
   if (error) throw error;
 }
 
+/** PDT-008 상품 상세 바구니. 다른 폴더는 유지하고, 해제하면 서버가 소장 직전 위시레벨로 되돌린다. */
+export async function setOwned(productId: string, isOwned: boolean) {
+  const { error } = await supabase.rpc("set_owned", {
+    target_product_id: Number(productId),
+    is_owned: isOwned,
+  });
+  if (error) throw error;
+}
+
 export async function addProductsToFolders(
   productIds: readonly string[],
   folderIds: readonly string[],

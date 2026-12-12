@@ -36,10 +36,12 @@ import { FolderManageButton } from "./components/FolderManageButton";
 import { FolderManageSheet } from "./components/FolderManageSheet";
 import { ItemEditSheet } from "./components/ItemEditSheet";
 import { ItemInfo } from "./components/ItemInfo";
+import { OwnedToggle } from "./components/OwnedToggle";
 import { RecommendSection } from "./components/RecommendSection";
 import { VotePrompt } from "./components/VotePrompt";
 import { useIsImageDark } from "./hooks/useIsImageDark";
 import { useSaveProductFolders } from "./mutations/useSaveProductFolders";
+import { useSetOwned } from "./mutations/useSetOwned";
 import { useUpdateProduct } from "./mutations/useUpdateProduct";
 import { useProduct } from "./queries/useProduct";
 import { useProductFolderIds } from "./queries/useProductFolderIds";
@@ -74,6 +76,9 @@ export function ItemDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const guide = useFirstVisitGuide("item-detail");
+  // PDT-008 ? 툴팁을 닫기 전까지 바구니 옆에 ?를 두고, 닫으면 계정 기준으로 다시 보이지 않는다.
+  const ownedHelp = useFirstVisitGuide("owned-tooltip");
+  const [isOwnedTooltipOpen, setOwnedTooltipOpen] = useState(false);
   const showToast = useToast();
   const wishGuideRef = useRef<View>(null);
   const voteGuideRef = useRef<View>(null);
@@ -91,8 +96,26 @@ export function ItemDetailScreen() {
   }, [viewedId, from]);
   const counts = useProductCounts();
   const updateProduct = useUpdateProduct(id);
+  const setOwned = useSetOwned(id);
+  // isPending은 다시 그린 뒤에야 바구니를 막아, 그 사이 들어온 연타는 여기서 막는다.
+  const isTogglingOwnedRef = useRef(false);
   const item = product.data?.values;
   const isOwned = product.data?.isOwned ?? false;
+
+  /** PDT-008 바구니를 누르면 모달 없이 소장·해제하고 Toast로 알린다. 실패하면 상태를 바꾸지 않는다. */
+  function toggleOwned() {
+    if (isTogglingOwnedRef.current) return;
+    isTogglingOwnedRef.current = true;
+    const nextOwned = !isOwned;
+    setOwned.mutate(nextOwned, {
+      onSuccess: () =>
+        showToast(nextOwned ? TOAST_MESSAGES.PDT_017 : TOAST_MESSAGES.PDT_018, "success"),
+      onError: () => showToast(TOAST_MESSAGES.SYS_001, "error"),
+      onSettled: () => {
+        isTogglingOwnedRef.current = false;
+      },
+    });
+  }
   const imageSourceUrl = product.data?.needsImage ? item?.sourceUrl : undefined;
   useEffect(() => {
     if (imageSourceUrl) requestProductImageNow(id, imageSourceUrl);
@@ -238,29 +261,39 @@ export function ItemDetailScreen() {
             />
           </View>
 
-          {/* PDT-001 나의 소장템 상품은 위시레벨이 없어 표시하지 않는다. */}
-          <View
-            ref={wishGuideRef}
-            collapsable={false}
-            className="absolute bottom-3 left-[17px] h-12 justify-center"
-          >
-            {isOwned ? null : (
-              <WishLevel
-                levels={counts.data?.levels ?? EMPTY_LEVELS}
-                openDirection="up"
-                selected={item.wishLevel}
-                onSelect={(level) =>
-                  updateProduct.mutate(
-                    { wishLevel: level },
-                    {
-                      onSuccess: () => trackEvent("product_edit", { product_id: id }),
-                      onError: () => showToast(TOAST_MESSAGES.ALL_005, "error"),
-                    },
-                  )
-                }
-                hint={WISH_LEVEL_HINT}
-              />
-            )}
+          {/* PDT-001 나의 소장템 상품은 위시레벨이 없어 표시하지 않는다. PDT-008 오른쪽에 바구니를 둔다. */}
+          <View className="absolute bottom-3 left-[17px] h-12 flex-row items-center">
+            <View ref={wishGuideRef} collapsable={false} className="h-12 justify-center">
+              {isOwned ? null : (
+                <WishLevel
+                  levels={counts.data?.levels ?? EMPTY_LEVELS}
+                  openDirection="up"
+                  selected={item.wishLevel}
+                  onSelect={(level) =>
+                    updateProduct.mutate(
+                      { wishLevel: level },
+                      {
+                        onSuccess: () => trackEvent("product_edit", { product_id: id }),
+                        onError: () => showToast(TOAST_MESSAGES.ALL_005, "error"),
+                      },
+                    )
+                  }
+                  hint={WISH_LEVEL_HINT}
+                />
+              )}
+            </View>
+            <OwnedToggle
+              isOwned={isOwned}
+              hasHelp={ownedHelp.isVisible}
+              isTooltipOpen={isOwnedTooltipOpen}
+              isDisabled={setOwned.isPending}
+              onToggle={toggleOwned}
+              onOpenTooltip={() => setOwnedTooltipOpen(true)}
+              onCloseTooltip={() => {
+                setOwnedTooltipOpen(false);
+                ownedHelp.dismiss();
+              }}
+            />
           </View>
         </View>
 
@@ -429,6 +462,7 @@ export function ItemDetailScreen() {
           <View className="flex-1">
             <FolderManageButton
               folderCount={folderIds.data?.length ?? 0}
+              isOwned={isOwned}
               onPress={openFolderSheet}
             />
           </View>
