@@ -112,6 +112,11 @@ export function stripTrackingParams(url: string, isProductPage = false) {
   return beforeHash.slice(0, queryAt) + (kept.length ? `?${kept.join("&")}` : "") + hash;
 }
 
+/** 앱 연결 중간 페이지(Airbridge 등)에서 끝나 상품 페이지에 닿지 못했다. */
+export function isAppLinkLanding(url: string) {
+  return APP_LINK_HOST.test(/^https?:\/\/([^/?#]+)/i.exec(url)?.[1] ?? "");
+}
+
 // 회원 전용·성인 인증 상품은 로그인 페이지로 넘어가 그 제목이 상품명으로 들어간다. 쿼리의 돌아갈 주소는 보지 않는다.
 const LOGIN_PAGE = /^https?:\/\/[^?#]*[/.](?:log-?in|sign-?in)\b/i;
 
@@ -127,10 +132,7 @@ export function normalizeProductPage(
 ): { values: ItemSaveValues; hasFailed: boolean } {
   const fallbackUrl = stripTrackingParams(toMobileSmartStoreUrl(sourceUrl));
   // 앱 연결 중간 페이지나 로그인 페이지에서 끝났으면 상품 정보가 아니다. 직접 입력으로 넘긴다.
-  if (
-    APP_LINK_HOST.test(/^https?:\/\/([^/?#]+)/i.exec(raw.finalUrl)?.[1] ?? "") ||
-    LOGIN_PAGE.test(raw.finalUrl)
-  ) {
+  if (isAppLinkLanding(raw.finalUrl) || LOGIN_PAGE.test(raw.finalUrl)) {
     return {
       hasFailed: true,
       values: {

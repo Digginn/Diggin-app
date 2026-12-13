@@ -157,6 +157,7 @@ products
   wish_level  wish_level null                         나의 소장템 상품은 null
   owned_previous_wish_level wish_level null          소장 직전 위시레벨. 해제하면 wish_level로 되돌리고 비움(PDT-008·FLD-014, #279)
   saved_at    timestamptz not null default now()      CSV는 등록일
+  source      text null, direct·share·community·import  저장 출처(ISS-146, #278). 컬럼 추가 전 상품·이전 버전 앱 저장은 null(분석에서 unknown)
   created_at, updated_at
   unique (user_id, url), unique (id, user_id), index (user_id, saved_at desc, id desc)
 
@@ -189,7 +190,7 @@ import_failures
   index (job_id), index (user_id)
 ```
 
-- products 앱 grant: select, delete, update(name, brand, price, wish_level). insert는 RPC `save_product`로만(상품과 폴더 관계를 한 트랜잭션에, 중복 URL이면 기존 id 반환).
+- products 앱 grant: select, delete, update(name, brand, price, wish_level). insert는 RPC `save_product`로만(상품과 폴더 관계를 한 트랜잭션에, 중복 URL이면 기존 id 반환). `save_product`의 마지막 선택 인자 `product_source`로 저장 출처를 받고(앱 저장 direct·share, 게시글 아이템 저장 community), CSV 가져오기는 import로 넣는다. 기본값 null이라 이전 앱 호출과 호환되며, 중복 저장은 처음 출처를 바꾸지 않는다. 앱은 출처를 고칠 수 없다.
 - 상품명·브랜드 초과: 직접 입력·수정은 거부, 자동 추출·CSV는 상한까지 자른다(이모지 중간에서 자르지 않음).
 - 소장할 때(`set_owned`, 폴더 관리, ALL 일괄 담기) 소장 직전 wish_level을 owned_previous_wish_level에 남기고 비운다. 나의 소장템 관계가 지워지면 경로와 무관하게 `product_folders_restore_wish_level` 트리거가 그 값으로 되돌린다(#279). `set_owned`로 해제하며 새 위시레벨을 넘기면 그 값이 우선한다. 앱은 owned_previous_wish_level을 고칠 수 없다.
 - 나의 소장템에 든 상품에 wish_level을 넣으면 트리거로 막는다. 단건 소장 추가·해제는 `set_owned`, ALL의 일괄 소장 추가는 `add_products_to_folders`로 처리한다(PDT-008, #261).
@@ -395,6 +396,14 @@ private.notification_settings  user_id PK FK profiles cascade, push_enabled defa
 - `get_featured_notice()`와 `get_app_notifications(after_created_at?,after_key?)`를 사용한다. 알림함은 개인 알림과 최근 30일 공개 공지를 합쳐 20건씩 반환한다. 공지 ID는 `notice:<게시글ID>`, 동률 순서는 시각·문자열 키(C collation)로 고정한다. 기존 `get_notifications` 계약은 유지한다. `has_unread_notices()`와 기존 확인 시각으로 빨간 점·읽음 상태를 처리한다.
 - 수정은 기존 알림 내용을 갱신하며 새 알림을 만들지 않는다. 숨김·삭제 후 다음 조회에서 피드·알림함·직접 상세 접근을 제외한다. 삭제는 복구 API가 없는 soft delete다. 공지 게시와 공지 댓글·좋아요는 휴대폰 푸시를 생성하지 않는다(사용자 확인).
 - DB·Edge Function을 기존 승인 경로로 먼저 배포한 뒤 새 앱/OTA와 관리자 웹을 배포한다. 최초 앱 기능 반영 후에는 공지 등록에 추가 앱 업데이트가 필요 없다.
+
+### 6-8. 앱 업데이트 안내 (#281, SYS-015~017)
+
+- `public.app_update_releases`는 플랫폼과 버전명·빌드 번호 조합별로 제목, 변경 목록, 선택 요약, 공개 시각을 저장한다. 목록은 선택 요약을 포함해 최대 4줄이다. 스토어에서 설치 가능함을 확인한 버전만 공개 시각을 설정한다.
+- `public.app_update_policies`는 iOS·Android별 최신 버전과 선택적인 최소 지원 버전을 지정한다. 같은 플랫폼의 릴리스만 가리키며 버전명, 빌드 번호 순서로 비교해 최소 지원 버전이 최신 버전을 넘을 수 없다. 일반 출시는 최신 값만 갱신한다. 치명적 오류 때문에 강제가 필요한 경우 스토어 제공을 확인하고 최소 지원 값도 올린다.
+- 공개 시각이 지난 릴리스와 그 릴리스만 참조하는 정책을 기존 Supabase Data API로 조회한다. `anon`·`authenticated`는 RLS를 적용한 읽기 전용이며, 설정 쓰기는 운영 권한으로 관리한다. 마이그레이션에는 초기 버전 정책 행을 넣지 않는다.
+- 앱은 설치된 버전이 최소 지원 버전보다 낮으면 앱 진입 전 강제 업데이트 화면을 표시하고, 스토어에서 돌아올 때 정책을 다시 읽는다. 조회 실패·시간 초과·잘못된 값은 앱 진입을 허용한다.
+- 기기에서 직전 실행 버전과 빌드 번호를 관리한다. 업데이트 후 안내는 실제 설치된 릴리스의 변경사항을 버전별로 한 번 표시한다. 직전 실행 기록이 없으면 현재 버전을 기록한다. 일반 안내의 [나중에 할게요]는 현재 실행 동안 숨긴다.
 
 ## 7. 제재 (RPT-006)
 

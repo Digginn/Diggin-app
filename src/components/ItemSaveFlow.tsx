@@ -39,6 +39,7 @@ export function ItemSaveFlow({ itemSave }: ItemSaveFlowProps) {
         key={`save-${itemSave.values?.sourceUrl ?? ""}`}
         visible={itemSave.values !== null}
         hasExtractionFailed={itemSave.hasFailed}
+        entryPoint={itemSave.entryPoint}
         initialValues={itemSave.values ?? EMPTY_ITEM_SAVE_VALUES}
         onRequestClose={itemSave.close}
         isSubmitting={save.isPending}

@@ -17,9 +17,12 @@ import { BrowsingModeProvider } from "@/contexts/BrowsingModeContext";
 import { PostDraftProvider } from "@/contexts/PostDraftContext";
 import { PostsProvider } from "@/contexts/PostsContext";
 import { ToastProvider } from "@/contexts/ToastContext";
+import { startAppOpenTracking } from "@/lib/appOpen";
 import { registerDevicePush } from "@/lib/pushNotifications";
 import { queryClient } from "@/lib/queryClient";
 import { readSharedSaveTime } from "@/lib/sharedSaves";
+import { AppUpdateGate } from "@/screens/app-update/AppUpdateGate";
+import { useAppUpdateNotice } from "@/screens/app-update/hooks/useAppUpdateNotice";
 import { SessionExpiredModal } from "@/screens/login/components/SessionExpiredModal";
 
 import "@/global.css";
@@ -29,13 +32,22 @@ SplashScreen.preventAutoHideAsync();
 // 저장된 세션을 다 읽은 뒤에 스플래시를 내려야 첫 화면이 로그인 상태에 맞게 정해진다(AUTH-009).
 function SplashGate({ isFontReady, children }: { isFontReady: boolean; children: ReactNode }) {
   const { isRestoring } = useAuth();
-  const isReady = isFontReady && !isRestoring;
+  const appUpdate = useAppUpdateNotice();
+  const isReady = isFontReady && !isRestoring && appUpdate.isReady;
 
   useEffect(() => {
     if (isReady) SplashScreen.hideAsync();
   }, [isReady]);
 
-  return isReady ? children : null;
+  return isReady ? (
+    <AppUpdateGate
+      notice={appUpdate.notice}
+      dismiss={appUpdate.dismiss}
+      markUpdateShown={appUpdate.markUpdateShown}
+    >
+      {children}
+    </AppUpdateGate>
+  ) : null;
 }
 
 // AUTH-010·SYS-004 어느 화면에서든 안내하고, 확인하면 로그아웃과 같이 앱 시작 Flow로 보낸다.
@@ -72,6 +84,12 @@ function PushRegistration() {
     return () => subscription.remove();
   }, [userId]);
 
+  return null;
+}
+
+// 세션을 다 읽은 뒤 시작해야 푸시로 열린 콜드 스타트도 경로를 놓치지 않는다(ISS-146 app_open).
+function AppOpenTracker() {
+  useEffect(() => startAppOpenTracking(), []);
   return null;
 }
 
@@ -127,6 +145,7 @@ export default function RootLayout() {
                     <PushRegistration />
                     <PushNotifications />
                     <SharedSaveSync />
+                    <AppOpenTracker />
                     <ProductImageFiller />
                     <AccountAccessNotice />
                   </PostsProvider>

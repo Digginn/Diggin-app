@@ -338,14 +338,16 @@ function MemoEditor({
         type="2Btn"
         title="메모를 삭제하시겠습니까?"
         description="삭제한 메모는 복구할 수 없습니다."
-        secondaryAction={{ label: "취소", onPress: closeDelete }}
-        primaryAction={{
+        contentClassName="w-full max-w-[295px] items-center gap-5"
+        scrimOpacity={0.5}
+        secondaryAction={{
           label: "삭제하기",
           onPress: () => {
             closeDelete();
             void submit(null);
           },
         }}
+        primaryAction={{ label: "취소", onPress: closeDelete }}
         onRequestClose={closeDelete}
       />
       <ActionModal
