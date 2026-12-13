@@ -212,6 +212,7 @@ for (const os of ["android", "ios"]) {
     let cursor = 0;
     let measure;
     let dismissAfterDelay;
+    let isOtherModalClosing = true;
     let closeCount = 0;
     const { FirstVisitGuide } = load(
       "../src/components/FirstVisitGuide.tsx",
@@ -238,7 +239,9 @@ for (const os of ["android", "ios"]) {
           useWindowDimensions: () => ({ width: 375, height: 762 }),
         },
         "react-native-safe-area-context": { useSafeAreaInsets: () => ({ top: 50, bottom: 0 }) },
-        "@/hooks/useNativeModalVisible": { useNativeModalVisible: (visible) => visible },
+        "@/hooks/useNativeModalVisible": {
+          useNativeModalVisible: (visible) => visible && !isOtherModalClosing,
+        },
         "expo-image": { Image: "Image" },
         "react-native-svg": {
           __esModule: true,
@@ -271,6 +274,10 @@ for (const os of ["android", "ios"]) {
       cursor = 0;
       return FirstVisitGuide(props);
     };
+    render();
+    render();
+    assert.equal(dismissAfterDelay, undefined, "다른 모달이 닫히는 동안에는 1.5초를 재지 않는다");
+    isOtherModalClosing = false;
     render();
     measure();
     const tree = render();

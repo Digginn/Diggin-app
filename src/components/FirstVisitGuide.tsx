@@ -120,11 +120,12 @@ export function FirstVisitGuide({
   const [bounds, setBounds] = useState<Partial<Record<Target, Bounds>>>({});
   const [canDismiss, setCanDismiss] = useState(false);
 
+  // 다른 모달이 닫히길 기다리느라 늦게 뜰 수 있어, 실제로 뜬 뒤부터 잰다.
   useEffect(() => {
-    if (!isReady) return;
+    if (!isNativeVisible) return;
     const timer = setTimeout(() => setCanDismiss(true), DISMISS_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [isReady]);
+  }, [isNativeVisible]);
 
   useEffect(() => {
     let isActive = true;
