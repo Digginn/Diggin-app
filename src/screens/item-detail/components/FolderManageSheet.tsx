@@ -118,9 +118,7 @@ export function FolderManageSheet({
         <View className="gap-1 px-margin pb-4">
           <Text className="text-gray-900 font-label-20">{title}</Text>
           <Text className="text-gray-600 font-label-14">
-            {isAddItems
-              ? "아이템을 추가할 폴더를 모두 선택해 주세요."
-              : "아이템을 담을 폴더를 모두 선택해 주세요."}
+            아이템을 추가할 폴더를 모두 선택해 주세요.
           </Text>
         </View>
       }
