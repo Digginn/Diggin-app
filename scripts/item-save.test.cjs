@@ -826,6 +826,9 @@ test("폴더 일괄 추가는 없는 아이템만 조회해 반환하고 나머�
   const missing = [];
   const successes = [];
   const productNotFound = { message: "product_not_found" };
+  const serverError = { message: "boom" };
+  const toasts = [];
+  let closes = 0;
   const { AddItemsToFolderSheet } = load(
     "../src/screens/all/components/AddItemsToFolderSheet.tsx",
     {
@@ -841,6 +844,7 @@ test("폴더 일괄 추가는 없는 아이템만 조회해 반환하고 나머�
         addProductsToFolders: async (ids, folders) => {
           requests.push([ids, folders]);
           if (ids.includes("1")) throw productNotFound;
+          if (ids.includes("9")) throw serverError;
         },
         folderKeys: { all: ["folders"] },
       },
@@ -852,9 +856,13 @@ test("폴더 일괄 추가는 없는 아이템만 조회해 반환하고 나머�
         productKeys: { all: ["products"] },
       },
       "@/components/Button": { Button: "Button" },
-      "@/constants/messages": { TOAST_MESSAGES: {} },
+      "@/constants/messages": {
+        TOAST_MESSAGES: {},
+        selectFolderFailedMessage: (count) => `${count}개 아이템을 담지 못했습니다.`,
+      },
       "@/hooks/useCreateFolder": { useCreateFolder: () => ({}) },
       "@/hooks/useFolders": { useFolders: () => ({ data: [{ id: "3" }] }) },
+      "@/hooks/useToast": { useToast: () => (message, variant) => toasts.push([message, variant]) },
       "@/screens/folder/constants/folderMessages": { FOLDER_MESSAGES: {} },
       "@/screens/item-detail/components/FolderManageSheet": {
         FolderManageSheet: "FolderManageSheet",
@@ -867,6 +875,7 @@ test("폴더 일괄 추가는 없는 아이템만 조회해 반환하고 나머�
       productIds,
       onMissingProducts: (ids) => missing.push(Array.from(ids)),
       onSuccess: (count) => successes.push(count),
+      onClose: () => closes++,
     }).props;
   await assert.rejects(render(["1", "2"]).onComplete(["3"]), (error) => error === productNotFound);
   assert.deepEqual(missing, [["1"]]);
@@ -876,6 +885,13 @@ test("폴더 일괄 추가는 없는 아이템만 조회해 반환하고 나머�
     [["1", "2"], ["3"]],
     [["2"], ["3"]],
   ]);
+  assert.deepEqual(successes, [1]);
+  assert.deepEqual(toasts, []);
+
+  // MSG-ALL-009 그 밖의 실패는 시트를 닫고 담으려던 개수로 알린다.
+  await assert.rejects(render(["9", "2"]).onComplete(["3"]), (error) => error === serverError);
+  assert.deepEqual(toasts, [["2개 아이템을 담지 못했습니다.", "error"]]);
+  assert.equal(closes, 1);
   assert.deepEqual(successes, [1]);
 });
 
