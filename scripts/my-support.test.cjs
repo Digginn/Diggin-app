@@ -108,6 +108,7 @@ function setup(
             Text: "Text",
             Pressable: "Pressable",
             ScrollView: "ScrollView",
+            StyleSheet: { absoluteFill: {} },
             FlatList: "FlatList",
             TextInput: "TextInput",
             Keyboard: {
@@ -633,9 +634,15 @@ test("약관 상세 체크박스는 회원에게만 하단에 띄우고, 필수 
   assert.equal(bar("community"), undefined, "커뮤니티 이용정책은 체크박스가 없다");
   assert.equal(bar("usage-analysis").props.document, "usage-analysis");
   assert.equal(bar("overseas-transfer").props.userId, "viewer");
+  const hasFade = (document) =>
+    expand(context.Screen({ document })).some((node) => node.type === "LinearGradient");
+  assert.equal(hasFade("terms"), true, "MY-09 동의 바 위 ScrollFade");
+  assert.equal(hasFade("community"), false);
   context.auth.session = null;
-  for (const document of ["terms", "privacy", "usage-analysis", "overseas-transfer"])
+  for (const document of ["terms", "privacy", "usage-analysis", "overseas-transfer"]) {
     assert.equal(bar(document), undefined, `비회원 ${document}는 전문만 보여 준다`);
+    assert.equal(hasFade(document), false);
+  }
 });
 
 test("커뮤니티 이용정책 마지막 두 문단은 바텀시트에서만 띄운다", () => {

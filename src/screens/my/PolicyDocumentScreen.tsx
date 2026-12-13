@@ -1,5 +1,6 @@
+import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
-import { ScrollView, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppBar } from "@/components/app-bar";
@@ -47,16 +48,27 @@ export function PolicyDocumentScreen({ document }: { document: PolicyDocument })
     <View className="flex-1 bg-gray-0">
       <StatusBar style="dark" />
       <AppBar title={DOCUMENT_TITLES[document]} />
-      <ScrollView
-        className="flex-1"
-        contentContainerClassName="px-margin pt-6"
-        // 이용약관·개인정보 시안의 하단 여백은 문서 마지막 Spacer에 포함돼 있다.
-        contentContainerStyle={{
-          paddingBottom: (consentBar ? 0 : insets.bottom) + (requiredLabel ? 0 : 24),
-        }}
-      >
-        <PolicyDocumentContent document={document} />
-      </ScrollView>
+      <View className="flex-1">
+        <ScrollView
+          className="flex-1"
+          contentContainerClassName="px-margin pt-6"
+          // 이용약관·개인정보 시안의 하단 여백은 문서 마지막 Spacer에 포함돼 있다.
+          contentContainerStyle={{
+            paddingBottom: (consentBar ? 0 : insets.bottom) + (requiredLabel ? 0 : 24),
+          }}
+        >
+          <PolicyDocumentContent document={document} />
+        </ScrollView>
+        {/* MY-09·MY-17 ScrollFade: 동의 바 위로 본문이 이어진다는 것을 알린다. */}
+        {consentBar ? (
+          <View pointerEvents="none" className="absolute inset-x-margin bottom-0 h-12">
+            <LinearGradient
+              colors={["rgba(255, 255, 255, 0)", "#FFFFFF"]}
+              style={StyleSheet.absoluteFill}
+            />
+          </View>
+        ) : null}
+      </View>
       {consentBar}
     </View>
   );
