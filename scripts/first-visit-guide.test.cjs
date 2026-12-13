@@ -211,6 +211,7 @@ for (const os of ["android", "ios"]) {
     const states = [];
     let cursor = 0;
     let measure;
+    let dismissAfterDelay;
     let closeCount = 0;
     const { FirstVisitGuide } = load(
       "../src/components/FirstVisitGuide.tsx",
@@ -249,8 +250,9 @@ for (const os of ["android", "ios"]) {
         "@/theme": { colors: { gray: { 1000: "#000" } } },
       },
       {
-        setTimeout: (callback) => {
-          measure = callback;
+        setTimeout: (callback, ms) => {
+          if (ms === 1500) dismissAfterDelay = callback;
+          else measure = callback;
         },
         clearTimeout() {},
         requestAnimationFrame: (callback) => callback(),
@@ -287,7 +289,11 @@ for (const os of ["android", "ios"]) {
     assert.equal(holes[1].props.height, 42);
     assert.equal(find(tree, "Svg")[0].props.height, 812);
     assert.equal(find(tree, "Mask")[0].props.maskUnits, "userSpaceOnUse");
-    find(tree, "Pressable")[0].props.onPress();
+    assert.equal(find(tree, "Pressable").length, 1);
+    assert.equal(find(tree, "Pressable")[0].props.disabled, true);
+    dismissAfterDelay();
+    find(render(), "Pressable")[0].props.onPress();
+    assert.equal(find(render(), "Pressable")[0].props.disabled, false);
     tree.props.onRequestClose();
     assert.equal(closeCount, 2);
   });

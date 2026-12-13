@@ -3,7 +3,6 @@ import { Modal, Pressable, Text, View, useWindowDimensions } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, Mask, Rect } from "react-native-svg";
 
-import CloseIcon from "@/assets/images/first-visit/icon-close-white.svg";
 import LinkIcon from "@/assets/images/first-visit/icon-link.svg";
 import ShareIcon from "@/assets/images/first-visit/icon-share.svg";
 import PointerDot from "@/assets/images/first-visit/image-pointer-dot.svg";
@@ -14,6 +13,9 @@ import { colors } from "@/theme";
 type Target = "owned" | "fab" | "wish" | "vote" | "card";
 type Bounds = { x: number; y: number; width: number; height: number };
 type GuideTargets = Partial<Record<Target, RefObject<View | null>>>;
+
+// TUT-01~04 안내를 읽을 시간을 준 뒤 화면 어디를 눌러도 닫는다.
+const DISMISS_DELAY_MS = 1500;
 
 function CoachPointer({
   left,
@@ -116,6 +118,13 @@ export function FirstVisitGuide({
   const insets = useSafeAreaInsets();
   const [viewport, setViewport] = useState({ width, height: height + insets.top + insets.bottom });
   const [bounds, setBounds] = useState<Partial<Record<Target, Bounds>>>({});
+  const [canDismiss, setCanDismiss] = useState(false);
+
+  useEffect(() => {
+    if (!isReady) return;
+    const timer = setTimeout(() => setCanDismiss(true), DISMISS_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [isReady]);
 
   useEffect(() => {
     let isActive = true;
@@ -224,16 +233,6 @@ export function FirstVisitGuide({
             mask="url(#first-visit-spotlight)"
           />
         </Svg>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="첫 진입 안내 닫기"
-          onPress={onClose}
-          className={`absolute size-12 items-center justify-center active:opacity-75 ${kind === "folder-detail" ? "right-margin" : "right-3"}`}
-          // TUT-04는 폴더명 줄 수와 관계없이 화면 위에서 164px(상태 바 50px 포함)에 둔다.
-          style={{ top: insets.top + (kind === "all" ? 46 : kind === "folder-detail" ? 114 : 4) }}
-        >
-          <CloseIcon />
-        </Pressable>
 
         {kind === "all" && (
           <View className="absolute inset-x-margin" style={{ top: insets.top + 103 }}>
@@ -373,6 +372,13 @@ export function FirstVisitGuide({
             <CoachPointer length={41} left={width / 2 - 6} top={vote.y - 53} />
           </>
         )}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="첫 진입 안내 닫기"
+          disabled={!canDismiss}
+          onPress={onClose}
+          className="absolute inset-0"
+        />
       </View>
     </Modal>
   );
