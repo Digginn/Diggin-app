@@ -23,6 +23,83 @@ export type Database = {
   };
   public: {
     Tables: {
+      app_update_policies: {
+        Row: {
+          id: number;
+          latest_build: string;
+          latest_version: string;
+          minimum_supported_build: string | null;
+          minimum_supported_version: string | null;
+          platform: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          id?: never;
+          latest_build: string;
+          latest_version: string;
+          minimum_supported_build?: string | null;
+          minimum_supported_version?: string | null;
+          platform: string;
+        };
+        Update: {
+          id?: never;
+          latest_build?: string;
+          latest_version?: string;
+          minimum_supported_build?: string | null;
+          minimum_supported_version?: string | null;
+          platform?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "app_update_policies_latest_release_fkey";
+            columns: ["platform", "latest_version", "latest_build"];
+            isOneToOne: false;
+            referencedRelation: "app_update_releases";
+            referencedColumns: ["platform", "version", "build"];
+          },
+          {
+            foreignKeyName: "app_update_policies_minimum_release_fkey";
+            columns: ["platform", "minimum_supported_version", "minimum_supported_build"];
+            isOneToOne: false;
+            referencedRelation: "app_update_releases";
+            referencedColumns: ["platform", "version", "build"];
+          },
+        ];
+      };
+      app_update_releases: {
+        Row: {
+          build: string;
+          changes: string[];
+          id: number;
+          minor_change: string | null;
+          platform: string;
+          published_at: string | null;
+          title: string;
+          version: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          build: string;
+          changes: string[];
+          id?: never;
+          minor_change?: string | null;
+          platform: string;
+          published_at?: string | null;
+          title: string;
+          version: string;
+        };
+        Update: {
+          build?: string;
+          changes?: string[];
+          id?: never;
+          minor_change?: string | null;
+          platform?: string;
+          published_at?: string | null;
+          title?: string;
+          version?: string;
+        };
+        Relationships: [];
+      };
       folders: {
         Row: {
           created_at: string;
