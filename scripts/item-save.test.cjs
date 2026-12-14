@@ -222,6 +222,27 @@ test("아이템명이 비면 바로 오류를 띄우고 저장을 막으며, 가
   await saveButton().props.onPress();
   assert.equal(saved.at(-1).price, "70000", "저장 값은 쉼표 없는 숫자다");
 
+  // 소장 해제 후 상세 재조회로 high가 복구되어도 열린 시트에서 가격만 바꿨으면 레벨을 덮지 않는다.
+  const wishLevelEdits = [];
+  const refreshed = {
+    initialValues: { ...saved.at(-1), wishLevel: "high" },
+    onSubmit: (values, hasEditedWishLevel) =>
+      wishLevelEdits.push([values.wishLevel, hasEditedWishLevel]),
+  };
+  const saveAfterRefetch = () =>
+    render(refreshed)
+      .find((node) => node.type === "Button" && node.props.children === "저장하기")
+      .props.onPress();
+  await saveAfterRefetch();
+  render(refreshed)
+    .find((node) => node.type === "WishLevelSelect")
+    .props.onSelect("low");
+  await saveAfterRefetch();
+  assert.deepEqual(wishLevelEdits, [
+    [null, false],
+    ["low", true],
+  ]);
+
   priceField().props.onChangeText("0");
   await saveButton().props.onPress();
   assert.equal(saved.at(-1).price, "0");

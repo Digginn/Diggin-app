@@ -361,14 +361,14 @@ export function ItemDetailScreen() {
         isSubmitting={updateProduct.isPending}
         errorMessage={editError}
         onErrorDismiss={() => setEditError(undefined)}
-        onSubmit={(values) =>
+        onSubmit={(values, hasEditedWishLevel) =>
           updateProduct.mutate(
             {
               name: values.name,
               brand: values.brand,
               price: values.price,
-              // 소장 상품에 위시레벨을 넣으면 서버가 거부한다(PDT-008).
-              wishLevel: isOwned ? undefined : values.wishLevel,
+              // 소장 해제 후 복구된 레벨이 편집 시트의 초깃값보다 늦게 도착할 수 있다.
+              ...(!isOwned && hasEditedWishLevel && { wishLevel: values.wishLevel }),
             },
             {
               onSuccess: () => {

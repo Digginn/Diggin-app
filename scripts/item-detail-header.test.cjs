@@ -41,6 +41,7 @@ function setup(params = { id: "1" }, bottomInset = 0) {
   let refCursor = 0;
   const product = { isSuccess: true, source: "share" };
   const ownedRequests = [];
+  const productPatches = [];
   const toasts = [];
   const folderRefetches = [];
   const folderIdsQuery = { refetch: async () => ({ data: [] }) };
@@ -110,7 +111,9 @@ function setup(params = { id: "1" }, bottomInset = 0) {
       }),
     },
     "./queries/useProductMemo": { useProductMemo: () => ({ data: null }) },
-    "./mutations/useUpdateProduct": { useUpdateProduct: () => ({}) },
+    "./mutations/useUpdateProduct": {
+      useUpdateProduct: () => ({ mutate: (patch) => productPatches.push(patch) }),
+    },
     "./mutations/useSaveProductFolders": {
       useSaveProductFolders: () => ({ isPending: false, reset: () => sheetOpens++ }),
     },
@@ -158,6 +161,7 @@ function setup(params = { id: "1" }, bottomInset = 0) {
     events,
     product,
     ownedRequests,
+    productPatches,
     toasts,
     folderRefetches,
     folderIdsQuery,
@@ -259,6 +263,20 @@ test("상품 상세 바구니는 모달 없이 소장·해제하고 결과를 To
     (node) => node.props.isOwned !== undefined && node.props.folderCount !== undefined,
   );
   assert.equal(footer.props.isOwned, false);
+});
+
+test("상세 편집에서 건드리지 않은 위시 레벨은 생략하고 변경·해제 값만 저장한다", () => {
+  const { ItemDetailScreen, productPatches } = setup();
+  const { onSubmit } = nodes(ItemDetailScreen()).find(
+    (node) => node.type === "ItemEditSheet",
+  ).props;
+  const values = { name: "상품", brand: "", price: "", wishLevel: null };
+  onSubmit(values, false);
+  assert.equal(Object.hasOwn(productPatches[0], "wishLevel"), false);
+  onSubmit({ ...values, wishLevel: "low" }, true);
+  assert.equal(productPatches[1].wishLevel, "low");
+  onSubmit(values, true);
+  assert.equal(productPatches[2].wishLevel, null);
 });
 
 test("바구니 소장 요청과 목록 갱신이 끝나기 전에는 폴더 관리를 열지 않는다", async () => {
