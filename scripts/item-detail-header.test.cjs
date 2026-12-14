@@ -44,6 +44,11 @@ function setup(params = { id: "1" }, bottomInset = 0) {
   const productPatches = [];
   const toasts = [];
   const folderRefetches = [];
+  const foldersQuery = {
+    data: [],
+    isError: false,
+    refetch: async () => (folderRefetches.push(1), { data: [] }),
+  };
   const folderIdsQuery = { refetch: async () => ({ data: [] }) };
   let sheetOpens = 0;
   const mocks = {
@@ -83,12 +88,7 @@ function setup(params = { id: "1" }, bottomInset = 0) {
     },
     "@/hooks/useFirstVisitGuide": { useFirstVisitGuide: () => ({ isVisible: false }) },
     "@/hooks/useToast": { useToast: () => (message) => toasts.push(message) },
-    "@/hooks/useFolders": {
-      useFolders: () => ({
-        data: [],
-        refetch: async () => (folderRefetches.push(1), { data: [] }),
-      }),
-    },
+    "@/hooks/useFolders": { useFolders: () => foldersQuery },
     "@/hooks/useCreateFolder": { useCreateFolder: () => ({}) },
     "@/hooks/useProductCounts": { useProductCounts: () => ({}) },
     "@/hooks/useLinkDetectionPause": { useLinkDetectionPause: () => {} },
@@ -164,6 +164,7 @@ function setup(params = { id: "1" }, bottomInset = 0) {
     productPatches,
     toasts,
     folderRefetches,
+    foldersQuery,
     folderIdsQuery,
     sheetOpens: () => sheetOpens,
   };
@@ -303,6 +304,28 @@ test("폴더 목록을 불러오는 동안에는 바구니를 눌러도 소장�
   assert.equal(sheetOpens(), 1);
   find("OwnedToggle").props.onToggle();
   assert.equal(ownedRequests.length, 1, "목록을 다 불러온 뒤에는 다시 누를 수 있다");
+});
+
+test("캐시된 전체 폴더 조회가 실패했어도 연결 회복 후 한 번 더 누르면 재조회하고 연다", async () => {
+  const { ItemDetailScreen, foldersQuery, sheetOpens, toasts } = setup();
+  const press = () =>
+    nodes(ItemDetailScreen())
+      .find((node) => node.type === "FolderManageButton")
+      .props.onPress();
+  foldersQuery.isError = true;
+  let online = false;
+  let attempts = 0;
+  foldersQuery.refetch = async () => {
+    attempts++;
+    return { data: foldersQuery.data, isError: !online };
+  };
+  await press();
+  assert.equal(sheetOpens(), 0);
+  online = true;
+  await press();
+  assert.equal(attempts, 2);
+  assert.equal(sheetOpens(), 1);
+  assert.deepEqual(toasts, ["TOAST_MESSAGES.SYS_001"]);
 });
 
 test("폴더 목록 재조회가 실패하면 캐시된 이전 목록으로 시트를 열지 않는다", async () => {

@@ -180,8 +180,10 @@ export function ItemDetailScreen() {
     setOpeningFolder(true);
     try {
       const [folderResult, folderIdsResult] = await Promise.all([
-        folders.data ? folders : folders.refetch(),
-        folderIds.data && !folderIds.isStale ? folderIds : folderIds.refetch(),
+        folders.data && !folders.isError ? folders : folders.refetch(),
+        folderIds.data && !folderIds.isError && !folderIds.isStale
+          ? folderIds
+          : folderIds.refetch(),
       ]);
       // 재조회가 실패해도 캐시된 이전 목록이 함께 오므로, 성공한 결과로만 연다.
       if (
