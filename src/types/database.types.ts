@@ -312,6 +312,7 @@ export type Database = {
           image_checked_at: string | null;
           image_url: string | null;
           name: string;
+          owned_previous_wish_level: Database["public"]["Enums"]["wish_level"] | null;
           price: number | null;
           restriction_labels: string[];
           saved_at: string;
@@ -329,6 +330,7 @@ export type Database = {
           image_checked_at?: string | null;
           image_url?: string | null;
           name: string;
+          owned_previous_wish_level?: Database["public"]["Enums"]["wish_level"] | null;
           price?: number | null;
           restriction_labels?: string[];
           saved_at?: string;
@@ -345,6 +347,7 @@ export type Database = {
           image_checked_at?: string | null;
           image_url?: string | null;
           name?: string;
+          owned_previous_wish_level?: Database["public"]["Enums"]["wish_level"] | null;
           price?: number | null;
           restriction_labels?: string[];
           saved_at?: string;

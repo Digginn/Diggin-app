@@ -18,6 +18,9 @@ const TooltipIcon = cssInterop(TooltipSvg, {
 // MSG-PDT-011. 줄바꿈은 시안 그대로 둔다. iOS는 자동 줄바꿈이 단어 중간에서 끊긴다(BUG-132).
 export const WISH_LEVEL_HINT =
   "얼마나 사고 싶은지를\n3단계로 기록해두어\nALL 탭에서 빠르게\n분류할 수 있습니다.";
+// Figma MSG-PDT-011 상품 상세는 목록 위로 펼쳐 넓은 말풍선에 두 줄로 보여 준다.
+export const WISH_LEVEL_HINT_WIDE =
+  "얼마나 사고 싶은지를 3단계로 기록해두어\nALL 탭에서 빠르게 분류할 수 있습니다.";
 
 // DB가 거절하는 길이·범위를 입력 단계에서 막는다. 가격은 정수 범위(약 21억) 안의 9자리까지.
 const NAME_MAX_LENGTH = 100;
@@ -102,7 +105,9 @@ export function ItemInfoFields({
               placeholder="선택 입력"
               value={values.brand}
               onChangeText={(text) =>
-                update("brand")(Array.from(splitGraphemes(text)).slice(0, BRAND_MAX_LENGTH).join(""))
+                update("brand")(
+                  Array.from(splitGraphemes(text)).slice(0, BRAND_MAX_LENGTH).join(""),
+                )
               }
             />
           </View>

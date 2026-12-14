@@ -5,13 +5,15 @@ import IconArrowTop from "@/assets/images/icon-tooltip-arrow-top.svg";
 import IconCloseLeft from "@/assets/images/icon-tooltip-close-left.svg";
 import IconCloseTop from "@/assets/images/icon-tooltip-close-top.svg";
 
-type TooltipArrowPosition = "left" | "top";
+type TooltipArrowPosition = "left" | "top" | "bottom";
 
 type TooltipProps = {
   message: string;
   onClose: () => void;
   arrowPosition?: TooltipArrowPosition;
   className?: string;
+  /** 문구에 줄바꿈을 넣은 넓은 말풍선(Figma ToolTip 최대 너비 340)에 쓴다. */
+  maxWidthClassName?: string;
 };
 
 const ARROW_WIDTH = 13.8564;
@@ -21,23 +23,43 @@ const CLOSE_SIZE = 12;
 const tooltipIcons = {
   left: { Arrow: IconArrowLeft, Close: IconCloseLeft },
   top: { Arrow: IconArrowTop, Close: IconCloseTop },
+  // Figma ToolTip Angle=Bottom은 위쪽 꼬리를 뒤집은 모양이다.
+  bottom: { Arrow: IconArrowTop, Close: IconCloseTop },
 } as const;
 
-export function Tooltip({ message, onClose, arrowPosition = "top", className }: TooltipProps) {
+const arrowClassNames: Record<TooltipArrowPosition, string> = {
+  top: "absolute -top-2.5 right-[25px]",
+  left: "absolute left-[-10px] top-3",
+  bottom: "absolute -bottom-2.5 left-[11px]",
+};
+const arrowRotations: Partial<Record<TooltipArrowPosition, string>> = {
+  left: "-90deg",
+  bottom: "180deg",
+};
+
+export function Tooltip({
+  message,
+  onClose,
+  arrowPosition = "top",
+  className,
+  maxWidthClassName = "max-w-[193px]",
+}: TooltipProps) {
   const { Arrow, Close } = tooltipIcons[arrowPosition];
   const isAndroid = Platform.OS === "android";
 
   return (
     <View
-      className={`relative min-h-14 min-w-28 max-w-[193px] justify-center self-start px-8 ${isAndroid ? "py-4" : "py-[18px]"} ${className ?? ""}`}
+      className={`relative min-h-14 min-w-28 ${maxWidthClassName} justify-center self-start px-8 ${isAndroid ? "py-4" : "py-[18px]"} ${className ?? ""}`}
     >
       <View className="absolute inset-0 rounded-lg bg-gray-1000" pointerEvents="none" />
       <View
         pointerEvents="none"
-        className={
-          arrowPosition === "top" ? "absolute -top-2.5 right-[25px]" : "absolute left-[-10px] top-3"
+        className={arrowClassNames[arrowPosition]}
+        style={
+          arrowRotations[arrowPosition]
+            ? { transform: [{ rotate: arrowRotations[arrowPosition] }] }
+            : undefined
         }
-        style={arrowPosition === "left" ? { transform: [{ rotate: "-90deg" }] } : undefined}
       >
         <Arrow width={ARROW_WIDTH} height={ARROW_HEIGHT} />
       </View>
