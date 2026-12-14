@@ -295,3 +295,42 @@ test("폴더 목록 재조회가 실패하면 캐시된 이전 목록으로 시�
   assert.equal(sheetOpens(), 0);
   assert.deepEqual(toasts, ["TOAST_MESSAGES.SYS_001"]);
 });
+
+test("소장 후 상품을 다시 불러오지 못해도 바구니는 바뀐 소장 상태를 기준으로 다음 요청을 보낸다", async () => {
+  const { MutationObserver, QueryClient, QueryObserver } = require("@tanstack/react-query");
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const productKeys = { all: ["products"], detail: (id) => ["products", "detail", id] };
+  const requests = [];
+  const { useSetOwned } = load("src/screens/item-detail/mutations/useSetOwned.ts", {
+    "@tanstack/react-query": {
+      useMutation: (options) => new MutationObserver(queryClient, options),
+      useQueryClient: () => queryClient,
+    },
+    "@/api/folders": {
+      folderKeys: { all: ["folders"] },
+      setOwned: async (id, isOwned) => requests.push([id, isOwned]),
+    },
+    "@/api/products": { productKeys },
+  });
+  const detail = new QueryObserver(queryClient, {
+    queryKey: productKeys.detail("7"),
+    queryFn: async () => {
+      throw new Error("offline");
+    },
+    enabled: false,
+  });
+  const unsubscribe = detail.subscribe(() => {});
+  queryClient.setQueryData(productKeys.detail("7"), {
+    isOwned: false,
+    values: { wishLevel: "high" },
+  });
+  detail.setOptions({ ...detail.options, enabled: true });
+
+  await useSetOwned("7").mutate(true);
+  const cached = queryClient.getQueryData(productKeys.detail("7"));
+  assert.equal(queryClient.getQueryState(productKeys.detail("7")).status, "error");
+  assert.equal(cached.isOwned, true, "다음 탭은 해제 요청이어야 한다");
+  assert.equal(cached.values.wishLevel, null);
+  assert.deepEqual(requests, [["7", true]]);
+  unsubscribe();
+});
