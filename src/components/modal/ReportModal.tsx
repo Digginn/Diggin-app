@@ -54,10 +54,11 @@ export function ReportForm({
   const [isDetailFocused, setIsDetailFocused] = useState(false);
   const isOther = reason === "other";
   const canSubmit = reason !== undefined && !isPending;
+  // Figma ReportModal: 제목과 선택지 사이 16, 선택지 사이 8, 선택지와 버튼 사이 24(8+16).
   return (
-    <>
+    <View className="w-[295px] gap-4">
       <Text className="text-gray-900 font-label-16-semibold">신고 사유</Text>
-      <View className="w-[295px] gap-2">
+      <View className="gap-2 pb-2">
         {REPORT_REASONS.map((item) => (
           <Pressable
             key={item.value}
@@ -115,7 +116,7 @@ export function ReportForm({
           {error}
         </Text>
       )}
-      <View className="w-[295px] flex-row gap-modal-action">
+      <View className="flex-row gap-modal-action">
         <View className="w-[140px]">
           <ModalButton
             action={{ label: "취소", onPress: onCancel, isDisabled: isPending }}
@@ -135,6 +136,6 @@ export function ReportForm({
           />
         </View>
       </View>
-    </>
+    </View>
   );
 }
