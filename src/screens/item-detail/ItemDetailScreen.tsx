@@ -106,12 +106,15 @@ export function ItemDetailScreen() {
   const setOwned = useSetOwned(id);
   // isPending은 다시 그린 뒤에야 바구니를 막아, 그 사이 들어온 연타는 여기서 막는다.
   const isTogglingOwnedRef = useRef(false);
+  const isOpeningFolderRef = useRef(false);
+  const [isOpeningFolder, setOpeningFolder] = useState(false);
   const item = product.data?.values;
   const isOwned = product.data?.isOwned ?? false;
 
   /** PDT-008 바구니를 누르면 모달 없이 소장·해제하고 Toast로 알린다. 실패하면 상태를 바꾸지 않는다. */
   function toggleOwned() {
-    if (isTogglingOwnedRef.current) return;
+    // 폴더 목록을 불러오는 중에 소장하면 시트가 소장 전 목록으로 열려, 완료를 누를 때 소장이 풀린다.
+    if (isTogglingOwnedRef.current || isOpeningFolderRef.current) return;
     isTogglingOwnedRef.current = true;
     const nextOwned = !isOwned;
     // 소장하면 ?가 사라지므로 열린 툴팁도 닫는다. 해제했을 때 닫지 않은 툴팁이 다시 뜨지 않게 한다.
@@ -172,17 +175,30 @@ export function ItemDetailScreen() {
 
   async function openFolderSheet() {
     // 바구니 소장 요청과 목록 갱신이 끝나기 전에 열면 소장 폴더가 빠진 옛 목록으로 저장해 소장이 풀린다.
-    if (setOwned.isPending || isTogglingOwnedRef.current) return;
-    const [folderResult, folderIdsResult] = await Promise.all([
-      folders.data ? folders : folders.refetch(),
-      folderIds.data && !folderIds.isStale ? folderIds : folderIds.refetch(),
-    ]);
-    if (!folderResult.data || !folderIdsResult.data) {
-      showToast(TOAST_MESSAGES.SYS_001, "error");
-      return;
+    if (setOwned.isPending || isTogglingOwnedRef.current || isOpeningFolderRef.current) return;
+    isOpeningFolderRef.current = true;
+    setOpeningFolder(true);
+    try {
+      const [folderResult, folderIdsResult] = await Promise.all([
+        folders.data ? folders : folders.refetch(),
+        folderIds.data && !folderIds.isStale ? folderIds : folderIds.refetch(),
+      ]);
+      // 재조회가 실패해도 캐시된 이전 목록이 함께 오므로, 성공한 결과로만 연다.
+      if (
+        folderResult.isError ||
+        folderIdsResult.isError ||
+        !folderResult.data ||
+        !folderIdsResult.data
+      ) {
+        showToast(TOAST_MESSAGES.SYS_001, "error");
+        return;
+      }
+      saveFolders.reset();
+      setFolderOpen(true);
+    } finally {
+      isOpeningFolderRef.current = false;
+      setOpeningFolder(false);
     }
-    saveFolders.reset();
-    setFolderOpen(true);
   }
 
   // 삭제하면 목록을 새로 고치면서 이 상품도 다시 불러와 "없음" 오류가 나는데, 곧 나가는 화면이라 무시한다.
@@ -298,7 +314,7 @@ export function ItemDetailScreen() {
               isOwned={isOwned}
               hasHelp={ownedHelp.isVisible}
               isTooltipOpen={isOwnedTooltipOpen}
-              isDisabled={setOwned.isPending || saveFolders.isPending}
+              isDisabled={setOwned.isPending || saveFolders.isPending || isOpeningFolder}
               basketRef={basketGuideRef}
               onToggle={toggleOwned}
               onOpenTooltip={() => setOwnedTooltipOpen(true)}

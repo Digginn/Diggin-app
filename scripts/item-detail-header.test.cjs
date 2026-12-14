@@ -43,6 +43,8 @@ function setup(params = { id: "1" }, bottomInset = 0) {
   const ownedRequests = [];
   const toasts = [];
   const folderRefetches = [];
+  const folderIdsQuery = { refetch: async () => ({ data: [] }) };
+  let sheetOpens = 0;
   const mocks = {
     "react": {
       useEffect: (effect) => void effect(),
@@ -104,13 +106,13 @@ function setup(params = { id: "1" }, bottomInset = 0) {
       useProductFolderIds: () => ({
         data: [],
         isStale: true,
-        refetch: async () => (folderRefetches.push(1), { data: [] }),
+        refetch: () => (folderRefetches.push(1), folderIdsQuery.refetch()),
       }),
     },
     "./queries/useProductMemo": { useProductMemo: () => ({ data: null }) },
     "./mutations/useUpdateProduct": { useUpdateProduct: () => ({}) },
     "./mutations/useSaveProductFolders": {
-      useSaveProductFolders: () => ({ isPending: false, reset: () => {} }),
+      useSaveProductFolders: () => ({ isPending: false, reset: () => sheetOpens++ }),
     },
     "./mutations/useSetOwned": {
       useSetOwned: () => ({
@@ -158,6 +160,8 @@ function setup(params = { id: "1" }, bottomInset = 0) {
     ownedRequests,
     toasts,
     folderRefetches,
+    folderIdsQuery,
+    sheetOpens: () => sheetOpens,
   };
 }
 
@@ -266,4 +270,28 @@ test("바구니 소장 요청과 목록 갱신이 끝나기 전에는 폴더 관
   ownedRequests[0].callbacks.onSettled();
   await find("FolderManageButton").props.onPress();
   assert.equal(folderRefetches.length, 1, "갱신이 끝나면 폴더 목록을 새로 받아 연다");
+});
+
+test("폴더 목록을 불러오는 동안에는 바구니를 눌러도 소장하지 않는다", async () => {
+  const { ItemDetailScreen, ownedRequests, folderIdsQuery, sheetOpens } = setup({ id: "7" });
+  const find = (type) => nodes(ItemDetailScreen()).find((node) => node.type === type);
+  let finishFetch;
+  folderIdsQuery.refetch = () => new Promise((resolve) => (finishFetch = resolve));
+  const opening = find("FolderManageButton").props.onPress();
+  find("OwnedToggle").props.onToggle();
+  assert.equal(ownedRequests.length, 0, "옛 목록으로 시트가 열리면 완료할 때 소장이 풀린다");
+  finishFetch({ data: [] });
+  await opening;
+  assert.equal(sheetOpens(), 1);
+  find("OwnedToggle").props.onToggle();
+  assert.equal(ownedRequests.length, 1, "목록을 다 불러온 뒤에는 다시 누를 수 있다");
+});
+
+test("폴더 목록 재조회가 실패하면 캐시된 이전 목록으로 시트를 열지 않는다", async () => {
+  const { ItemDetailScreen, folderIdsQuery, sheetOpens, toasts } = setup({ id: "7" });
+  const find = (type) => nodes(ItemDetailScreen()).find((node) => node.type === type);
+  folderIdsQuery.refetch = async () => ({ isError: true, data: ["owned-folder"] });
+  await find("FolderManageButton").props.onPress();
+  assert.equal(sheetOpens(), 0);
+  assert.deepEqual(toasts, ["TOAST_MESSAGES.SYS_001"]);
 });
