@@ -79,12 +79,26 @@ function readResult(value: unknown): CsvImportResult {
   return { importedCount: value.importedCount, excludedProducts, folderFailures };
 }
 
+export type CsvImportStage =
+  | "auth"
+  | "read"
+  | "validate"
+  | "hash"
+  | "storage"
+  | "folders"
+  | "plan"
+  | "save"
+  | "result"
+  | "refresh";
+
 /** 응답 유실 시 동일 요청을 재사용한다. 폴더 한도 안내를 취소하면 저장 없이 null을 반환한다. */
 export async function importCsv(
   asset: DocumentPickerAsset,
   onProgress: (progress: CsvImportProgress) => void,
   confirmFolderLimit?: () => Promise<boolean>,
+  onStage?: (stage: CsvImportStage) => void,
 ): Promise<CsvImportResult | CsvImportFailure | null> {
+  onStage?.("auth");
   const { data: auth, error: authError } = await supabase.auth.getUser();
   if (!auth.user) {
     if (authError && authError.status !== 401 && authError.name !== "AuthSessionMissingError")
@@ -96,6 +110,7 @@ export async function importCsv(
     trackEvent("csv_validate_fail", { reason });
     return { error };
   };
+  onStage?.("read");
   const file = asset.file ?? new File(asset.uri);
   if (file.size > MAX_CSV_BYTES) return rejectFile("size", "file-too-large");
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -107,6 +122,7 @@ export async function importCsv(
     registeredAtUtcOffsetMinutes: REGISTERED_AT_UTC_OFFSET_MINUTES,
     existingFolderNames: [] as string[],
   };
+  onStage?.("validate");
   const preview = prepareCsvImport({ name: asset.name, bytes }, options);
   if (!preview.ok)
     return rejectFile(
@@ -116,6 +132,7 @@ export async function importCsv(
   if (preview.plan.totalCount === 0) return rejectFile("schema", "missing-product-info");
   onProgress({ completed: 0, total: preview.plan.totalCount });
 
+  onStage?.("hash");
   const hash = await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, new Uint8Array(bytes));
   const fingerprint = [...new Uint8Array(hash)]
     .map((byte) => byte.toString(16).padStart(2, "0"))
@@ -123,6 +140,7 @@ export async function importCsv(
   const storageKey = `csv-import-pending:${auth.user.id}`;
   let pending:
     { fingerprint: string; requestId: string; importedAt: string; retryCount: number } | undefined;
+  onStage?.("storage");
   const stored = await AsyncStorage.getItem(storageKey);
   if (stored) {
     try {
@@ -162,12 +180,14 @@ export async function importCsv(
 
   // 조회한 폴더가 바뀌거나 삭제되면 최신 목록으로 최대 두 번 재계산한다.
   for (let attempt = 0; attempt < 3; attempt++) {
+    onStage?.("folders");
     const { data: folders, error: folderError } = await supabase
       .from("folders")
       .select("name,csv_source_name")
       .eq("user_id", auth.user.id)
       .eq("kind", "custom");
     if (folderError) throw folderError;
+    onStage?.("plan");
     const existingFolderNames = folders.map((folder) => folder.name);
     const prepared = prepareCsvImport(
       { name: asset.name, bytes },
@@ -191,7 +211,9 @@ export async function importCsv(
       if (!confirmFolderLimit || !(await confirmFolderLimit())) return null;
       isFolderLimitConfirmed = true;
     }
+    onStage?.("storage");
     await AsyncStorage.setItem(storageKey, JSON.stringify(pending));
+    onStage?.("save");
     let data: unknown;
     try {
       if (attempt > 0) onProgress({ completed: 0, total: plan.totalCount });
@@ -219,6 +241,7 @@ export async function importCsv(
       if ((code === "40001" || code === "40P01") && attempt < 2) continue;
       throw error;
     }
+    onStage?.("result");
     const result = readResult(data);
     trackEvent("wishlist_import_complete", {
       import_job_id: pending.requestId,
@@ -239,6 +262,7 @@ export async function importCsv(
     onProgress({ completed: plan.totalCount, total: plan.totalCount });
     // 저장된 결과를 받았으므로 로컬 기록 삭제 실패 때문에 완료를 실패로 바꾸지 않는다.
     await AsyncStorage.removeItem(storageKey).catch(() => {});
+    onStage?.("refresh");
     return result;
   }
   throw new Error("폴더 목록이 변경되었습니다. 다시 시도해 주세요.");
