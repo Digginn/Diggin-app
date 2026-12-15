@@ -238,6 +238,8 @@ test("공유 문장과 복수 링크에서 첫 번째 유효한 HTTPS 링크로 
   const first = "https://www.example.com/first-url";
   for (const text of [
     `좋은 상품 ${first}`,
+    `추천 (${first})입니다.`,
+    `(${first})(${LINK})`,
     `좋은 상품 ${first} 추천합니다.\n${LINK}`,
     `https://bad..com (${first}) ${LINK}`,
     `${first},${LINK}`,

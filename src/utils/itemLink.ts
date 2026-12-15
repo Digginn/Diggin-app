@@ -11,16 +11,29 @@ const CLOSING_BRACKETS = new Map([
 ]);
 
 function trimSharedLink(value: string, preceding: string): string {
-  // 주소 앞의 여는 괄호와 짝을 이루는 끝 문자만 제거한다. 옵션 안의 괄호는 URL 데이터다.
+  const closing = CLOSING_BRACKETS.get(preceding);
+  if (closing) {
+    // 주소 안에서 짝을 이룬 괄호는 건너뛴다. 옵션에 A)B처럼 닫는 괄호만
+    // 들어갈 수도 있어 짝이 없는 마지막 닫는 괄호를 바깥 경계로 본다.
+    let depth = 0;
+    let boundary = -1;
+    for (let i = 0; i < value.length; i++) {
+      if (value[i] === preceding) depth++;
+      if (value[i] !== closing) continue;
+      if (depth > 0) depth--;
+      else boundary = i;
+    }
+    if (boundary >= 0) return value.slice(0, boundary);
+  }
   let end = value.length;
   while (end > 0 && ".,!;，。！、".includes(value[end - 1])) end--;
-  if (CLOSING_BRACKETS.get(preceding) === value[end - 1]) end--;
   return value.slice(0, end);
 }
 
 /** 제목과 링크를 같이 복사하는 앱이 많아 전체 일치가 아니라 첫 링크를 뽑는다. */
 export function findItemLink(text: string): string | null {
-  const input = text.trim();
+  // (주소1)(주소2)를 별도 후보로 나눠 첫 주소가 잘못된 경우에도 다음 주소를 검사한다.
+  const input = text.trim().replace(/([)\]}）])(?=[([{（]https?:\/\/)/gi, "$1 ");
   for (const match of input.matchAll(SHARED_LINK)) {
     const value = match[0];
     if (value === input && isItemLink(value)) return value;

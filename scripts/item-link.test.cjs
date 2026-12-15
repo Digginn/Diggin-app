@@ -136,6 +136,23 @@ test("공유 문장에서는 유효하지 않은 주소를 건너뛰고 첫 HTTP
   }
 });
 
+test("바깥 괄호 뒤에 붙은 문장과 다음 링크는 제외하고 주소 안의 괄호는 보존한다", () => {
+  const first = "https://shop.example.com/item/42";
+  const second = "https://shop.example.com/item/99";
+  for (const [input, expected] of [
+    [`추천 (${first})입니다.`, first],
+    [`추천 (${first}) 입니다.`, first],
+    [`(${first})(${second})`, first],
+    [`(https://bad..com)(${second})`, second],
+    [`추천 (${first}(소))입니다.`, `${first}(소)`],
+    [`추천 [${first}(소)]입니다.`, `${first}(소)`],
+    [`추천 （${first}）입니다.`, first],
+    [`(${first}?variant=A)B&sku=42)입니다.`, `${first}?variant=A)B&sku=42`],
+  ]) {
+    assert.equal(findItemLink(input), expected, input);
+  }
+});
+
 test("주소 내부의 괄호, 쉼표, 쿼리의 중첩 URL과 프래그먼트는 보존한다", () => {
   for (const link of [
     "https://shop.example.com/products/가방(소)",
