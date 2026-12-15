@@ -117,6 +117,16 @@ function route(payloads, os = "android") {
 }
 const sharedLink = [{ shareType: "url", value: "https://shop.example.com/1" }];
 
+test("Android 단일 텍스트와 분리된 URL을 받은 순서대로 저장 화면에 전달한다", () => {
+  const first = "https://www.example.com/first-url";
+  const { findItemLink } = load("utils/itemLink.ts", {});
+  const { screen } = route([
+    { shareType: "text", value: `좋은 상품 (${first}) 추천합니다` },
+    ...sharedLink,
+  ]);
+  assert.equal(findItemLink(screen.props.shared), first);
+});
+
 test("Android 공유는 네이티브 수신 값만 연결하고 텍스트·URL 외 파일은 제외한다", () => {
   const { screen } = route([
     { shareType: "text", value: "상품 제목" },

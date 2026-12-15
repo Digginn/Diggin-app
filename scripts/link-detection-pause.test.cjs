@@ -1,3 +1,4 @@
+/* global __dirname */
 const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const path = require("node:path");
@@ -14,6 +15,7 @@ function load(file, mocks) {
     module,
     exports: module.exports,
     Promise,
+    URL,
     require: (name) => mocks[name] ?? require(name),
   });
   return module.exports;
@@ -72,7 +74,7 @@ function loadDetectedLink(
         return () => {};
       },
     },
-    "@/utils/itemLink": { findItemLink: (text) => (text.startsWith("https://") ? text : null) },
+    "@/utils/itemLink": load("../src/utils/itemLink.ts", {}),
     "../../modules/diggin-pasteboard": { DigginPasteboard: pasteboard },
   });
   const render = () => {
@@ -94,6 +96,12 @@ function loadDetectedLink(
     needsPasteGuide: () => state[1],
   };
 }
+
+test("클립보드 감지에서 옵션의 닫는 괄호와 SKU를 보존한다", async () => {
+  const pause = load("../src/hooks/useLinkDetectionPause.ts", { react: { useEffect: () => {} } });
+  const link = "https://shop.example.com/item?variant=A)B&sku=42";
+  assert.equal(await loadDetectedLink(pause, link).check(), link);
+});
 
 test("시트가 떠 있는 동안 본 링크는 묻지 않되 기록하지 않아서, 시트를 닫고 돌아오면 다시 묻는다", async () => {
   let effect;

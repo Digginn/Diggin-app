@@ -181,6 +181,25 @@ test("iOS에서는 안내 모달의 닫힘 완료를 기다리고 중복 확인�
   }
 });
 
+test("iOS는 시스템이 복사한 한글 CSV를 추가 캐시 복사 없이 검증에 전달한다", async () => {
+  const file = {
+    name: "관심 상품.csv",
+    uri: "file:///private/tmp/Inbox/" + encodeURIComponent("관심 상품.csv"),
+  };
+  const ui = setup(
+    async (options) => {
+      if (options.copyToCacheDirectory) throw new Error("cache copy failed");
+      return { canceled: false, assets: [file] };
+    },
+    34,
+    "ios",
+  );
+  const selected = [];
+  await ui.select({ onSelectCsv: (asset) => selected.push(asset) });
+  assert.deepEqual(ui.alerts, []);
+  assert.deepEqual(selected, [file]);
+});
+
 test("CSV 대문자 확장자를 허용하고 선택한 파일을 부모 콜백에 전달한다", async () => {
   const file = { name: "관심상품.CSV", uri: "file:///cache/wishlist.csv" };
   const selected = [];
@@ -224,11 +243,14 @@ test("선택기 및 부모 처리 실패를 안내하고 버튼 상태를 복구
       return { canceled: false, assets: [{ name: "wishlist.csv" }] };
     });
     await select({
-      onSelectCsv: async () => {
+      onSelectCsv: async (_file, _progress, _confirm, onStage) => {
+        onStage("read");
         throw new Error("callback failed");
       },
     });
     assert.equal(alerts[0][0], "파일 불러오기 실패");
+    assert.ok(alerts[0][1].includes(failsInPicker ? "CSV-pick" : "CSV-read"));
+    assert.doesNotMatch(alerts[0][1], /wishlist|callback failed|picker failed/);
     assert.deepEqual(selecting, [true, false]);
   }
 });

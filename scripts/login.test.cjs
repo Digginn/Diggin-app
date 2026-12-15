@@ -584,7 +584,7 @@ function loadPendingShare() {
     },
     "react-native": { Platform: { OS: "ios" } },
     "@/constants/appGroup": { APP_GROUP: "group.com.diggin.app.preview" },
-    "@/utils/itemLink": load("utils/itemLink.ts"),
+    "@/utils/itemLink": load("utils/itemLink.ts", { globals: { URL } }),
   });
   return { pending, files };
 }

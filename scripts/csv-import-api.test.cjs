@@ -45,11 +45,14 @@ function setup({
   rpc,
   storage = new Map(),
   user = { id: "user-a" },
+  asset = { name: "wishlist.csv", uri: "file:///wishlist.csv" },
+  readError,
   bytes,
   sourceName = "abcdefg-long",
 } = {}) {
   const calls = [];
   const progress = [];
+  const stages = [];
   const fileBytes =
     bytes ??
     new TextEncoder().encode(
@@ -86,10 +89,14 @@ function setup({
     },
     "expo-file-system": {
       File: class {
+        constructor(uri) {
+          assert.equal(uri, asset.uri);
+        }
         get size() {
           return fileBytes.byteLength;
         }
         async arrayBuffer() {
+          if (readError) throw readError;
           return fileBytes.buffer.slice(
             fileBytes.byteOffset,
             fileBytes.byteOffset + fileBytes.byteLength,
@@ -144,12 +151,38 @@ function setup({
   });
   const run = (confirmFolderLimit) =>
     api.importCsv(
-      { name: "wishlist.csv", uri: "file:///wishlist.csv" },
+      asset,
       (value) => progress.push(JSON.parse(JSON.stringify(value))),
       confirmFolderLimit,
+      (stage) => stages.push(stage),
     );
-  return { run, calls, progress, storage };
+  return { run, calls, progress, storage, stages };
 }
+
+test("iOS 임시 파일 URI를 그대로 읽고 검증을 거쳐 한 번만 저장한다", async () => {
+  const name = "관심 상품 #1.csv";
+  const asset = { name, uri: "file:///private/tmp/Inbox/" + encodeURIComponent(name) };
+  const { run, calls, stages } = setup({ asset });
+  assert.equal((await run()).importedCount, 1);
+  assert.equal(calls.length, 1);
+  assert.ok(stages.includes("read") && stages.indexOf("validate") > stages.indexOf("read"));
+  assert.ok(stages.indexOf("save") > stages.indexOf("validate"));
+});
+
+test("파일 읽기 실패와 서버 실패를 구분하고 자동으로 중복 저장하지 않는다", async () => {
+  const local = setup({ readError: new Error("file:///private/tmp/secret.csv") });
+  await assert.rejects(local.run);
+  assert.equal(local.stages.at(-1), "read");
+  assert.equal(local.calls.length, 0);
+  const server = setup({
+    rpc: async () => {
+      throw new Error("network");
+    },
+  });
+  await assert.rejects(server.run);
+  assert.equal(server.stages.at(-1), "save");
+  assert.equal(server.calls.length, 1);
+});
 
 test("실제 파일 바이트를 파싱하고 한국 등록일·소장 관계·원본 버킷을 서버에 전달한다", async () => {
   const { run, calls, progress, storage } = setup({ folders: ["abcdefg"] });
@@ -157,7 +190,9 @@ test("실제 파일 바이트를 파싱하고 한국 등록일·소장 관계·�
   assert.equal(result.importedCount, 1);
   const { import_plan: plan } = calls[0];
   assert.equal(plan.userId, "user-a");
-  assert.deepEqual(plan.folderMappings, [{ sourceName: "abcdefg-long", folderName: "abcdefg-long" }]);
+  assert.deepEqual(plan.folderMappings, [
+    { sourceName: "abcdefg-long", folderName: "abcdefg-long" },
+  ]);
   assert.equal(plan.products[0].savedAt, "2026-10-12T00:00:00.000Z");
   assert.equal(plan.products[0].isOwned, true);
   assert.equal(plan.products[0].price, null);

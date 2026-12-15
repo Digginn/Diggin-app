@@ -20,6 +20,7 @@ import { ActionModal } from "@/components/modal";
 import { useToast } from "@/hooks/useToast";
 import { colors } from "@/theme";
 
+import type { CsvImportStage } from "./api/importCsv";
 import { CsvImportIllustration } from "./components/CsvImportIllustration";
 import { CsvImportLoading } from "./components/CsvImportLoading";
 import { CsvImportResultModal } from "./components/CsvImportResultModal";
@@ -40,6 +41,7 @@ type CsvImportScreenProps = {
     file: DocumentPicker.DocumentPickerAsset,
     onProgress: (progress: CsvImportProgress) => void,
     confirmFolderLimit: () => Promise<boolean>,
+    onStage: (stage: CsvImportStage) => void,
   ) => void | Promise<CsvImportResult | CsvImportFailure | null | void>;
   progress?: CsvImportProgress;
   result?: CsvImportResult;
@@ -118,12 +120,14 @@ export function CsvImportScreen({
     if (!isMounted.current || isSelectingRef.current) return;
     isSelectingRef.current = true;
     setIsSelecting(true);
+    let stage: "pick" | CsvImportStage = "pick";
     try {
       // 내보내기 앱마다 CSV MIME이 달라 확장자로 검증합니다.
       const result = await DocumentPicker.getDocumentAsync({
         type: "*/*",
         multiple: false,
-        copyToCacheDirectory: true,
+        // iOS 선택기는 asCopy로 앱 임시 폴더에 이미 복사한다.
+        copyToCacheDirectory: Platform.OS !== "ios",
       });
       if (result.canceled || !isMounted.current) return;
       const file = result.assets[0];
@@ -146,6 +150,9 @@ export function CsvImportScreen({
               setIsImporting(false);
               setIsFolderLimitNoticeVisible(true);
             }),
+          (value) => {
+            stage = value;
+          },
         );
         if (isMounted.current && imported && typeof imported === "object") {
           if ("error" in imported) showToast(IMPORT_ERROR_MESSAGES[imported.error], "error");
@@ -158,8 +165,14 @@ export function CsvImportScreen({
         );
       }
     } catch {
+      // 원본 예외에는 파일 경로나 서버 응답이 포함될 수 있어 단계만 기록한다.
+      const code = `CSV-${stage}`;
+      console.warn(code, Platform.OS);
       if (isMounted.current)
-        Alert.alert("파일 불러오기 실패", "파일을 불러오지 못했습니다. 다시 시도해 주세요.");
+        Alert.alert(
+          "파일 불러오기 실패",
+          `파일을 불러오지 못했습니다. 다시 시도해 주세요. (${code})`,
+        );
     } finally {
       isSelectingRef.current = false;
       if (isMounted.current) {
