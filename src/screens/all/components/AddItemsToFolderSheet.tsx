@@ -4,9 +4,10 @@ import { ActivityIndicator, Text, View } from "react-native";
 import { addProductsToFolders, FolderError, folderKeys } from "@/api/folders";
 import { fetchExistingProductIds, productKeys } from "@/api/products";
 import { Button } from "@/components/Button";
-import { TOAST_MESSAGES } from "@/constants/messages";
+import { selectFolderFailedMessage, TOAST_MESSAGES } from "@/constants/messages";
 import { useCreateFolder } from "@/hooks/useCreateFolder";
 import { useFolders } from "@/hooks/useFolders";
+import { useToast } from "@/hooks/useToast";
 import type { FolderItem } from "@/screens/folder/components/FolderCard";
 import { FOLDER_MESSAGES } from "@/screens/folder/constants/folderMessages";
 import { FolderManageSheet } from "@/screens/item-detail/components/FolderManageSheet";
@@ -36,10 +37,16 @@ export function AddItemsToFolderSheet({
   const queryClient = useQueryClient();
   const folders = useFolders();
   const createFolder = useCreateFolder();
+  const showToast = useToast();
   const add = useMutation({
     mutationFn: (folderIds: string[]) => addProductsToFolders(productIds, folderIds),
     onError: async (error) => {
-      if (!isMissingProductError(error)) return;
+      if (!isMissingProductError(error)) {
+        // MSG-ALL-009 시트를 닫고 선택은 그대로 둔 채 알린다.
+        showToast(selectFolderFailedMessage(productIds.length), "error");
+        onClose();
+        return;
+      }
       const existingIds = await fetchExistingProductIds(productIds).catch(() => null);
       if (!existingIds) return;
       const missingIds = productIds.filter((id) => !existingIds.has(id));
@@ -85,10 +92,8 @@ export function AddItemsToFolderSheet({
       }}
       isCompleting={add.isPending}
       errorMessage={
-        add.isError
-          ? isMissingProductError(add.error)
-            ? TOAST_MESSAGES.SELECT_ITEMS_UNAVAILABLE
-            : TOAST_MESSAGES.SYS_002
+        add.isError && isMissingProductError(add.error)
+          ? TOAST_MESSAGES.SELECT_ITEMS_UNAVAILABLE
           : undefined
       }
       onErrorDismiss={add.reset}

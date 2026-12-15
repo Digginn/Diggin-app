@@ -28,6 +28,8 @@ import { useCommunityFeed } from "./queries/useCommunity";
 import { formatCommunityAuthor } from "./utils/formatCommunityAuthor";
 import { communityErrorMessage, formatCommunityTime } from "./utils/formatCommunityTime";
 
+const FEED_BOTTOM_SPACE = 136;
+
 const TABS = [
   { key: "all", label: "전체 게시글" },
   { key: "vote", label: "투표" },
@@ -123,8 +125,8 @@ export function DiggleScreen() {
       {isCheckingConnection && posts.length === 0 ? null : (isOffline || feed.isError) &&
         posts.length === 0 ? (
         <ErrorState
-          // MSG-DIGGLE-012 목록 조회 실패 안내.
-          message={"게시글을 불러올 수 없습니다.\n다시 시도해 주세요."}
+          // MSG-DIGGLE-012 목록 조회 실패 안내. ISS-143에서 상세 실패와 같은 문구로 통일했다.
+          message={"게시글을 불러오지 못했습니다.\n잠시 후 다시 시도해 주세요."}
           onRetry={refreshFeed}
         />
       ) : isRestoring || (feed.isPending && !isOffline) ? (
@@ -158,7 +160,10 @@ export function DiggleScreen() {
             }}
             onEndReachedThreshold={0.4}
             // BUG-136 빈 안내는 탭 아래부터 하단 바 위까지의 세로 가운데에 둔다.
-            contentContainerStyle={posts.length === 0 ? { flexGrow: 1 } : undefined}
+            // DGL-02 마지막 글의 케밥 메뉴가 FAB에 가리지 않게 아래에 136px을 둔다.
+            contentContainerStyle={
+              posts.length === 0 ? { flexGrow: 1 } : { paddingBottom: FEED_BOTTOM_SPACE }
+            }
             ListEmptyComponent={
               <View className="flex-1">
                 <EmptyState
