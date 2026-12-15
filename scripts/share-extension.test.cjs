@@ -240,6 +240,7 @@ test("공유 문장과 복수 링크에서 첫 번째 유효한 HTTPS 링크로 
     `좋은 상품 ${first}`,
     `추천 (${first})입니다.`,
     `(${first})(${LINK})`,
+    `(https://bad..com),(${first})`,
     `좋은 상품 ${first} 추천합니다.\n${LINK}`,
     `https://bad..com (${first}) ${LINK}`,
     `${first},${LINK}`,
@@ -256,6 +257,13 @@ test("공유 저장을 시작할 때 포트와 옵션, SKU를 보존한다", asy
   const { run, calls } = loadShareSave({ session: { user: { id: "u" } } });
   await run(`https://shop,.example.com/item ${first} ${LINK}`);
   assert.deepEqual(calls.started, [first]);
+});
+
+test("공유 저장에서 옵션 안의 여는 괄호를 보존하고 SKU 뒤의 바깥 괄호는 제외한다", async () => {
+  const link = "https://shop.example.com/item/42?variant=A(B&sku=42";
+  const { run, calls } = loadShareSave({ session: { user: { id: "u" } } });
+  await run(`추천 (${link})입니다.`);
+  assert.deepEqual(calls.started, [link]);
 });
 
 test("쓸 수 없는 링크는 로그인을 확인하지 않고 오류 시트로 알린다", async () => {

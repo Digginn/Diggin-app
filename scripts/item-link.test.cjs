@@ -153,6 +153,23 @@ test("바깥 괄호 뒤에 붙은 문장과 다음 링크는 제외하고 주소
   }
 });
 
+test("괄호로 감싼 링크 사이에 공백 없이 구분자가 있어도 첫 유효 주소를 선택한다", () => {
+  const url = "https://shop.example.com/item/42?colors=red,blue";
+  for (const separator of [",", ";", "，", "、"]) {
+    assert.equal(findItemLink(`(https://bad..com)${separator}(${url})`), url);
+    assert.equal(findItemLink(`(${url})${separator}(https://second.example.com)`), url);
+    assert.equal(findItemLink(`https://bad..com${separator}[${url}]`), url);
+  }
+});
+
+test("옵션의 여는 괄호는 남기고 SKU 뒤의 바깥 괄호와 문장만 제거한다", () => {
+  const url = "https://shop.example.com/item/42?variant=A(B&sku=42";
+  assert.equal(findItemLink(url), url);
+  assert.equal(findItemLink(`(${url})`), url);
+  assert.equal(findItemLink(`추천 (${url})입니다.`), url);
+  assert.equal(findItemLink(`(${url}),(https://second.example.com)`), url);
+});
+
 test("주소 내부의 괄호, 쉼표, 쿼리의 중첩 URL과 프래그먼트는 보존한다", () => {
   for (const link of [
     "https://shop.example.com/products/가방(소)",

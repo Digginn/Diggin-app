@@ -1,7 +1,8 @@
 const HOST_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
 
-// 쉼표 등은 주소 안에서도 쓰이므로 다음 웹 주소가 바로 이어질 때만 구분한다.
-const SHARED_LINK = /https:\/\/(?:(?![,;，、](?=https?:\/\/))[^\s<>"'“”‘’\u200b\ufeff])+/gi;
+// 옵션의 쉼표는 보존하고 다음 링크가 시작되는 구분자만 공백으로 바꾼다.
+const LINK_SEPARATOR = /[,;，、](?=[([{（]?https?:\/\/)|([)\]}）])(?=[([{（]https?:\/\/)/gi;
+const SHARED_LINK = /https:\/\/[^\s<>"'“”‘’\u200b\ufeff]+/gi;
 
 const CLOSING_BRACKETS = new Map([
   ["(", ")"],
@@ -23,6 +24,8 @@ function trimSharedLink(value: string, preceding: string): string {
       if (depth > 0) depth--;
       else boundary = i;
     }
+    // A(B처럼 옵션에 여는 괄호만 있으면 바깥 닫는 괄호가 내부 짝으로 소비된다.
+    if (boundary < 0) boundary = value.lastIndexOf(closing);
     if (boundary >= 0) return value.slice(0, boundary);
   }
   let end = value.length;
@@ -32,8 +35,7 @@ function trimSharedLink(value: string, preceding: string): string {
 
 /** 제목과 링크를 같이 복사하는 앱이 많아 전체 일치가 아니라 첫 링크를 뽑는다. */
 export function findItemLink(text: string): string | null {
-  // (주소1)(주소2)를 별도 후보로 나눠 첫 주소가 잘못된 경우에도 다음 주소를 검사한다.
-  const input = text.trim().replace(/([)\]}）])(?=[([{（]https?:\/\/)/gi, "$1 ");
+  const input = text.trim().replace(LINK_SEPARATOR, "$1 ");
   for (const match of input.matchAll(SHARED_LINK)) {
     const value = match[0];
     if (value === input && isItemLink(value)) return value;
