@@ -166,13 +166,9 @@ export function CsvImportScreen({
       }
     } catch {
       // 원본 예외에는 파일 경로나 서버 응답이 포함될 수 있어 단계만 기록한다.
-      const code = `CSV-${stage}`;
-      console.warn(code, Platform.OS);
+      console.warn(`CSV-${stage}`, Platform.OS);
       if (isMounted.current)
-        Alert.alert(
-          "파일 불러오기 실패",
-          `파일을 불러오지 못했습니다. 다시 시도해 주세요. (${code})`,
-        );
+        Alert.alert("파일 불러오기 실패", "파일을 불러오지 못했습니다. 다시 시도해 주세요.");
     } finally {
       isSelectingRef.current = false;
       if (isMounted.current) {

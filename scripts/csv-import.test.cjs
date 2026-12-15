@@ -9,6 +9,7 @@ const ts = require("typescript");
 
 function setup(pick, bottomInset = 34, platform = "android") {
   const alerts = [];
+  const warnings = [];
   const toasts = [];
   const showToast = (...args) => toasts.push(args);
   const selecting = [];
@@ -29,6 +30,7 @@ function setup(pick, bottomInset = 34, platform = "android") {
     {
       exports: screenModule.exports,
       module: screenModule,
+      console: { warn: (...args) => warnings.push(args) },
       require: (name) => {
         if (name === "react")
           return {
@@ -98,7 +100,7 @@ function setup(pick, bottomInset = 34, platform = "android") {
     const selection = notice.props.primaryAction.onPress();
     return platform === "ios" ? find(render(props), "ActionModal").props.onDismiss() : selection;
   };
-  return { render, select, alerts, toasts, selecting, find, unmount: () => unmount?.() };
+  return { render, select, alerts, warnings, toasts, selecting, find, unmount: () => unmount?.() };
 }
 
 test("CSV 소개 화면에 밝은 상태바·어두운 AppBar·safe area·공통 버튼을 적용한다", () => {
@@ -236,21 +238,22 @@ test("CSV가 아닌 파일과 비어 있는 선택 결과는 저장 콜백으로
   }
 });
 
-test("선택기 및 부모 처리 실패를 안내하고 버튼 상태를 복구한다", async () => {
-  for (const failsInPicker of [true, false]) {
-    const { select, alerts, selecting } = setup(async () => {
-      if (failsInPicker) throw new Error("picker failed");
+test("CSV 실패 단계는 내부 로그에만 남기고 알림에는 재시도 안내만 표시한다", async () => {
+  for (const stage of ["pick", "read", "save"]) {
+    const { select, alerts, warnings, selecting } = setup(async () => {
+      if (stage === "pick") throw new Error("picker failed");
       return { canceled: false, assets: [{ name: "wishlist.csv" }] };
     });
     await select({
       onSelectCsv: async (_file, _progress, _confirm, onStage) => {
-        onStage("read");
+        onStage(stage);
         throw new Error("callback failed");
       },
     });
-    assert.equal(alerts[0][0], "파일 불러오기 실패");
-    assert.ok(alerts[0][1].includes(failsInPicker ? "CSV-pick" : "CSV-read"));
-    assert.doesNotMatch(alerts[0][1], /wishlist|callback failed|picker failed/);
+    assert.deepEqual(alerts, [
+      ["파일 불러오기 실패", "파일을 불러오지 못했습니다. 다시 시도해 주세요."],
+    ]);
+    assert.deepEqual(warnings, [[`CSV-${stage}`, "android"]]);
     assert.deepEqual(selecting, [true, false]);
   }
 });
