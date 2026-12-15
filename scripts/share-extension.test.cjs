@@ -249,6 +249,13 @@ test("공유 문장과 복수 링크에서 첫 번째 유효한 HTTPS 링크로 
   }
 });
 
+test("공유 저장을 시작할 때 포트와 옵션, SKU를 보존한다", async () => {
+  const first = "https://shop.example.com:443/item?variant=A)B&sku=42";
+  const { run, calls } = loadShareSave({ session: { user: { id: "u" } } });
+  await run(`https://shop,.example.com/item ${first} ${LINK}`);
+  assert.deepEqual(calls.started, [first]);
+});
+
 test("쓸 수 없는 링크는 로그인을 확인하지 않고 오류 시트로 알린다", async () => {
   const { run, find, calls } = loadShareSave({ session: { user: { id: "u" } } });
   const view = await run("공유한 텍스트뿐");

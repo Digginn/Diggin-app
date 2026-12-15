@@ -1,7 +1,4 @@
-// 호스트에 점이 있고 끝이 두 글자 이상인 https 주소만 아이템 링크로 본다.
-// musinsa.com 은 통과하고, https://ㅁㄴㅇㄹ 이나 https:// . 처럼 존재할 수 없는 주소는 걸러진다.
-const ITEM_LINK = /https:\/\/[^\s/:<>"']+\.[^\s/:<>"']{2,}(?:\/[^\s<>"']*)?/i;
-const ITEM_LINK_ONLY = new RegExp(`^${ITEM_LINK.source}$`, "i");
+const HOST_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
 
 // 쉼표 등은 주소 안에서도 쓰이므로 다음 웹 주소가 바로 이어질 때만 구분한다.
 const SHARED_LINK = /https:\/\/(?:(?![,;，、](?=https?:\/\/))[^\s<>"'“”‘’\u200b\ufeff])+/gi;
@@ -13,43 +10,46 @@ const CLOSING_BRACKETS = new Map([
   ["（", "）"],
 ]);
 
-function trimSharedLink(value: string): string {
-  // 상품명에 포함된 괄호는 유지하고 주소를 감싼 닫는 괄호만 떼어 낸다.
-  const stack: string[] = [];
+function trimSharedLink(value: string, preceding: string): string {
+  // 주소 앞의 여는 괄호와 짝을 이루는 끝 문자만 제거한다. 옵션 안의 괄호는 URL 데이터다.
   let end = value.length;
-  for (let i = "https://".length; i < value.length; i++) {
-    const char = value[i];
-    const closer = CLOSING_BRACKETS.get(char);
-    if (closer) stack.push(closer);
-    else if (char === stack.at(-1)) stack.pop();
-    else if (")]}）".includes(char)) {
-      end = i;
-      break;
-    }
-  }
   while (end > 0 && ".,!;，。！、".includes(value[end - 1])) end--;
+  if (CLOSING_BRACKETS.get(preceding) === value[end - 1]) end--;
   return value.slice(0, end);
 }
 
 /** 제목과 링크를 같이 복사하는 앱이 많아 전체 일치가 아니라 첫 링크를 뽑는다. */
 export function findItemLink(text: string): string | null {
-  for (const [value] of text.matchAll(SHARED_LINK)) {
-    const link = trimSharedLink(value);
-    if (!isItemLink(link)) continue;
-    try {
-      const { hostname } = new URL(link);
-      if (!/^(?:[^.]+\.)+[^.]{2,}$/.test(hostname)) continue;
-      return link;
-    } catch {
-      // 잘못된 주소 뒤에 유효한 링크가 이어질 수 있다.
-    }
+  const input = text.trim();
+  for (const match of input.matchAll(SHARED_LINK)) {
+    const value = match[0];
+    if (value === input && isItemLink(value)) return value;
+    const link = trimSharedLink(value, input.charAt(match.index - 1));
+    if (isItemLink(link)) return link;
   }
   return null;
 }
 
 /** 사용자가 직접 붙여넣은 값은 통째로 링크여야 한다. */
 export function isItemLink(text: string): boolean {
-  return ITEM_LINK_ONLY.test(text.trim());
+  const link = text.trim();
+  if (
+    !/^https:\/\/[^/?#:@]+(?::\d+)?(?:[/?#]|$)/i.test(link) ||
+    /[\s\\<>"'“”‘’\u200b\ufeff]/.test(link)
+  )
+    return false;
+  try {
+    // URL은 포트 범위와 국제화 도메인을 검증하는 데만 사용하고 원본 주소를 전달한다.
+    const { hostname } = new URL(link);
+    const labels = hostname.split(".");
+    return (
+      labels.length >= 2 &&
+      labels[labels.length - 1].length >= 2 &&
+      labels.every((label) => HOST_LABEL.test(label))
+    );
+  } catch {
+    return false;
+  }
 }
 
 // scheme:// 로 시작하는 모든 주소. http · https 가 아니면 앱 전용 주소다.

@@ -5,7 +5,7 @@ import { BottomSheet } from "@/components/BottomSheet";
 import { Button } from "@/components/Button";
 import { HelperText, TextField } from "@/components/Field";
 import { TOAST_MESSAGES } from "@/constants/messages";
-import { findItemLink, isItemLink } from "@/utils/itemLink";
+import { findItemLink } from "@/utils/itemLink";
 
 type ItemLinkSheetProps = {
   visible: boolean;
@@ -25,13 +25,15 @@ export function ItemLinkSheet({
   const [toast, setToast] = useState<string>();
 
   function handleSubmit() {
-    if (!isItemLink(url)) {
+    // 입력 중에는 원문을 유지하고, 제목과 함께 붙여넣은 경우에만 제출 시 링크를 추출한다.
+    const link = findItemLink(url);
+    if (!link) {
       setError(true);
       // 시안 MSG-SAVE-004: 형식이 틀린 링크는 다른 링크를 넣으라고 안내한다.
       setToast(TOAST_MESSAGES.SAVE_005);
       return;
     }
-    onSubmit(url.trim());
+    onSubmit(link);
   }
 
   return (
@@ -66,8 +68,7 @@ export function ItemLinkSheet({
               placeholder="아이템 링크를 붙여넣어 주세요."
               value={url}
               onChangeText={(next) => {
-                // 아이템명과 링크를 같이 복사하는 앱이 많아 링크만 남긴다.
-                setUrl(findItemLink(next) ?? next);
+                setUrl(next);
                 setError(false);
               }}
             />

@@ -14,6 +14,86 @@ runInNewContext(
 );
 const { classifyItemLink, findItemLink, isItemLink } = loaded.exports;
 
+test("아이템 추가에서 한 글자씩 입력할 때 원문을 유지하고 제목과 함께 붙여넣어도 제출한다", () => {
+  const React = require("react");
+  const state = [];
+  let cursor = 0;
+  const mocks = {
+    "react": {
+      useState(initial) {
+        const index = cursor++;
+        if (!(index in state)) state[index] = initial;
+        return [state[index], (next) => (state[index] = next)];
+      },
+    },
+    "react-native": { ScrollView: "ScrollView", Text: "Text", View: "View" },
+    "@/components/BottomSheet": { BottomSheet: "BottomSheet" },
+    "@/components/Button": { Button: "Button" },
+    "@/components/Field": { TextField: "TextField", HelperText: "HelperText" },
+    "@/constants/messages": { TOAST_MESSAGES: {} },
+    "@/utils/itemLink": loaded.exports,
+  };
+  const sheet = { exports: {} };
+  const code = readFileSync(
+    path.join(__dirname, "../src/screens/save/components/ItemLinkSheet.tsx"),
+    "utf8",
+  );
+  runInNewContext(
+    ts.transpileModule(code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+    }).outputText,
+    { module: sheet, exports: sheet.exports, require: (name) => mocks[name] ?? require(name) },
+  );
+  const submitted = [];
+  function render() {
+    cursor = 0;
+    const controls = {};
+    function visit(node) {
+      if (!React.isValidElement(node)) return;
+      if (node.type === "TextField") controls.field = node.props;
+      if (node.type === "Button" && node.props.children === "불러오기")
+        controls.submit = node.props.onPress;
+      React.Children.forEach(node.props.children, visit);
+    }
+    visit(sheet.exports.ItemLinkSheet({ visible: true, onSubmit: (url) => submitted.push(url) }));
+    return controls;
+  }
+  const link = "https://www.musinsa.com/products/123";
+  for (const char of link) {
+    const { field } = render();
+    const next = field.value + char;
+    field.onChangeText(next);
+    assert.equal(render().field.value, next);
+  }
+  render().submit();
+  render().field.onChangeText(`좋은 상품 (${link})`);
+  render().submit();
+  render().field.onChangeText(`${link},https://shop.example.com/other`);
+  render().submit();
+  render().field.onChangeText("https://shop,.example.com/item");
+  render().submit();
+  assert.deepEqual(submitted, [link, link, link]);
+  assert.equal(render().field.isError, true);
+});
+
+test("유효한 포트는 그대로 두고 잘못된 호스트와 포트는 건너뛴다", () => {
+  const first = "https://shop.example.com:443/item/42";
+  const second = "https://second.example.com/item";
+  assert.equal(findItemLink(`${first} ${second}`), first);
+  assert.ok(isItemLink(first));
+  for (const invalid of [
+    "shop,.example.com",
+    "shop..example.com",
+    "-shop.example.com",
+    "shop.example.com:65536",
+    "shop.example.com:abc",
+  ]) {
+    const bad = `https://${invalid}/item`;
+    assert.equal(isItemLink(bad), false);
+    assert.equal(findItemLink(`${bad} ${second}`), second);
+  }
+});
+
 test("쇼핑몰 주소는 통과하고 호스트가 성립하지 않는 값은 걸러진다", () => {
   for (const ok of [
     "https://www.musinsa.com/products/123",
@@ -59,9 +139,12 @@ test("공유 문장에서는 유효하지 않은 주소를 건너뛰고 첫 HTTP
 test("주소 내부의 괄호, 쉼표, 쿼리의 중첩 URL과 프래그먼트는 보존한다", () => {
   for (const link of [
     "https://shop.example.com/products/가방(소)",
+    "https://shop.example.com/item?variant=A)B&sku=42",
+    "https://shop.example.com/item?variant=A)",
     "https://shop.example.com/p?a=1,2&next=https://other.example.com/path#info",
     "https://shop.example.com?color=블루&size=1",
   ]) {
+    assert.equal(findItemLink(link), link);
     assert.equal(findItemLink(`추천 (${link})`), link);
     assert.ok(isItemLink(link));
   }
