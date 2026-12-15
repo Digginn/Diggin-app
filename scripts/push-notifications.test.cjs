@@ -1,3 +1,4 @@
+/* global __dirname */
 const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const path = require("node:path");
@@ -7,6 +8,9 @@ const ts = require("typescript");
 
 function loadPush({
   os = "ios",
+  version = 33,
+  canAskAgain = true,
+  showRationale = false,
   status = "undetermined",
   requestResult = "granted",
   tokenGate,
@@ -25,7 +29,24 @@ function loadPush({
     exports: module.exports,
     console,
     require: (name) => {
-      if (name === "react-native") return { Platform: { OS: os } };
+      if (name === "react-native")
+        return {
+          Platform: { OS: os, Version: version },
+          PermissionsAndroid: {
+            PERMISSIONS: { POST_NOTIFICATIONS: "android.permission.POST_NOTIFICATIONS" },
+          },
+          TurboModuleRegistry: {
+            get: (name) => {
+              assert.equal(name, "PermissionsAndroid");
+              return {
+                shouldShowRequestPermissionRationale: async (permission) => {
+                  assert.equal(permission, "android.permission.POST_NOTIFICATIONS");
+                  return showRationale;
+                },
+              };
+            },
+          },
+        };
       if (name === "expo-constants")
         return {
           __esModule: true,
@@ -37,7 +58,7 @@ function loadPush({
           setNotificationChannelAsync: async () => {
             calls.channels += 1;
           },
-          getPermissionsAsync: async () => ({ status: state.status }),
+          getPermissionsAsync: async () => ({ status: state.status, canAskAgain }),
           requestPermissionsAsync: async () => {
             calls.requests += 1;
             state.status = requestResult;
@@ -106,6 +127,40 @@ test("거부했거나 앱 복귀 때 확인하는 경우에는 권한 창을 띄
   later.state.status = "granted";
   await later.push.registerDevicePush("user-a", false);
   assert.equal(later.calls.rpc.length, 1);
+});
+
+test("Android 13 이상에서 첫 로그인과 권한 초기화 후 재로그인 시 denied여도 요청한다", async () => {
+  const { push, calls, state } = loadPush({ os: "android", status: "denied" });
+  await push.registerDevicePush("user-a", true);
+  assert.equal(calls.requests, 1);
+  assert.equal(calls.rpc.length, 1);
+  await push.unregisterDevicePush();
+  push.finishDeviceSignOut();
+  state.status = "denied";
+  await push.registerDevicePush("user-a", true);
+  assert.equal(calls.requests, 2);
+  assert.equal(calls.rpc.length, 2);
+});
+
+test("Android 거부 이력, 재요청 불가, 앱 복귀, Android 12에서는 다시 묻지 않는다", async () => {
+  for (const options of [
+    { showRationale: true },
+    { canAskAgain: false },
+    { shouldAsk: false },
+    { version: 32 },
+  ]) {
+    const { push, calls } = loadPush({ os: "android", status: "denied", ...options });
+    await push.registerDevicePush("user-a", options.shouldAsk ?? true);
+    assert.equal(calls.requests, 0, JSON.stringify(options));
+    assert.equal(calls.tokens, 0);
+  }
+});
+
+test("Android 최초 요청을 거부하면 토큰을 등록하지 않는다", async () => {
+  const { push, calls } = loadPush({ os: "android", status: "denied", requestResult: "denied" });
+  await push.registerDevicePush("user-a", true);
+  assert.equal(calls.requests, 1);
+  assert.equal(calls.tokens, 0);
 });
 
 test("안드로이드는 권한을 묻기 전에 알림 채널을 만든다", async () => {
