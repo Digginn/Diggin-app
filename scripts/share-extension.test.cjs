@@ -22,6 +22,7 @@ function loadTs(file) {
     }).outputText,
     {
       module,
+      URL,
       exports: module.exports,
       require: (name) =>
         name === "@/constants/messages" ? loadTs("../src/constants/messages.ts") : require(name),
@@ -197,6 +198,56 @@ function loadShareSave({
     React.Children.toArray(tree.props.children).find((child) => child.type === type);
   return { run, render, find, calls };
 }
+
+test("iOS는 공유 문장 속 첫 링크를 우선하고 없으면 별도 URL을 쓴다", () => {
+  const module = { exports: {} };
+  const source = readFileSync(path.join(__dirname, "../src/share/ShareExtension.tsx"), "utf8");
+  runInNewContext(
+    ts.transpileModule(source, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+    }).outputText,
+    {
+      module,
+      exports: module.exports,
+      require: (name) => {
+        if (name === "react/jsx-runtime") return require(name);
+        if (name === "expo-font") return { useFonts: () => [true, null] };
+        if (name === "@/screens/save/ShareSaveScreen")
+          return { ShareSaveScreen: "ShareSaveScreen" };
+        return {
+          SafeAreaProvider: "SafeArea",
+          QueryClientProvider: "Query",
+          ToastProvider: "Toast",
+        };
+      },
+    },
+  );
+  const first = "https://www.example.com/first-url";
+  for (const [text, expected] of [
+    [`좋은 상품 ${first} 추천`, first],
+    ["상품 설명", LINK],
+    [undefined, LINK],
+  ]) {
+    let node = module.exports.default({ text, url: LINK });
+    while (node.type !== "ShareSaveScreen") node = React.Children.only(node.props.children);
+    assert.equal(itemLink.findItemLink(node.props.shared), expected);
+  }
+});
+
+test("공유 문장과 복수 링크에서 첫 번째 유효한 HTTPS 링크로 정보 수정 시트를 연다", async () => {
+  const first = "https://www.example.com/first-url";
+  for (const text of [
+    `좋은 상품 ${first}`,
+    `좋은 상품 ${first} 추천합니다.\n${LINK}`,
+    `https://bad..com (${first}) ${LINK}`,
+    `${first},${LINK}`,
+  ]) {
+    const { run, find, calls } = loadShareSave({ session: { user: { id: "u" } } });
+    const view = await run(text);
+    assert.deepEqual(calls.started, [first], text);
+    assert.equal(find(view, "ItemEditSheet").props.visible, true);
+  }
+});
 
 test("쓸 수 없는 링크는 로그인을 확인하지 않고 오류 시트로 알린다", async () => {
   const { run, find, calls } = loadShareSave({ session: { user: { id: "u" } } });

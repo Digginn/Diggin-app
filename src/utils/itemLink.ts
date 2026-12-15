@@ -3,9 +3,48 @@
 const ITEM_LINK = /https:\/\/[^\s/:<>"']+\.[^\s/:<>"']{2,}(?:\/[^\s<>"']*)?/i;
 const ITEM_LINK_ONLY = new RegExp(`^${ITEM_LINK.source}$`, "i");
 
+// 쉼표 등은 주소 안에서도 쓰이므로 다음 웹 주소가 바로 이어질 때만 구분한다.
+const SHARED_LINK = /https:\/\/(?:(?![,;，、](?=https?:\/\/))[^\s<>"'“”‘’\u200b\ufeff])+/gi;
+
+const CLOSING_BRACKETS = new Map([
+  ["(", ")"],
+  ["[", "]"],
+  ["{", "}"],
+  ["（", "）"],
+]);
+
+function trimSharedLink(value: string): string {
+  // 상품명에 포함된 괄호는 유지하고 주소를 감싼 닫는 괄호만 떼어 낸다.
+  const stack: string[] = [];
+  let end = value.length;
+  for (let i = "https://".length; i < value.length; i++) {
+    const char = value[i];
+    const closer = CLOSING_BRACKETS.get(char);
+    if (closer) stack.push(closer);
+    else if (char === stack.at(-1)) stack.pop();
+    else if (")]}）".includes(char)) {
+      end = i;
+      break;
+    }
+  }
+  while (end > 0 && ".,!;，。！、".includes(value[end - 1])) end--;
+  return value.slice(0, end);
+}
+
 /** 제목과 링크를 같이 복사하는 앱이 많아 전체 일치가 아니라 첫 링크를 뽑는다. */
 export function findItemLink(text: string): string | null {
-  return ITEM_LINK.exec(text)?.[0] ?? null;
+  for (const [value] of text.matchAll(SHARED_LINK)) {
+    const link = trimSharedLink(value);
+    if (!isItemLink(link)) continue;
+    try {
+      const { hostname } = new URL(link);
+      if (!/^(?:[^.]+\.)+[^.]{2,}$/.test(hostname)) continue;
+      return link;
+    } catch {
+      // 잘못된 주소 뒤에 유효한 링크가 이어질 수 있다.
+    }
+  }
+  return null;
 }
 
 /** 사용자가 직접 붙여넣은 값은 통째로 링크여야 한다. */
