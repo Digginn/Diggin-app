@@ -23,6 +23,83 @@ export type Database = {
   };
   public: {
     Tables: {
+      app_update_policies: {
+        Row: {
+          id: number;
+          latest_build: string;
+          latest_version: string;
+          minimum_supported_build: string | null;
+          minimum_supported_version: string | null;
+          platform: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          id?: never;
+          latest_build: string;
+          latest_version: string;
+          minimum_supported_build?: string | null;
+          minimum_supported_version?: string | null;
+          platform: string;
+        };
+        Update: {
+          id?: never;
+          latest_build?: string;
+          latest_version?: string;
+          minimum_supported_build?: string | null;
+          minimum_supported_version?: string | null;
+          platform?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "app_update_policies_latest_release_fkey";
+            columns: ["platform", "latest_version", "latest_build"];
+            isOneToOne: false;
+            referencedRelation: "app_update_releases";
+            referencedColumns: ["platform", "version", "build"];
+          },
+          {
+            foreignKeyName: "app_update_policies_minimum_release_fkey";
+            columns: ["platform", "minimum_supported_version", "minimum_supported_build"];
+            isOneToOne: false;
+            referencedRelation: "app_update_releases";
+            referencedColumns: ["platform", "version", "build"];
+          },
+        ];
+      };
+      app_update_releases: {
+        Row: {
+          build: string;
+          changes: string[];
+          id: number;
+          minor_change: string | null;
+          platform: string;
+          published_at: string | null;
+          title: string;
+          version: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          build: string;
+          changes: string[];
+          id?: never;
+          minor_change?: string | null;
+          platform: string;
+          published_at?: string | null;
+          title: string;
+          version: string;
+        };
+        Update: {
+          build?: string;
+          changes?: string[];
+          id?: never;
+          minor_change?: string | null;
+          platform?: string;
+          published_at?: string | null;
+          title?: string;
+          version?: string;
+        };
+        Relationships: [];
+      };
       folders: {
         Row: {
           created_at: string;
@@ -235,9 +312,11 @@ export type Database = {
           image_checked_at: string | null;
           image_url: string | null;
           name: string;
+          owned_previous_wish_level: Database["public"]["Enums"]["wish_level"] | null;
           price: number | null;
           restriction_labels: string[];
           saved_at: string;
+          source: string | null;
           updated_at: string;
           url: string;
           user_id: string;
@@ -251,9 +330,11 @@ export type Database = {
           image_checked_at?: string | null;
           image_url?: string | null;
           name: string;
+          owned_previous_wish_level?: Database["public"]["Enums"]["wish_level"] | null;
           price?: number | null;
           restriction_labels?: string[];
           saved_at?: string;
+          source?: string | null;
           updated_at?: string;
           url: string;
           user_id?: string;
@@ -266,9 +347,11 @@ export type Database = {
           image_checked_at?: string | null;
           image_url?: string | null;
           name?: string;
+          owned_previous_wish_level?: Database["public"]["Enums"]["wish_level"] | null;
           price?: number | null;
           restriction_labels?: string[];
           saved_at?: string;
+          source?: string | null;
           updated_at?: string;
           url?: string;
           user_id?: string;
@@ -515,6 +598,8 @@ export type Database = {
       };
       delete_comment: { Args: { target_comment_id: number }; Returns: undefined };
       delete_community_post: { Args: { target_post_id: number }; Returns: undefined };
+      delete_product_memo: { Args: { target_product_id: number }; Returns: string };
+      delete_products: { Args: { target_product_ids: number[] }; Returns: number };
       dismiss_first_visit_guide: {
         Args: { target_guide_kind: string; target_user_id: string };
         Returns: undefined;
@@ -584,6 +669,7 @@ export type Database = {
           isSetofReturn: true;
         };
       };
+      get_product_memo: { Args: { target_product_id: number }; Returns: string };
       get_push_enabled: { Args: Record<PropertyKey, never>; Returns: boolean };
       has_unread_notices: { Args: Record<PropertyKey, never>; Returns: boolean };
       has_unread_notifications: { Args: Record<PropertyKey, never>; Returns: boolean };
@@ -635,6 +721,7 @@ export type Database = {
           product_name: string;
           product_price?: number;
           product_restriction_labels?: string[];
+          product_source?: string;
           product_url: string;
           product_wish_level?: Database["public"]["Enums"]["wish_level"];
         };
@@ -664,6 +751,7 @@ export type Database = {
         Args: { folder_ids: number[]; target_product_id: number };
         Returns: undefined;
       };
+      set_product_memo: { Args: { memo_body: string; target_product_id: number }; Returns: string };
       set_push_enabled: { Args: { enabled: boolean }; Returns: boolean };
       store_apple_refresh_token: {
         Args: { refresh_token: string; target_user: string };

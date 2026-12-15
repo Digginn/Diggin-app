@@ -169,6 +169,7 @@ Codex와 Claude Code는 동일한 DB 관리 규칙을 따른다.
 - 사용자 지시로 마이그레이션 순서 복구 PR #190 (`fix/189-shared-db-migration-recovery`)도 팀원 승인 없이 병합·배포한다. 해당 저장소·PR 번호·브랜치·병합 커밋이 모두 일치해야 하며 로컬 DB 검증과 배포 가드는 생략하지 않는다.
 - 사용자 지시로 분석 동의 마이그레이션 복구 PR #267 (`fix/257-analytics-consent-migration-recovery`)은 팀원 승인 없이 병합·배포한다. 저장소·PR 번호·브랜치·develop 병합 커밋이 모두 일치해야 하며 DB 검증과 배포 dry-run을 수행한다.
 - 사용자 지시로 폴더명 마이그레이션 복구 PR #268 (`fix/263-folder-name-migration-recovery`)은 팀원 승인 없이 병합·배포한다. 저장소·PR 번호·브랜치·develop 병합 커밋이 모두 일치해야 하며 DB 검증과 배포 dry-run을 수행한다.
+- 사용자 지시로 메모 마이그레이션 복구 PR #284 (`fix/276-product-memo-migration-recovery`)는 팀원 승인 없이 병합·공유 개발 DB에 배포한다. 저장소·PR 번호·브랜치·develop 병합 커밋이 모두 일치해야 하며 DB CI와 배포 dry-run을 통과해야 한다.
 
 초기 접속 정보 등록·최초 배포 전 기존 DB의 마이그레이션 이력 확인·장애 대응은 `docs/DB_DEPLOYMENT.md`를 따른다. 운영 DB는 아래의 별도 승인 배포 경로를 사용한다.
 

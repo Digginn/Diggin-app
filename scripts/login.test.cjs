@@ -330,9 +330,10 @@ test("소셜 버튼이 공통 Button과 지정 로고·색상·콜백을 사용�
   }
 });
 
-test("루트는 폰트·세션 복원이 끝난 뒤 앱과 전역 제재 안내를 표시한다", () => {
+test("루트는 폰트·세션 복원과 업데이트 확인이 끝난 뒤 앱과 전역 제재 안내를 표시한다", () => {
   let isLoaded = false,
     isRestoring = false,
+    isUpdateReady = false,
     effect,
     hidden = 0;
   const providers = ["Auth", "BlockedUsers", "BrowsingMode", "PostDraft", "Posts", "Toast"];
@@ -354,10 +355,15 @@ test("루트는 폰트·세션 복원이 끝난 뒤 앱과 전역 제재 안내�
     "@/global.css": {},
     "@/lib/queryClient": { queryClient: {} },
     "@tanstack/react-query": { QueryClientProvider: "QueryClientProvider" },
+    "@/screens/app-update/AppUpdateGate": { AppUpdateGate: "AppUpdateGate" },
+    "@/screens/app-update/hooks/useAppUpdateNotice": {
+      useAppUpdateNotice: () => ({ isReady: isUpdateReady, notice: null, dismiss: () => {} }),
+    },
     "@/screens/login/components/SessionExpiredModal": {
       SessionExpiredModal: "SessionExpiredModal",
     },
     "@/lib/pushNotifications": { registerDevicePush: async () => {} },
+    "@/lib/appOpen": { startAppOpenTracking: () => {} },
     "@/components/PushNotifications": {
       PushNotifications: "PushNotifications",
     },
@@ -378,6 +384,10 @@ test("루트는 폰트·세션 복원이 끝난 뒤 앱과 전역 제재 안내�
   effect();
   assert.equal(hidden, 0);
   isLoaded = true;
+  assert.equal(gate().type(gate().props), null);
+  effect();
+  assert.equal(hidden, 0);
+  isUpdateReady = true;
   const content = gate().type(gate().props);
   effect();
   assert.equal(hidden, 1);
@@ -574,7 +584,7 @@ function loadPendingShare() {
     },
     "react-native": { Platform: { OS: "ios" } },
     "@/constants/appGroup": { APP_GROUP: "group.com.diggin.app.preview" },
-    "@/utils/itemLink": load("utils/itemLink.ts"),
+    "@/utils/itemLink": load("utils/itemLink.ts", { globals: { URL } }),
   });
   return { pending, files };
 }
@@ -968,6 +978,7 @@ test("직접 로그아웃은 만료로 보지 않고, 그 외 SIGNED_OUT만 인�
     "react": {
       ...React,
       createContext: () => ({ Provider: "Provider" }),
+      useCallback: (callback) => callback,
       useEffect: (effect) => effect(),
       useRef: (initial) => {
         const index = refCursor++;
@@ -1007,7 +1018,14 @@ test("직접 로그아웃은 만료로 보지 않고, 그 외 SIGNED_OUT만 인�
   render();
   await Promise.resolve();
   assert.ok(sessionChecks > 0, "저장된 세션을 복원하면 서버에서 끊긴 세션인지 확인한다");
+  const { getSessionGeneration } = render();
+  const generation = getSessionGeneration("u1");
+  assert.equal(typeof generation, "number");
+  emit("TOKEN_REFRESHED", { id: "refreshed", user: { id: "u1" } });
+  assert.equal(getSessionGeneration("u1"), generation);
+  analyticsUsers.length = 0;
   await render().signOut();
+  assert.equal(getSessionGeneration("u1"), null);
   assert.equal(signOutOptions.length, 1);
   assert.equal(signOutOptions[0].scope, "local", "이 기기 세션만 끊는다");
   assert.deepEqual(
@@ -1018,6 +1036,8 @@ test("직접 로그아웃은 만료로 보지 않고, 그 외 SIGNED_OUT만 인�
   assert.equal(render().isSessionExpired, false);
   order.length = 0;
   emit("TOKEN_REFRESHED", { id: "s2", user: { id: "u2" } });
+  assert.equal(getSessionGeneration("u1"), null);
+  assert.notEqual(getSessionGeneration("u2"), generation);
   assert.equal(render().isSessionExpired, false);
   assert.deepEqual(order, [], "세션 갱신 시 Google 상태를 해제하지 않는다");
   emit("SIGNED_OUT", null);
@@ -1051,6 +1071,12 @@ test("직접 로그아웃은 만료로 보지 않고, 그 외 SIGNED_OUT만 인�
   await Promise.resolve();
   assert.deepEqual(order, ["signOutGoogle"], "이전 세션 정보가 없어도 Google 상태를 해제한다");
   assert.equal(render().isSessionExpired, true, "Google SDK 오류가 세션 만료 안내를 막지 않는다");
+  emit("SIGNED_IN", { id: "new-session", user: { id: "u1" } });
+  assert.notEqual(
+    getSessionGeneration("u1"),
+    generation,
+    "같은 계정 재로그인도 이전 응답을 무효화한다",
+  );
 });
 
 function loadSignIn({

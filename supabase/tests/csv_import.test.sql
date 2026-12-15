@@ -46,6 +46,8 @@ select ok((select wish_level is null from public.products where url='https://sho
 select is((select count(*) from public.product_folders pf join public.folders f on f.id=pf.folder_id where f.kind='owned'), 1::bigint, '소장 Y를 소장 폴더에 연결한다');
 select is((select price from public.products where url='https://shop.test/new'), 0, '직접 입력한 0원을 유지한다');
 select is((select saved_at from public.products where url='https://shop.test/new'), '2026-10-12T00:00:00Z'::timestamptz, 'CSV 원래 등록일을 저장한다');
+select is((select source from public.products where url='https://shop.test/new'), 'import', 'CSV로 가져온 상품은 저장 출처를 import로 남긴다(ISS-146)');
+select is((select source from public.products where url='https://shop.test/existing'), null, '이미 있던 상품의 저장 출처는 바꾸지 않는다');
 select is((select row(total_count,success_count,failed_count,duplicate_count,status)::text from public.import_jobs), row(5,1,2,2,'completed')::text, '실제 처리 결과와 완료 상태를 기록한다');
 select is((select count(*) from public.import_failures), 2::bigint, '파싱 실패와 서버 입력 검증 실패를 기록한다');
 select is(public.import_csv('10000000-0000-0000-0000-000000000001', current_setting('test.plan')::jsonb), current_setting('test.result')::jsonb, '같은 요청 재시도는 최초 결과를 그대로 반환한다');

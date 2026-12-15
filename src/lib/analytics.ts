@@ -2,7 +2,9 @@ import { FetchTransport } from "@amplitude/analytics-core";
 import * as amplitude from "@amplitude/analytics-react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
+import type { ProductSource } from "@/api/products";
 import { supabase } from "@/lib/supabase";
+import type { PageReadFailure } from "@/screens/save/domain/extractResult";
 
 const API_KEY = process.env.EXPO_PUBLIC_AMPLITUDE_API_KEY;
 const OPTIONS = {
@@ -32,6 +34,10 @@ let clientUserId: string | null = null;
 // 지금 로그인한 회원. 이전 계정의 늦은 동의 저장 응답이 분석을 다시 켜거나 사용자를 바꾸지 못하게 한다.
 let sessionUserId: string | null = null;
 let revision = 0;
+// 동의를 확인하기 전에 열린 앱 실행. SDK가 켜지면 보내고, 동의하지 않았으면 버린다(ISS-146).
+let pendingAppOpen: AnalyticsEvents["app_open"] | null = null;
+// 동의 여부를 한 번이라도 확인했는지. 확인 뒤에 꺼져 있으면 동의하지 않은 것이라 들고 있지 않는다.
+let isConsentChecked = false;
 
 // SDK 내부 전송 플러그인. 철회할 때 예약된 전송과 메모리 대기열을 직접 비우려고 쓴다.
 type Destination = {
@@ -90,10 +96,17 @@ function start(userId: string) {
     });
   }
   clientUserId = userId;
+  isConsentChecked = true;
+  if (pendingAppOpen) {
+    client.track("app_open", pendingAppOpen);
+    pendingAppOpen = null;
+  }
 }
 
 /** 철회·로그아웃 즉시 멈춘다. 예약된 전송과 메모리·저장소의 미전송 이벤트도 지워 철회 뒤에 보내지 않는다. */
 function stop() {
+  pendingAppOpen = null;
+  isConsentChecked = true;
   if (!client || !API_KEY) return;
   client.setOptOut(true);
   // shortcut: SDK가 대기열 비우기 API를 주지 않아 내부 전송 플러그인의 타이머·대기열을 직접 비운다, SDK를 올릴 때 이 구조를 다시 확인한다.
@@ -153,7 +166,7 @@ export async function syncAnalyticsConsent(userId: string | null) {
 
 export type EntryPoint = "direct" | "share";
 
-/** ANA-001 이벤트 속성 시트에 정의된 16개 이벤트만 보낸다. */
+/** ANA-001 이벤트 속성 시트에 정의된 이벤트만 보낸다. ISS-146 1순위 이벤트를 더했다. */
 type AnalyticsEvents = {
   signup_complete: { signup_method: "google" | "apple" | "kakao" };
   product_add_start: { entry_point: EntryPoint };
@@ -164,6 +177,7 @@ type AnalyticsEvents = {
   saved_product_view: {
     product_id: string;
     entry_point: "all" | "folder" | "search" | "already_saved";
+    product_source: ProductSource | "unknown";
   };
   wishlist_import_start: { import_job_id: string };
   wishlist_import_complete: {
@@ -185,6 +199,19 @@ type AnalyticsEvents = {
     product_id: string;
     click_source: "my_product" | "community_product";
   };
+  app_open: { launch_type: "cold" | "warm"; source: "push" | "share" | "direct" };
+  product_add_abandon: {
+    last_step: "link_input" | "edit" | "folder_select";
+    entry_point: EntryPoint;
+  };
+  already_saved_notice: { action: "confirm" | "dismiss"; entry_point: EntryPoint | "community" };
+  product_extract_result: {
+    result: "success" | "partial" | "fail";
+    fail_reason?: PageReadFailure;
+    domain: string;
+    duration_ms: number;
+  };
+  csv_validate_fail: { reason: "size" | "schema" };
 };
 
 export function trackEvent<K extends keyof AnalyticsEvents>(
@@ -192,6 +219,13 @@ export function trackEvent<K extends keyof AnalyticsEvents>(
   properties: AnalyticsEvents[K],
 ) {
   client?.track(name, properties);
+}
+
+/** 앱 실행은 동의 확인보다 먼저 일어나, SDK가 아직 꺼져 있으면 켜질 때까지 들고 있는다. */
+export function trackAppOpen(properties: AnalyticsEvents["app_open"]) {
+  if (client) client.track("app_open", properties);
+  // 동의하지 않은 동안의 실행을 나중에 동의했을 때 보내지 않는다.
+  else if (!isConsentChecked) pendingAppOpen = properties;
 }
 
 /** 공유 확장은 저장 직후 닫혀 모아 둔 이벤트를 보내기 전에 꺼질 수 있다. 오프라인이면 기다리지 않고 닫는다. */

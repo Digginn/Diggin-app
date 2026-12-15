@@ -31,7 +31,7 @@ import { ReportBlockMenu } from "@/components/ReportBlockMenu";
 import { ReportFlow, type ReportTarget } from "@/components/ReportFlow";
 import { ToastText } from "@/components/ToastText";
 import { COMMENT_MAX_LENGTH } from "@/constants/comments";
-import { TOAST_MESSAGES } from "@/constants/messages";
+import { DIGGLE_TOAST_MESSAGES, TOAST_MESSAGES } from "@/constants/messages";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/useToast";
 import { trackEvent } from "@/lib/analytics";
@@ -313,8 +313,8 @@ export function PostDetailScreen({ type = "all" }: { type?: "all" | "vote" | "no
       ) : !post ? (
         result.isError ? (
           <ErrorState
-            // BUG-075 상세 조회 실패는 원인과 관계없이 이 문구로 안내한다.
-            message={"게시글을 불러오지 못했습니다.\n잠시 후 다시 시도해 주세요."}
+            // Figma DGL-03 상세 조회 실패 문구. 원인과 관계없이 이 문구로 안내한다.
+            message={"게시글을 불러올 수 없습니다.\n다시 시도해 주세요."}
             onRetry={() => void result.refetch()}
           />
         ) : (
@@ -400,11 +400,13 @@ export function PostDetailScreen({ type = "all" }: { type?: "all" | "vote" | "no
                 hasLike={post.type === "post"}
                 hasComment={!areCommentsClosed}
                 isNotice={!!post.notice}
-                // 본인 글은 좋아요를 누를 수 없다(BUG-074). 개수는 계속 보여 준다.
+                // 본인 글은 좋아요를 누를 수 없다(BUG-074). 개수는 그대로 두고 MSG-LIKE-002로 알린다.
                 onPressLike={
-                  post.type === "post" && !post.isMine && !like.isPending
-                    ? () => void like.toggle()
-                    : undefined
+                  post.type !== "post" || like.isPending
+                    ? undefined
+                    : post.isMine
+                      ? () => showToast(DIGGLE_TOAST_MESSAGES.LIKE_002, "error")
+                      : () => void like.toggle()
                 }
               />
               {!areCommentsClosed && (

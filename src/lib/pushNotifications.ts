@@ -1,6 +1,6 @@
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
-import { Platform } from "react-native";
+import { PermissionsAndroid, Platform, type TurboModule, TurboModuleRegistry } from "react-native";
 
 import { supabase } from "@/lib/supabase";
 
@@ -14,6 +14,26 @@ let session = 0;
 // 로그아웃 중에는 아직 로그인 상태라 앱 복귀로 등록이 다시 시작될 수 있어, 세션을 끊을 때까지 막는다.
 // 로그아웃이 겹쳐도 모두 끝나야 풀리도록 진행 중인 수를 센다.
 let signingOut = 0;
+
+interface AndroidPermissionsModule extends TurboModule {
+  shouldShowRequestPermissionRationale(permission: string): Promise<boolean>;
+}
+
+async function canPromptForNotifications(permission: Notifications.NotificationPermissionsStatus) {
+  if (Platform.OS !== "android")
+    return permission.canAskAgain && permission.status === "undetermined";
+  if (Platform.Version < 33) return false;
+  if (permission.status === "undetermined") return true;
+  if (permission.status !== "denied") return false;
+
+  // Android 권한만 초기화하면 Expo의 영구 거부 기록(canAskAgain=false)이 남을 수 있다.
+  // 이전 거부 안내가 필요하면 묻지 않고, 실제 영구 거부 상태에서는 OS가 창을 표시하지 않는다.
+  const permissions = TurboModuleRegistry.get<AndroidPermissionsModule>("PermissionsAndroid");
+  if (!permissions) return false;
+  return !(await permissions.shouldShowRequestPermissionRationale(
+    PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
+  ));
+}
 
 /**
  * NOTI-001 로그인한 기기의 Push 토큰을 등록한다. 권한이 아직 정해지지 않았고 shouldAsk면
@@ -30,11 +50,16 @@ export async function registerDevicePush(userId: string, shouldAsk: boolean) {
       importance: Notifications.AndroidImportance.DEFAULT,
     });
   }
-  let { status } = await Notifications.getPermissionsAsync();
-  if (status === "undetermined" && shouldAsk) {
-    ({ status } = await Notifications.requestPermissionsAsync());
+  let permission = await Notifications.getPermissionsAsync();
+  if (
+    permission.status !== "granted" &&
+    shouldAsk &&
+    (await canPromptForNotifications(permission))
+  ) {
+    if (startedSession !== session) return;
+    permission = await Notifications.requestPermissionsAsync();
   }
-  if (status !== "granted") return;
+  if (permission.status !== "granted") return;
 
   const { data: token } = await Notifications.getExpoPushTokenAsync({
     projectId: Constants.expoConfig?.extra?.eas?.projectId,

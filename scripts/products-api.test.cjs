@@ -186,6 +186,8 @@ test("저장은 빈 가격·이미지·위시레벨을 보내지 않아 null로 
     ["신발", "전체이용가"],
     "추출한 카테고리·연령 표시를 서버 검사에 전달한다",
   );
+  await api.saveProduct(values, [], "share");
+  assert.equal(calls[3].args.product_source, "share", "ISS-146 저장 경로를 출처로 보낸다");
 });
 
 test("같은 링크면 저장하지 않았다는 표시와 기존 상품 id를 돌려준다(SAVE-012)", async () => {
@@ -210,11 +212,11 @@ test("폴더를 고르기 전에 같은 링크가 이미 저장됐는지 링크�
   assert.equal(await empty.api.findProductIdByUrl("https://shop.com/b"), null);
 });
 
-test("선택 삭제는 고른 상품 id를 숫자로 바꿔 한 번에 지운다", async () => {
+test("선택 삭제는 고른 상품 id를 숫자로 바꿔 상한이 있는 RPC로 한 번에 지운다", async () => {
   const { api, calls } = loadProductsApi();
   await api.deleteProducts(["3", "7"]);
-  assert.equal(calls[0].deleted[0], "id");
-  assert.deepEqual([...calls[0].deleted[1]], [3, 7]);
+  assert.equal(calls[0].rpc, "delete_products");
+  assert.deepEqual([...calls[0].args.target_product_ids], [3, 7]);
 });
 
 test("상세는 가격·브랜드가 없으면 빈 값으로, 소장 여부는 나의 소장템 관계로 넘긴다", async () => {

@@ -22,6 +22,7 @@ import { useLoginGate } from "@/hooks/useLoginGate";
 import { useProductCounts } from "@/hooks/useProductCounts";
 import { useProductList } from "@/hooks/useProductList";
 import { useToast } from "@/hooks/useToast";
+import { trackEvent } from "@/lib/analytics";
 import { ItemLinkSheet } from "@/screens/save/components/ItemLinkSheet";
 import type { WishItem, WishLevelKey } from "@/types/wish-item";
 
@@ -30,6 +31,7 @@ import { SelectionActionBar } from "./components/SelectionActionBar";
 import { SelectModeBar } from "./components/SelectModeBar";
 import { SortLabel, type SortOrder } from "./components/SortLabel";
 import { WISH_LEVEL_HINT } from "./constants";
+import { toggleSelection } from "./domain/selection";
 import { useSelectionBack } from "./hooks/useSelectionBack";
 import { useDeleteProducts } from "./mutations/useDeleteProducts";
 
@@ -101,12 +103,11 @@ export function AllScreen() {
   }
 
   function toggleItem(item: WishItem) {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      // 선택된 카드를 다시 누르면 해제된다.
-      if (!next.delete(item.id)) next.add(item.id);
-      return next;
-    });
+    if (!toggleSelection(selectedIds, item.id)) {
+      showToast(TOAST_MESSAGES.SELECT_LIMIT, "error");
+      return;
+    }
+    setSelectedIds((prev) => toggleSelection(prev, item.id) ?? prev);
   }
 
   const handleCancel = useCallback(() => {
@@ -269,7 +270,11 @@ export function AllScreen() {
       <ItemLinkSheet
         key={`link-${linkSheetKey}`}
         visible={isLinkSheetOpen}
-        onRequestClose={() => setLinkSheetOpen(false)}
+        onRequestClose={() => {
+          // ISS-146 링크를 넣지 않고 닫은 경우. 저장 Flow 첫 단계라 직접 추가(direct)다.
+          trackEvent("product_add_abandon", { last_step: "link_input", entry_point: "direct" });
+          setLinkSheetOpen(false);
+        }}
         onSubmit={(url) => {
           setLinkSheetOpen(false);
           // 안드로이드는 이어서 띄워도 무시되지 않아 기다릴 필요가 없다.

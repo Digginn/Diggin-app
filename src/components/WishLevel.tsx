@@ -31,6 +31,8 @@ type WishLevelProps = {
   label?: string;
   openDirection?: OpenDirection;
   hint?: string;
+  /** 열람 기록 키. 문구 줄바꿈만 바꿔도 이미 본 툴팁이 다시 뜨지 않게 기존 키를 이어 쓴다. */
+  hintSeenKey?: string;
   hasScrim?: boolean;
   selected?: WishLevelKey | null;
   onSelect?: (level: WishLevelKey) => void;
@@ -129,6 +131,7 @@ export function WishLevel({
   label = "위시 레벨",
   openDirection = "auto",
   hint,
+  hintSeenKey = hint,
   hasScrim = false,
   selected = null,
   onSelect,
@@ -159,7 +162,7 @@ export function WishLevel({
       setChipLayout({ x, y, width, height });
       setIsUp(openDirection === "auto" ? spaceBelow < listHeight : openDirection === "up");
       setIsOpen(true);
-      if (hint) showHintOnce(hint, () => setHintOpen(true));
+      if (hint && hintSeenKey) showHintOnce(hintSeenKey, () => setHintOpen(true));
     });
   }
 
@@ -221,7 +224,40 @@ export function WishLevel({
           />
         </View>
 
-        {hint ? (
+        {hint && openDirection === "up" ? (
+          // 상세처럼 위로 열도록 정한 화면만. ALL·검색이 공간이 없어 위로 열려도 기존 위치를 쓴다.
+          // Figma MSG-PDT-011: 위로 펼치면 ?는 목록 바로 위, 말풍선은 그 위에 아래쪽 꼬리로 둔다.
+          <>
+            <Pressable
+              accessibilityLabel="위시 레벨 설명"
+              accessibilityRole="button"
+              className="absolute size-12 items-center justify-center active:opacity-75"
+              style={{
+                top: chipLayout.y - listHeight - HINT_BUTTON_SIZE,
+                left: chipLayout.x - 5,
+              }}
+              onPress={() => setHintOpen((prev) => !prev)}
+            >
+              <HintIcon className="size-6" />
+            </Pressable>
+            {isHintOpen ? (
+              <View
+                className="absolute"
+                style={{
+                  bottom: screenHeight - (chipLayout.y - listHeight - HINT_BUTTON_SIZE) + 11,
+                  left: chipLayout.x,
+                }}
+              >
+                <Tooltip
+                  arrowPosition="bottom"
+                  maxWidthClassName="max-w-[340px]"
+                  message={hint}
+                  onClose={() => setHintOpen(false)}
+                />
+              </View>
+            ) : null}
+          </>
+        ) : hint ? (
           <View
             className="absolute flex-row items-start"
             style={{

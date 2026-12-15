@@ -107,9 +107,12 @@ test("댓글 하트에 서버 좋아요 값을 넘기고 답글 줄에는 답글
   );
 });
 
-test("댓글 150자 초과는 오류를 표시하고 줄이면 전송 가능한 상태로 복귀한다", () => {
+test("댓글 150자 초과 입력은 차단하고, 기존 초과 댓글의 길이는 줄일 수 있다", () => {
+  const { createTextLimitHarness } = require("./text-limit-test-helper.cjs");
+  const limit = createTextLimitHarness();
   let isFocused = false;
   const { CommentInput } = load("../src/components/CommentInput.tsx", {
+    ...limit.mocks,
     "@/constants/comments": load("../src/constants/comments.ts", {}),
     "@/utils/text": load("../src/utils/text.ts", {}),
     "react": {
@@ -149,7 +152,7 @@ test("댓글 150자 초과는 오류를 표시하고 줄이면 전송 가능한 
   assert.equal(findAll(tooLong, "Pressable")[0].props.disabled, true);
   const field = findAll(tooLong, "TextInput")[0];
   assert.equal(field.props.value, longValue);
-  assert.equal(field.props.maxLength, undefined, "입력을 잘라내지 않는다");
+  assert.equal(field.props.maxLength, undefined, "조합 문자는 글자 수 계산으로 제한한다");
   assert.equal(field.props.scrollEnabled, true, "오류 상태에서도 입력창 내부 스크롤을 유지한다");
   field.props.onChangeText("a".repeat(149) + "\r\n");
   const recovered = render(changed);
@@ -161,6 +164,12 @@ test("댓글 150자 초과는 오류를 표시하고 줄이면 전송 가능한 
   );
   assert.equal(changed, "a".repeat(149) + "\n");
   assert.equal(findAll(render("👍🏽".repeat(150)), "Pressable")[0].props.disabled, false);
+  const full = "a".repeat(150);
+  findAll(render(full), "TextInput")[0].props.onChangeText(full + "끝");
+  assert.equal(changed, full);
+  assert.match(limit.counter(render(changed)).props.className, /text-semantic-error/);
+  limit.animations.at(-1).complete({ finished: true });
+  assert.match(limit.counter(render(changed)).props.className, /text-gray-600/);
   assert.equal(findAll(render("👍🏽".repeat(151)), "Pressable")[0].props.disabled, true);
   assert.equal(findAll(render("👩‍👩‍👧‍👦".repeat(150)), "Pressable")[0].props.disabled, false);
   assert.equal(findAll(render(" \n "), "Pressable")[0].props.disabled, true);

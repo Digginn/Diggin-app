@@ -14,8 +14,12 @@ create table public.products (
   restriction_labels text[] not null default '{}',
   -- 나의 소장템에 든 상품은 null이다(PDT-008).
   wish_level public.wish_level,
+  -- 소장 직전 위시레벨. 소장을 해제하면 wish_level로 되돌리고 비운다(PDT-008·FLD-014, #279).
+  owned_previous_wish_level public.wish_level,
   -- CSV로 가져온 상품은 원래 등록일을 넣는다.
   saved_at timestamptz not null default now(),
+  -- ISS-146 저장 출처. 컬럼 추가 전 상품과 이전 버전 앱이 저장한 상품은 null이고 분석에는 unknown으로 보낸다.
+  source text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint products_id_user_id_key unique (id, user_id),
@@ -24,7 +28,8 @@ create table public.products (
   -- 상품명·브랜드는 명세가 NFC 정규화 후 문자 수라 char_length로 센다.
   constraint products_name_length check (char_length(name) between 1 and 100),
   constraint products_brand_length check (char_length(brand) between 1 and 30),
-  constraint products_price_non_negative check (price >= 0)
+  constraint products_price_non_negative check (price >= 0),
+  constraint products_source_check check (source in ('direct', 'share', 'community', 'import'))
 );
 
 create index products_user_id_saved_at_idx on public.products (user_id, saved_at desc, id desc);
@@ -203,6 +208,26 @@ create trigger product_folders_reject_owned_wish_level
 before insert on public.product_folders
 for each row execute function private.reject_wish_level_in_owned_folder();
 
+-- PDT-008·FLD-014 나의 소장템에서 빠지면(바구니·폴더 관리·폴더 상세 빼기 등 경로와 무관) 소장 직전 위시레벨로 되돌린다.
+create or replace function private.restore_wish_level_after_unowned()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.products p
+  set wish_level = p.owned_previous_wish_level, owned_previous_wish_level = null
+  from public.folders f
+  where f.id = old.folder_id and f.kind = 'owned' and p.id = old.product_id;
+  return old;
+end;
+$$;
+
+create trigger product_folders_restore_wish_level
+after delete on public.product_folders
+for each row execute function private.restore_wish_level_after_unowned();
+
 create or replace function private.save_product(
   product_url text,
   product_name text,
@@ -211,7 +236,8 @@ create or replace function private.save_product(
   product_image_url text default null,
   product_wish_level public.wish_level default null,
   folder_ids bigint[] default null,
-  product_restriction_labels text[] default '{}'
+  product_restriction_labels text[] default '{}',
+  product_source text default null
 )
 returns table (product_id bigint, is_duplicate boolean)
 language plpgsql
@@ -250,7 +276,7 @@ begin
     where f.id = any (coalesce(folder_ids, '{}')) and f.user_id = current_user_id and f.kind = 'owned'
   );
 
-  insert into public.products (user_id, url, name, brand, price, image_url, image_checked_at, wish_level, restriction_labels)
+  insert into public.products (user_id, url, name, brand, price, image_url, image_checked_at, wish_level, restriction_labels, source)
   values (
     current_user_id,
     product_url,
@@ -260,7 +286,8 @@ begin
     product_image_url,
     now(),
     case when is_owned then null else product_wish_level end,
-    coalesce(product_restriction_labels, '{}')
+    coalesce(product_restriction_labels, '{}'),
+    product_source
   )
   on conflict on constraint products_user_id_url_key do nothing
   returning id into saved_id;
@@ -315,7 +342,10 @@ begin
   where user_id = current_user_id and kind = 'owned';
 
   if is_owned then
-    update public.products set wish_level = null where id = target_product_id;
+    -- 이미 소장 중이면 wish_level이 null이라 저장해 둔 값을 지키도록 coalesce한다.
+    update public.products
+    set owned_previous_wish_level = coalesce(wish_level, owned_previous_wish_level), wish_level = null
+    where id = target_product_id;
     insert into public.product_folders (product_id, folder_id, user_id)
     values (target_product_id, owned_folder_id, current_user_id)
     on conflict do nothing;
@@ -324,10 +354,12 @@ begin
       where product_id = target_product_id and folder_id <> owned_folder_id;
     end if;
   else
-    -- 해제할 때 위시레벨을 고르지 않으면 미선택(null)으로 둔다. 저장할 때 미선택을 허용하는 것(SAVE-011)과 같다.
+    -- 관계를 지우면 트리거가 소장 직전 위시레벨로 되돌린다. 해제하며 새로 고른 위시레벨이 있으면 그 값을 쓴다.
     delete from public.product_folders
     where product_id = target_product_id and folder_id = owned_folder_id;
-    update public.products set wish_level = new_wish_level where id = target_product_id;
+    if new_wish_level is not null then
+      update public.products set wish_level = new_wish_level where id = target_product_id;
+    end if;
   end if;
 end;
 $$;
@@ -340,7 +372,8 @@ create or replace function public.save_product(
   product_image_url text default null,
   product_wish_level public.wish_level default null,
   folder_ids bigint[] default null,
-  product_restriction_labels text[] default '{}'
+  product_restriction_labels text[] default '{}',
+  product_source text default null
 )
 returns table (product_id bigint, is_duplicate boolean)
 language sql
@@ -355,7 +388,8 @@ as $$
     product_image_url,
     product_wish_level,
     folder_ids,
-    product_restriction_labels
+    product_restriction_labels,
+    product_source
   );
 $$;
 
@@ -492,9 +526,9 @@ begin
     raise exception 'folder_not_found' using errcode = '22023';
   end if;
 
-  -- set_owned와 같이 소장템에 담기 전에 위시레벨을 비운다.
+  -- set_owned와 같이 소장템에 담기 전에 위시레벨을 비우고 해제 때 되돌릴 값으로 남긴다.
   if exists (select 1 from public.folders f where f.id = any(folder_ids) and f.kind = 'owned') then
-    update public.products p set wish_level = null
+    update public.products p set owned_previous_wish_level = p.wish_level, wish_level = null
     where p.user_id = current_user_id and p.id = any(target_product_ids) and p.wish_level is not null;
   end if;
 
@@ -581,7 +615,7 @@ begin
     ) then
       raise exception 'keep_other_folders_required' using errcode = 'P0001';
     end if;
-    update public.products p set wish_level = null
+    update public.products p set owned_previous_wish_level = p.wish_level, wish_level = null
     where p.user_id = current_user_id and p.id = any(moving_ids) and p.wish_level is not null;
     if not coalesce(keep_other_folders, true) then
       delete from public.product_folders pf
@@ -590,7 +624,7 @@ begin
     end if;
   end if;
 
-  -- 나의 소장템에서 빼면 소장 해제다. 위시레벨은 비운 채로 둔다(PDT-008).
+  -- 나의 소장템에서 빼면 소장 해제다. 트리거가 소장 직전 위시레벨로 되돌린다(PDT-008).
   delete from public.product_folders pf
   where pf.folder_id = source_folder_id and pf.product_id = any(moving_ids);
 
@@ -636,6 +670,10 @@ begin
      or exists (select 1 from unnest(target_product_ids) as picked(id) where picked.id is null) then
     raise exception 'invalid_folder_selection' using errcode = '22023';
   end if;
+  -- FLD-014 한 번에 100개까지만 처리하고 넘으면 전체를 거절한다(ISS-153).
+  if cardinality(target_product_ids) > 100 then
+    raise exception 'bulk_limit_exceeded' using errcode = '22023';
+  end if;
 
   perform p.id from public.products p
   where p.user_id = current_user_id and p.id = any(target_product_ids)
@@ -671,21 +709,54 @@ as $$
   select private.remove_products_from_folder(target_product_ids, folder_id);
 $$;
 
+-- ALL-006·FLD-014 선택 아이템 삭제. 본인 상품 삭제 RLS를 그대로 쓰고 한 번에 100개까지만 받는다(ISS-153).
+-- 지울 수 없는 아이템이 하나라도 섞이면 전부 되돌린다(ISS-152 전부 성공 또는 전부 미반영).
+create or replace function public.delete_products(target_product_ids bigint[])
+returns integer
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  deleted_count integer;
+begin
+  if (select auth.uid()) is null then
+    raise exception 'not_authenticated' using errcode = '42501';
+  end if;
+  if coalesce(cardinality(target_product_ids), 0) = 0
+     or exists (select 1 from unnest(target_product_ids) as picked(id) where picked.id is null) then
+    raise exception 'invalid_product_selection' using errcode = '22023';
+  end if;
+  if cardinality(target_product_ids) > 100 then
+    raise exception 'bulk_limit_exceeded' using errcode = '22023';
+  end if;
+  delete from public.products p
+  where p.user_id = (select auth.uid()) and p.id = any(target_product_ids);
+  get diagnostics deleted_count = row_count;
+  -- 이미 지워졌거나 다른 회원의 아이템이 있으면 예외로 위 삭제까지 되돌린다.
+  if deleted_count <> (select count(distinct picked.id) from unnest(target_product_ids) as picked(id)) then
+    raise exception 'product_not_found' using errcode = '22023';
+  end if;
+  return deleted_count;
+end;
+$$;
+
 revoke execute on function private.normalize_product() from public, anon, authenticated;
 revoke execute on function private.is_restricted_product(text, text[]) from public, anon;
 grant execute on function private.is_restricted_product(text, text[]) to authenticated;
 revoke execute on function private.touch_folder_last_added() from public, anon, authenticated;
 revoke execute on function private.reject_owned_product_wish_level() from public, anon, authenticated;
 revoke execute on function private.reject_wish_level_in_owned_folder() from public, anon, authenticated;
+revoke execute on function private.restore_wish_level_after_unowned() from public, anon, authenticated;
 revoke execute on function private.product_input_error(text, text, text, integer) from public, anon, authenticated;
-revoke execute on function private.save_product(text, text, text, integer, text, public.wish_level, bigint[], text[]) from public, anon;
+revoke execute on function private.save_product(text, text, text, integer, text, public.wish_level, bigint[], text[], text) from public, anon;
 revoke execute on function private.set_owned(bigint, boolean, boolean, public.wish_level) from public, anon;
 revoke execute on function private.set_product_folders(bigint, bigint[]) from public, anon;
 grant execute on function private.set_product_folders(bigint, bigint[]) to authenticated;
-grant execute on function private.save_product(text, text, text, integer, text, public.wish_level, bigint[], text[]) to authenticated;
+grant execute on function private.save_product(text, text, text, integer, text, public.wish_level, bigint[], text[], text) to authenticated;
 grant execute on function private.set_owned(bigint, boolean, boolean, public.wish_level) to authenticated;
 
-revoke execute on function public.save_product(text, text, text, integer, text, public.wish_level, bigint[], text[]) from public, anon;
+revoke execute on function public.save_product(text, text, text, integer, text, public.wish_level, bigint[], text[], text) from public, anon;
 revoke execute on function public.set_owned(bigint, boolean, boolean, public.wish_level) from public, anon;
 revoke execute on function public.set_product_folders(bigint, bigint[]) from public, anon;
 grant execute on function public.set_product_folders(bigint, bigint[]) to authenticated;
@@ -701,7 +772,9 @@ grant execute on function private.move_products_to_folder(bigint[], bigint, bigi
   public.move_products_to_folder(bigint[], bigint, bigint, boolean),
   private.remove_products_from_folder(bigint[], bigint),
   public.remove_products_from_folder(bigint[], bigint) to authenticated;
-grant execute on function public.save_product(text, text, text, integer, text, public.wish_level, bigint[], text[]) to authenticated;
+revoke execute on function public.delete_products(bigint[]) from public, anon, service_role;
+grant execute on function public.delete_products(bigint[]) to authenticated;
+grant execute on function public.save_product(text, text, text, integer, text, public.wish_level, bigint[], text[], text) to authenticated;
 grant execute on function public.set_owned(bigint, boolean, boolean, public.wish_level) to authenticated;
 
 alter table public.products enable row level security;
@@ -807,3 +880,127 @@ $$;
 
 revoke execute on function private.fill_product_image(bigint, text), public.fill_product_image(bigint, text) from public, anon;
 grant execute on function private.fill_product_image(bigint, text), public.fill_product_image(bigint, text) to authenticated;
+
+create table private.product_memos (
+  product_id bigint primary key references public.products(id) on delete cascade,
+  body text not null,
+  constraint product_memos_body_size_check check (octet_length(body) <= 32768),
+  constraint product_memos_body_check check (
+    body = normalize(body, NFC)
+    and strpos(body, E'\r') = 0
+    and body ~ U&'[^\0009-\000D\0020\00A0\1680\2000-\200A\2028\2029\202F\205F\3000\FEFF]'
+    and private.folder_name_within_limit(replace(body, E'\n', ''), 500)
+  )
+);
+
+alter table private.product_memos enable row level security;
+revoke all on table private.product_memos from public, anon, authenticated;
+
+create or replace function private.get_product_memo(target_product_id bigint)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  actor_id uuid := (select auth.uid());
+  memo text;
+begin
+  if actor_id is null then
+    raise exception 'not_authenticated' using errcode = '42501';
+  end if;
+  perform private.assert_account_access();
+
+  select m.body into memo
+  from public.products p
+  left join private.product_memos m on m.product_id = p.id
+  where p.id = target_product_id and p.user_id = actor_id;
+
+  if not found then
+    raise exception 'product_not_found' using errcode = '42501';
+  end if;
+  return memo;
+end;
+$$;
+
+create or replace function private.set_product_memo(target_product_id bigint, memo_body text)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  actor_id uuid := (select auth.uid());
+  normalized_body text;
+begin
+  if actor_id is null then
+    raise exception 'not_authenticated' using errcode = '42501';
+  end if;
+  perform private.assert_account_access();
+
+  -- 원본 크기는 정규화나 상품 잠금을 수행하기 전에 제한한다.
+  if octet_length(memo_body) > 32768 then
+    raise exception 'invalid_product_memo' using errcode = '22023';
+  end if;
+
+  -- 같은 상품에 대한 저장·삭제를 직렬화하고, 저장 중 상품 삭제를 막는다.
+  perform 1 from public.products
+  where id = target_product_id and user_id = actor_id
+  for no key update;
+
+  if not found then
+    raise exception 'product_not_found' using errcode = '42501';
+  end if;
+
+  if memo_body is null then
+    delete from private.product_memos where product_id = target_product_id;
+    return null;
+  end if;
+
+  normalized_body := normalize(replace(replace(memo_body, E'\r\n', E'\n'), E'\r', E'\n'), NFC);
+  if octet_length(normalized_body) > 32768
+    or normalized_body !~ U&'[^\0009-\000D\0020\00A0\1680\2000-\200A\2028\2029\202F\205F\3000\FEFF]'
+    or not private.folder_name_within_limit(replace(normalized_body, E'\n', ''), 500) then
+    raise exception 'invalid_product_memo' using errcode = '22023';
+  end if;
+
+  insert into private.product_memos (product_id, body)
+  values (target_product_id, normalized_body)
+  on conflict (product_id) do update set body = excluded.body;
+  return normalized_body;
+end;
+$$;
+
+create or replace function public.get_product_memo(target_product_id bigint)
+returns text
+language sql
+security invoker
+set search_path = ''
+as $$
+  select private.get_product_memo(target_product_id);
+$$;
+
+create or replace function public.set_product_memo(target_product_id bigint, memo_body text)
+returns text
+language sql
+security invoker
+set search_path = ''
+as $$
+  select private.set_product_memo(target_product_id, coalesce(memo_body, ''));
+$$;
+
+create or replace function public.delete_product_memo(target_product_id bigint)
+returns text
+language sql
+security invoker
+set search_path = ''
+as $$
+  select private.set_product_memo(target_product_id, null);
+$$;
+
+revoke execute on function private.get_product_memo(bigint), private.set_product_memo(bigint, text),
+  public.get_product_memo(bigint), public.set_product_memo(bigint, text),
+  public.delete_product_memo(bigint) from public, anon;
+grant execute on function private.get_product_memo(bigint), private.set_product_memo(bigint, text),
+  public.get_product_memo(bigint), public.set_product_memo(bigint, text),
+  public.delete_product_memo(bigint) to authenticated;

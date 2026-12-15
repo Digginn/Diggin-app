@@ -580,6 +580,7 @@ function screenMocks({
     "@/components/Comment": { Comment: "Comment" },
     "@/constants/messages": {
       DIGGLE_EMPTY_MESSAGES: { all: "empty", vote: "empty" },
+      DIGGLE_TOAST_MESSAGES: { LIKE_002: "내 글에는 좋아요를 누를 수 없습니다." },
       TOAST_MESSAGES: {
         SYS_001: "연결 상태를 확인한 후 다시 시도해 주세요.",
         SYS_002: "요청을 처리하지 못했습니다. 다시 시도해 주세요.",
@@ -815,6 +816,7 @@ test("추가 페이지 실패에도 기존 목록을 유지하고 명시적 재�
   const { DiggleScreen } = load("src/screens/diggle/DiggleScreen.tsx", state.mocks);
   const list = nodes(DiggleScreen(), "FlatList")[0];
   assert.equal(list.props.data.length, 1);
+  assert.equal(list.props.contentContainerStyle.paddingBottom, 136, "DGL-02 목록 끝 여백");
   list.props.onEndReached();
   assert.equal(retries, 0);
   list.props.ListFooterComponent.props.onPress();
@@ -1042,11 +1044,11 @@ test("피드·상세 첫 조회 실패는 화면 안내만 표시하고 기존 �
     const tree = PostDetailScreen({});
     assert.equal(detail.toasts.length, hasData ? 1 : 0);
     assert.equal(nodes(tree, "ErrorState").length, hasData ? 0 : 1);
-    // BUG-075 상세 조회 실패 문구
+    // Figma DGL-03 상세 조회 실패 문구
     if (!hasData)
       assert.equal(
         nodes(tree, "ErrorState")[0].props.message,
-        "게시글을 불러오지 못했습니다.\n잠시 후 다시 시도해 주세요.",
+        "게시글을 불러올 수 없습니다.\n다시 시도해 주세요.",
       );
     const feed = screenMocks({
       feed: { data: { pages: [hasData ? [post] : []] }, isError: true, error },
@@ -1060,7 +1062,7 @@ test("피드·상세 첫 조회 실패는 화면 안내만 표시하고 기존 �
     if (!hasData)
       assert.equal(
         errorStates[0].props.message,
-        "게시글을 불러올 수 없습니다.\n다시 시도해 주세요.",
+        "게시글을 불러오지 못했습니다.\n잠시 후 다시 시도해 주세요.",
       );
   }
 });
@@ -1311,13 +1313,16 @@ test("투표글 피드는 일반글과 같은 하단 여백을 쓰고 높이를 
   );
 });
 
-test("본인 글 상세에서는 좋아요를 누를 수 없다(BUG-074)", async () => {
+test("본인 글 상세에서 좋아요를 누르면 등록하지 않고 MSG-LIKE-002를 띄운다(BUG-074)", async () => {
   const post = await api(MEMBER).fetchCommunityPost("12");
   const state = screenMocks({ post: { ...post, isMine: true } });
   const { PostDetailScreen } = load("src/screens/diggle/PostDetailScreen.tsx", state.mocks);
   const row = nodes(PostDetailScreen({}), "LikeCommentRow")[0];
-  assert.equal(row.props.onPressLike, undefined);
   assert.equal(row.props.hasLike, true, "좋아요 수는 계속 보여 준다");
+  row.props.onPressLike();
+  row.props.onPressLike();
+  assert.deepEqual(state.toasts, Array(2).fill("내 글에는 좋아요를 누를 수 없습니다."));
+  assert.equal(row.props.isLiked, post.isLiked);
 });
 
 test("공지 상세는 운영자 헤더를 사용하고 댓글 닫기 상태에서는 댓글과 입력창을 숨긴다", async () => {

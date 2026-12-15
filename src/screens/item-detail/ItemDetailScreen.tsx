@@ -3,16 +3,18 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { cssInterop } from "nativewind";
 import { useEffect, useRef, useState } from "react";
-import { Linking, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { Linking, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { IconBack, IconKebab } from "@/assets/images/appbar";
+import MemoSavedIcon from "@/assets/images/icon-memo-saved.svg";
+import MemoIcon from "@/assets/images/icon-memo.svg";
 import { AppBar } from "@/components/app-bar";
 import { Button } from "@/components/Button";
 import { ErrorState } from "@/components/ErrorState";
 import { FallbackImg } from "@/components/FallbackImg";
 import { FirstVisitGuide } from "@/components/FirstVisitGuide";
-import { WISH_LEVEL_HINT } from "@/components/ItemInfoFields";
+import { WISH_LEVEL_HINT, WISH_LEVEL_HINT_WIDE } from "@/components/ItemInfoFields";
 import { LoadingDialog } from "@/components/Loading";
 import { ActionModal } from "@/components/modal";
 import { requestProductImageNow } from "@/components/ProductImageFiller";
@@ -34,13 +36,16 @@ import { FolderManageButton } from "./components/FolderManageButton";
 import { FolderManageSheet } from "./components/FolderManageSheet";
 import { ItemEditSheet } from "./components/ItemEditSheet";
 import { ItemInfo } from "./components/ItemInfo";
+import { OwnedToggle } from "./components/OwnedToggle";
 import { RecommendSection } from "./components/RecommendSection";
 import { VotePrompt } from "./components/VotePrompt";
 import { useIsImageDark } from "./hooks/useIsImageDark";
 import { useSaveProductFolders } from "./mutations/useSaveProductFolders";
+import { useSetOwned } from "./mutations/useSetOwned";
 import { useUpdateProduct } from "./mutations/useUpdateProduct";
 import { useProduct } from "./queries/useProduct";
 import { useProductFolderIds } from "./queries/useProductFolderIds";
+import { useProductMemo } from "./queries/useProductMemo";
 
 const StyledImage = cssInterop(Image, { className: "style" });
 
@@ -71,24 +76,58 @@ export function ItemDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const guide = useFirstVisitGuide("item-detail");
+  // PDT-008 ? 툴팁을 닫기 전까지 바구니 옆에 ?를 두고, 닫으면 계정 기준으로 다시 보이지 않는다.
+  const ownedHelp = useFirstVisitGuide("owned-tooltip");
+  const [isOwnedTooltipOpen, setOwnedTooltipOpen] = useState(false);
   const showToast = useToast();
   const wishGuideRef = useRef<View>(null);
   const voteGuideRef = useRef<View>(null);
+  const basketGuideRef = useRef<View>(null);
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const product = useProduct(id);
+  const memo = useProductMemo(id, product.isSuccess);
   const viewedId = product.isSuccess ? id : null;
   const sentViewId = useRef<string | null>(null);
   // 상세를 새로 열 때만 1회 보낸다. 수정 시트·백그라운드 복귀 뒤 다시 조회해도 같은 화면에서는 보내지 않는다.
   // 추천 상품처럼 entry_point가 정해지지 않은 경로로 연 상세는 보내지 않는다.
+  const viewedSource = product.data?.source;
   useEffect(() => {
-    if (!viewedId || sentViewId.current === viewedId || !isEntryPoint(from)) return;
+    if (!viewedId || !viewedSource || sentViewId.current === viewedId || !isEntryPoint(from))
+      return;
     sentViewId.current = viewedId;
-    trackEvent("saved_product_view", { product_id: viewedId, entry_point: from });
-  }, [viewedId, from]);
+    trackEvent("saved_product_view", {
+      product_id: viewedId,
+      entry_point: from,
+      product_source: viewedSource,
+    });
+  }, [viewedId, viewedSource, from]);
   const counts = useProductCounts();
   const updateProduct = useUpdateProduct(id);
+  const setOwned = useSetOwned(id);
+  // isPending은 다시 그린 뒤에야 바구니를 막아, 그 사이 들어온 연타는 여기서 막는다.
+  const isTogglingOwnedRef = useRef(false);
+  const isOpeningFolderRef = useRef(false);
+  const [isOpeningFolder, setOpeningFolder] = useState(false);
   const item = product.data?.values;
   const isOwned = product.data?.isOwned ?? false;
+
+  /** PDT-008 바구니를 누르면 모달 없이 소장·해제하고 Toast로 알린다. 실패하면 상태를 바꾸지 않는다. */
+  function toggleOwned() {
+    // 폴더 목록을 불러오는 중에 소장하면 시트가 소장 전 목록으로 열려, 완료를 누를 때 소장이 풀린다.
+    if (isTogglingOwnedRef.current || isOpeningFolderRef.current) return;
+    isTogglingOwnedRef.current = true;
+    const nextOwned = !isOwned;
+    // 소장하면 ?가 사라지므로 열린 툴팁도 닫는다. 해제했을 때 닫지 않은 툴팁이 다시 뜨지 않게 한다.
+    setOwnedTooltipOpen(false);
+    setOwned.mutate(nextOwned, {
+      onSuccess: () =>
+        showToast(nextOwned ? TOAST_MESSAGES.PDT_017 : TOAST_MESSAGES.PDT_018, "success"),
+      onError: () => showToast(TOAST_MESSAGES.SYS_001, "error"),
+      onSettled: () => {
+        isTogglingOwnedRef.current = false;
+      },
+    });
+  }
   const imageSourceUrl = product.data?.needsImage ? item?.sourceUrl : undefined;
   useEffect(() => {
     if (imageSourceUrl) requestProductImageNow(id, imageSourceUrl);
@@ -115,6 +154,13 @@ export function ItemDetailScreen() {
     { width: windowWidth, height: heroHeight },
     { x: windowWidth - 48, y: insets.top, width: 48, height: 48 },
   );
+  const isMemoAreaDark = useIsImageDark(
+    thumbnail,
+    { width: windowWidth, height: heroHeight },
+    { x: windowWidth - 96, y: insets.top, width: 48, height: 48 },
+  );
+  const hasMemo = Boolean(memo.data);
+  const MemoStatusIcon = hasMemo ? MemoSavedIcon : MemoIcon;
   const [isMenuOpen, setMenuOpen] = useState(false);
   const [isDeleteOpen, setDeleteOpen] = useState(false);
   const deleteProduct = useDeleteProducts();
@@ -128,16 +174,33 @@ export function ItemDetailScreen() {
     isHeaderDisabled ? "text-gray-400" : isDark ? "text-gray-0" : "text-gray-900";
 
   async function openFolderSheet() {
-    const [folderResult, folderIdsResult] = await Promise.all([
-      folders.data ? folders : folders.refetch(),
-      folderIds.data ? folderIds : folderIds.refetch(),
-    ]);
-    if (!folderResult.data || !folderIdsResult.data) {
-      showToast(TOAST_MESSAGES.SYS_001, "error");
-      return;
+    // 바구니 소장 요청과 목록 갱신이 끝나기 전에 열면 소장 폴더가 빠진 옛 목록으로 저장해 소장이 풀린다.
+    if (setOwned.isPending || isTogglingOwnedRef.current || isOpeningFolderRef.current) return;
+    isOpeningFolderRef.current = true;
+    setOpeningFolder(true);
+    try {
+      const [folderResult, folderIdsResult] = await Promise.all([
+        folders.data && !folders.isError ? folders : folders.refetch(),
+        folderIds.data && !folderIds.isError && !folderIds.isStale
+          ? folderIds
+          : folderIds.refetch(),
+      ]);
+      // 재조회가 실패해도 캐시된 이전 목록이 함께 오므로, 성공한 결과로만 연다.
+      if (
+        folderResult.isError ||
+        folderIdsResult.isError ||
+        !folderResult.data ||
+        !folderIdsResult.data
+      ) {
+        showToast(TOAST_MESSAGES.SYS_001, "error");
+        return;
+      }
+      saveFolders.reset();
+      setFolderOpen(true);
+    } finally {
+      isOpeningFolderRef.current = false;
+      setOpeningFolder(false);
     }
-    saveFolders.reset();
-    setFolderOpen(true);
   }
 
   // 삭제하면 목록을 새로 고치면서 이 상품도 다시 불러와 "없음" 오류가 나는데, 곧 나가는 화면이라 무시한다.
@@ -200,7 +263,23 @@ export function ItemDetailScreen() {
               className={headerIconColor(isBackAreaDark)}
             />
           </View>
-          <View className="absolute right-0 top-0" style={{ paddingTop: insets.top }}>
+          <View className="absolute right-0 top-0 flex-row" style={{ paddingTop: insets.top }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                memo.data === undefined ? "메모 열기" : hasMemo ? "메모 있음" : "메모 없음"
+              }
+              accessibilityState={{ disabled: isHeaderDisabled }}
+              disabled={isHeaderDisabled}
+              onPress={() => router.push({ pathname: "/items/memo", params: { productId: id } })}
+              className="size-12 items-center justify-center"
+            >
+              <View
+                className={`rounded ${isMemoAreaDark ? "bg-gray-0" : ""} ${isHeaderDisabled ? "opacity-40" : ""}`}
+              >
+                <MemoStatusIcon />
+              </View>
+            </Pressable>
             <AppBar.IconButton
               icon={IconKebab}
               iconSize={24}
@@ -211,29 +290,41 @@ export function ItemDetailScreen() {
             />
           </View>
 
-          {/* PDT-001 나의 소장템 상품은 위시레벨이 없어 표시하지 않는다. */}
-          <View
-            ref={wishGuideRef}
-            collapsable={false}
-            className="absolute bottom-3 left-[17px] h-12 justify-center"
-          >
-            {isOwned ? null : (
-              <WishLevel
-                levels={counts.data?.levels ?? EMPTY_LEVELS}
-                openDirection="up"
-                selected={item.wishLevel}
-                onSelect={(level) =>
-                  updateProduct.mutate(
-                    { wishLevel: level },
-                    {
-                      onSuccess: () => trackEvent("product_edit", { product_id: id }),
-                      onError: () => showToast(TOAST_MESSAGES.ALL_005, "error"),
-                    },
-                  )
-                }
-                hint={WISH_LEVEL_HINT}
-              />
-            )}
+          {/* PDT-001 나의 소장템 상품은 위시레벨이 없어 표시하지 않는다. PDT-008 오른쪽에 바구니를 둔다. */}
+          <View className="absolute bottom-3 left-[17px] h-12 flex-row items-center">
+            <View ref={wishGuideRef} collapsable={false} className="h-12 justify-center">
+              {isOwned ? null : (
+                <WishLevel
+                  levels={counts.data?.levels ?? EMPTY_LEVELS}
+                  openDirection="up"
+                  selected={item.wishLevel}
+                  onSelect={(level) =>
+                    updateProduct.mutate(
+                      { wishLevel: level },
+                      {
+                        onSuccess: () => trackEvent("product_edit", { product_id: id }),
+                        onError: () => showToast(TOAST_MESSAGES.ALL_005, "error"),
+                      },
+                    )
+                  }
+                  hint={WISH_LEVEL_HINT_WIDE}
+                  hintSeenKey={WISH_LEVEL_HINT}
+                />
+              )}
+            </View>
+            <OwnedToggle
+              isOwned={isOwned}
+              hasHelp={ownedHelp.isVisible}
+              isTooltipOpen={isOwnedTooltipOpen}
+              isDisabled={setOwned.isPending || saveFolders.isPending || isOpeningFolder}
+              basketRef={basketGuideRef}
+              onToggle={toggleOwned}
+              onOpenTooltip={() => setOwnedTooltipOpen(true)}
+              onCloseTooltip={() => {
+                setOwnedTooltipOpen(false);
+                ownedHelp.dismiss();
+              }}
+            />
           </View>
         </View>
 
@@ -272,14 +363,14 @@ export function ItemDetailScreen() {
         isSubmitting={updateProduct.isPending}
         errorMessage={editError}
         onErrorDismiss={() => setEditError(undefined)}
-        onSubmit={(values) =>
+        onSubmit={(values, hasEditedWishLevel) =>
           updateProduct.mutate(
             {
               name: values.name,
               brand: values.brand,
               price: values.price,
-              // 소장 상품에 위시레벨을 넣으면 서버가 거부한다(PDT-008).
-              wishLevel: isOwned ? undefined : values.wishLevel,
+              // 소장 해제 후 복구된 레벨이 편집 시트의 초깃값보다 늦게 도착할 수 있다.
+              ...(!isOwned && hasEditedWishLevel && { wishLevel: values.wishLevel }),
             },
             {
               onSuccess: () => {
@@ -402,6 +493,7 @@ export function ItemDetailScreen() {
           <View className="flex-1">
             <FolderManageButton
               folderCount={folderIds.data?.length ?? 0}
+              isOwned={isOwned}
               onPress={openFolderSheet}
             />
           </View>
@@ -410,7 +502,7 @@ export function ItemDetailScreen() {
       {guide.isVisible && (
         <FirstVisitGuide
           kind="item-detail"
-          targets={{ wish: wishGuideRef, vote: voteGuideRef }}
+          targets={{ wish: wishGuideRef, vote: voteGuideRef, basket: basketGuideRef }}
           onClose={guide.dismiss}
         />
       )}

@@ -1,6 +1,6 @@
 import { fetch } from "expo/fetch";
 
-import { toMobileSmartStoreUrl } from "../domain/productPageUrl";
+import { isUnreadableProductUrl, toMobileSmartStoreUrl } from "../domain/productPageUrl";
 
 export const isNaverShortLink = (url: string) =>
   /^https:\/\/naver\.me\/[a-z0-9]+\/?(?:[?#].*)?$/i.test(url);
@@ -22,15 +22,16 @@ export async function resolveProductPageUrl(url: string, signal?: AbortSignal): 
       signal: abort.signal,
     });
     const target = response.headers.get("location");
+    if (!target || ![301, 302, 303, 307, 308].includes(response.status)) return url;
     if (
-      [301, 302, 303, 307, 308].includes(response.status) &&
-      target &&
       /^https:\/\/(?:m\.)?(?:smartstore|brand)\.naver\.com\/[^/?#]+\/products\/\d+(?:[/?#]|$)/i.test(
         target,
       )
     ) {
       return toMobileSmartStoreUrl(target);
     }
+    // 가격비교로 가는 짧은 링크는 열지 않고 판별만 하도록 실제 주소를 돌려준다(SAVE-007).
+    if (isUnreadableProductUrl(target)) return target;
   } catch {
     // 해석 실패·시간 초과는 기존 WebView 경로로 넘긴다. 앱 링크나 다른 사이트를 임의로 열지 않는다.
   } finally {

@@ -130,6 +130,13 @@ function loadFolderDetailRoute({
     "@/screens/all/components/AddItemsToFolderSheet": { isMissingProductError: () => false },
     "@/screens/all/components/SelectionActionBar": { SelectionActionBar: "SelectionActionBar" },
     "@/screens/all/hooks/useSelectionBack": { useSelectionBack: () => undefined },
+    "@/screens/all/domain/selection": load("../src/screens/all/domain/selection.ts", {}),
+    "@/screens/all/mutations/useDeleteProducts": {
+      useDeleteProducts: () => ({ mutate: () => {}, isPending: false }),
+    },
+    "@/screens/folder/components/FolderItemsDeleteModal": {
+      FolderItemsDeleteModal: "FolderItemsDeleteModal",
+    },
     "@/components/app-bar": { AppBar: "AppBar" },
     "@/components/ErrorState": { ErrorState: "ErrorState" },
     "@/components/Loading": { Spinner: "Spinner" },
@@ -148,6 +155,7 @@ function loadFolderDetailRoute({
     "@/screens/folder/components/FolderToast": { FolderToast: "FolderToast" },
     "@/screens/folder/constants/folderMessages": {
       FOLDER_MESSAGES: {},
+      DELETE_ITEMS_EVERYWHERE_SUCCESS: "",
       removeItemsSuccessMessage: () => "",
     },
     "@/screens/folder/mutations/useDeleteFolder": {
@@ -424,31 +432,17 @@ test("폴더 관리는 소장템을 상단에 구분하고 다중 선택·새 �
   assert.equal(tree.props.isCloseConfirmed, true);
   assert.equal(findAll(tree, "Button").length, 2);
   assert.ok(findAll(tree, "Button").every((button) => button.props.isDisabled));
-
-  // FLD-013 폴더 이동은 1개만 고르고 지금 폴더는 고를 수 없으며, 소장템도 시트에서 묻지 않는다.
-  state.length = 0;
-  const move = { mode: "move-items", disabledFolderId: "pants", onBack: () => {} };
-  tree = render(move);
-  assert.equal(row(tree, "바지").props.disabled, true);
-  assert.ok(row(tree, "바지").props.className.includes("opacity-40"));
-  assert.equal(findAll(tree, "Button")[1].props.isDisabled, true);
-  row(tree, "선물 리스트").props.onPress();
-  row(render(move), "나의 소장템").props.onPress();
-  tree = render(move);
-  assert.equal(row(tree, "선물 리스트").props.accessibilityState.checked, false);
-  assert.equal(row(tree, "나의 소장템").props.accessibilityState.checked, true);
-  assert.equal(tree.props.overlay.props.visible, false);
-  await findAll(tree, "Button")[1].props.onPress();
-  assert.deepEqual(Array.from(completed), ["owned"]);
 });
 
 test("폴더 상세는 3열·정렬·카드 동작을 유지하고 오류 화면으로 목록을 가리지 않는다", async () => {
   const state = [];
   let cursor = 0;
   let lastEffect;
+  const guideCalls = [];
   const { FolderDetailScreen } = load("../src/screens/folder/FolderDetailScreen.tsx", {
     "@/assets/images/appbar": { IconKebab: "IconKebab" },
     "react": {
+      useRef: (initial) => ({ current: initial }),
       useEffect: (effect) => {
         lastEffect = effect;
       },
@@ -489,6 +483,14 @@ test("폴더 상세는 3열·정렬·카드 동작을 유지하고 오류 화면
     "@/components/ProductImageFiller": { onVisibleItemsChanged: () => {} },
     "@/components/WishLevel": { WishLevel: "WishLevel" },
     "@/screens/all/components/SelectModeBar": { SelectModeBar: "SelectModeBar" },
+    "@/components/FirstVisitGuide": { FirstVisitGuide: "FirstVisitGuide" },
+    "@/hooks/useFirstVisitGuide": {
+      useFirstVisitGuide: (kind, isEnabled) => {
+        guideCalls.push([kind, isEnabled]);
+        return { isVisible: false, isPending: false, dismiss: () => {} };
+      },
+    },
+    "@/hooks/useLinkDetectionPause": { useLinkDetectionPause: () => {} },
   });
   const items = Array.from({ length: 4 }, (_, index) => ({
     id: String(index),
@@ -778,93 +780,13 @@ test("공용 Card는 가격 없음과 0원을 구분하고 로컬 썸네일을 �
   assert.equal(texts[2].props.children, "원");
 });
 
-test("폴더 이동의 소장템 유지 여부 Modal은 연속으로 눌러도 이동을 한 번만 요청한다", async () => {
-  const state = [];
-  const refs = [];
-  let cursor = 0;
-  let refCursor = 0;
-  const requests = [];
-  const successes = [];
-  const { MoveItemsToFolderSheet } = load(
-    "../src/screens/folder/components/MoveItemsToFolderSheet.tsx",
-    {
-      "react": {
-        useState: (initial) => {
-          const index = cursor++;
-          if (!(index in state)) state[index] = initial;
-          return [state[index], (next) => (state[index] = next)];
-        },
-        useRef: (initial) => (refs[refCursor++] ??= { current: initial }),
-      },
-      "react-native": { ActivityIndicator: "ActivityIndicator", Text: "Text", View: "View" },
-      "@tanstack/react-query": {
-        useQueryClient: () => ({}),
-        useMutation: () => ({
-          isPending: false,
-          isError: false,
-          reset: () => {},
-          mutateAsync: () => Promise.reject(new Error("keep_other_folders_required")),
-          mutate: (variables, options) => {
-            requests.push(variables);
-            options?.onSuccess?.(0);
-          },
-        }),
-      },
-      "@/api/folders": {
-        FolderError: class {},
-        folderKeys: { all: ["folders"], list: () => ["folders", "list"] },
-        KEEP_OTHER_FOLDERS_REQUIRED: "keep_other_folders_required",
-        moveProductsToFolder: () => {},
-      },
-      "@/api/products": { fetchExistingProductIds: () => {}, productKeys: { all: ["products"] } },
-      "@/components/Button": { Button: "Button" },
-      "@/components/modal": { ActionModal: "ActionModal" },
-      "@/constants/messages": { TOAST_MESSAGES: {} },
-      "@/hooks/useCreateFolder": { useCreateFolder: () => ({}) },
-      "@/hooks/useFolders": {
-        useFolders: () => ({ data: [{ id: "owned", name: "나의 소장템", isOwnedItems: true }] }),
-      },
-      "@/screens/all/components/AddItemsToFolderSheet": { isMissingProductError: () => false },
-      "@/screens/folder/constants/folderMessages": {
-        FOLDER_MESSAGES: {},
-        moveItemsErrorMessage: () => "",
-      },
-      "@/screens/item-detail/components/FolderManageSheet": {
-        FolderManageSheet: "FolderManageSheet",
-      },
-    },
-  );
-  const render = () => {
-    cursor = 0;
-    refCursor = 0;
-    return MoveItemsToFolderSheet({
-      productIds: ["1", "2"],
-      sourceFolderId: "pants",
-      onClose: () => {},
-      onMissingProducts: () => {},
-      onSuccess: (...args) => successes.push(args),
-    });
-  };
-  assert.equal(render().props.overlay, undefined, "물을 때만 시트의 새 폴더 모달을 대신한다");
-  await render().props.onComplete(["owned"]);
-  const modal = render().props.overlay;
-  assert.equal(modal.props.title, "기존 폴더에서도 삭제할까요?");
-  modal.props.secondaryAction.onPress();
-  modal.props.secondaryAction.onPress();
-  assert.equal(requests.length, 1);
-  assert.equal(requests[0].targetId, "owned");
-  assert.equal(requests[0].keep, true);
-  assert.deepEqual(successes[0], ["나의 소장템", 0], "서버가 실제로 옮긴 개수를 넘긴다");
-  assert.equal(render().props.overlay, undefined);
-});
-
-test("폴더 상세 삭제 실패 복구 중 바꾼 선택은 유지하고 사라진 아이템만 뺀다", async () => {
+test("폴더 상세 삭제는 일부만 실패해도 선택 모드를 끝내고 실패를 알린다(ISS-151·152)", async () => {
   const state = [];
   const refs = [];
   let cursor = 0;
   let refCursor = 0;
   let removeCallbacks;
-  let resolveLookup;
+  let everywhereCallbacks;
   const toasts = [];
   const route = load("../src/app/folder-detail.tsx", {
     "react": {
@@ -891,7 +813,6 @@ test("폴더 상세 삭제 실패 복구 중 바꾼 선택은 유지하고 사�
     },
     "@/api/folders": { folderKeys: { all: ["folders"] }, removeProductsFromFolder: () => {} },
     "@/api/products": {
-      fetchExistingProductIds: () => new Promise((resolve) => (resolveLookup = resolve)),
       productKeys: { all: ["products"] },
     },
     "@/screens/all/components/AddItemsToFolderSheet": {
@@ -899,17 +820,34 @@ test("폴더 상세 삭제 실패 복구 중 바꾼 선택은 유지하고 사�
     },
     "@/screens/all/components/SelectionActionBar": { SelectionActionBar: "SelectionActionBar" },
     "@/screens/all/hooks/useSelectionBack": { useSelectionBack: () => undefined },
+    "@/screens/all/domain/selection": load("../src/screens/all/domain/selection.ts", {}),
+    "@/screens/all/mutations/useDeleteProducts": {
+      useDeleteProducts: () => ({
+        isPending: false,
+        mutate: (_ids, callbacks) => (everywhereCallbacks = callbacks),
+      }),
+    },
+    "@/screens/folder/components/FolderItemsDeleteModal": {
+      FolderItemsDeleteModal: "FolderItemsDeleteModal",
+    },
     "@/components/app-bar": { AppBar: "AppBar" },
     "@/components/ErrorState": { ErrorState: "ErrorState" },
     "@/components/Loading": { Spinner: "Spinner" },
     "@/components/modal": { ActionModal: "ActionModal" },
     "@/hooks/useFolders": { useFolders: () => ({}) },
     "@/hooks/useToast": { useToast: () => (message) => toasts.push(message) },
-    "@/constants/messages": { TOAST_MESSAGES: { SELECT_ITEMS_UNAVAILABLE: "볼 수 없는 아이템" } },
+    "@/constants/messages": {
+      TOAST_MESSAGES: {
+        SELECT_ITEMS_UNAVAILABLE: "볼 수 없는 아이템",
+        SELECT_DELETE_FAILED: "삭제 실패",
+        SELECT_LIMIT: "100개까지",
+      },
+    },
     "@/screens/folder/components/FolderNameModal": { FolderNameModal: "FolderNameModal" },
     "@/screens/folder/constants/folderMessages": {
       FOLDER_MESSAGES: {},
-      removeItemsSuccessMessage: () => "삭제 완료",
+      DELETE_ITEMS_EVERYWHERE_SUCCESS: "모두 삭제 완료",
+      removeItemsSuccessMessage: (count) => `${count}개 삭제 완료`,
     },
     "@/screens/folder/mutations/useDeleteFolder": { useDeleteFolder: () => ({}) },
     "@/screens/folder/mutations/useRenameFolder": { useRenameFolder: () => ({}) },
@@ -933,52 +871,78 @@ test("폴더 상세 삭제 실패 복구 중 바꾼 선택은 유지하고 사�
   assert.deepEqual([...screen().selectedIds], ["A"]);
   assert.equal(screen().footer.props.onAddToFolder, undefined);
   screen().onToggleItem({ id: "B" });
+  const deleteModal = () => render().find((node) => node.type === "FolderItemsDeleteModal").props;
   screen().footer.props.onDelete();
-  render()
-    .find((node) => node.type === "ActionModal" && node.props.visible)
-    .props.secondaryAction.onPress();
-  const failing = removeCallbacks.onError(new Error("product_not_found"));
-  // 사라진 아이템을 조회하는 동안 B를 해제하고 C를 고른다.
-  screen().onToggleItem({ id: "B" });
-  screen().onToggleItem({ id: "C" });
-  render();
-  resolveLookup(new Set(["B", "C"]));
-  await failing;
+  assert.equal(deleteModal().visible, true);
+  assert.equal(deleteModal().count, 2);
+  deleteModal().onDelete(false);
+  // 선택한 아이템 하나가 다른 기기에서 지워져 서버가 전체를 거절해도 선택 모드를 끝낸다.
+  removeCallbacks.onError(new Error("product_not_found"));
   removeCallbacks.onSettled();
-  assert.deepEqual([...screen().selectedIds], ["C"]);
-  assert.deepEqual(toasts, ["볼 수 없는 아이템"], "남은 아이템이 있어도 실패 이유를 알린다");
-
-  // 조회 중 선택을 취소하고 다시 들어가면 이전 실패 결과가 새 선택 모드를 건드리지 않는다.
-  const openRemove = () => {
-    screen().footer.props.onDelete();
-    render()
-      .find((node) => node.type === "ActionModal" && node.props.visible)
-      .props.secondaryAction.onPress();
-  };
-  openRemove();
-  const stale = removeCallbacks.onError(new Error("product_not_found"));
-  removeCallbacks.onSettled();
-  screen().onCancelSelect();
-  render()
-    .find((node) => node.type === "ActionModal" && node.props.visible)
-    .props.secondaryAction.onPress();
   assert.equal(screen().selectedIds, undefined);
-  screen().onStartSelect();
-  resolveLookup(new Set());
-  await stale;
-  assert.equal(screen().selectedIds.size, 0, "새 선택 모드는 닫히지 않는다");
-  assert.equal(toasts.length, 1, "이전 선택의 실패를 다시 알리지 않는다");
+  assert.deepEqual(toasts, ["삭제 실패"]);
 
+  const openRemove = (isEverywhere = false) => {
+    screen().footer.props.onDelete();
+    deleteModal().onDelete(isEverywhere);
+  };
+  screen().onStartSelect();
   // 서버가 하나도 빼지 않았으면 완료 대신 볼 수 없는 아이템이라고 알린다.
   screen().onToggleItem({ id: "D" });
   openRemove();
   removeCallbacks.onSuccess(0);
   removeCallbacks.onSettled();
   assert.equal(screen().selectedIds, undefined);
-  assert.deepEqual(toasts.slice(1), ["볼 수 없는 아이템"]);
+  assert.equal(toasts.at(-1), "볼 수 없는 아이템");
   screen().onStartSelect();
   screen().onToggleItem({ id: "E" });
+  screen().onToggleItem({ id: "E2" });
   openRemove();
+  // 다른 기기에서 하나를 먼저 뺐다면 실제로 처리한 개수만 알린다.
   removeCallbacks.onSuccess(1);
-  assert.equal(toasts.at(-1), "삭제 완료");
+  removeCallbacks.onSettled();
+  assert.equal(screen().selectedIds, undefined);
+  assert.equal(toasts.at(-1), "1개 삭제 완료");
+
+  // FLD-014 삭제 실패와 Modal 취소는 선택 모드를 끝낸다.
+  screen().onStartSelect("F");
+  openRemove();
+  removeCallbacks.onError(new Error("network"));
+  removeCallbacks.onSettled();
+  assert.equal(screen().selectedIds, undefined);
+  assert.equal(toasts.at(-1), "삭제 실패");
+  screen().onStartSelect("G");
+  screen().footer.props.onDelete();
+  deleteModal().onCancel();
+  assert.equal(screen().selectedIds, undefined);
+
+  // 체크하면 ALL·모든 폴더에서 지우고 완료 문구를 바꾼다.
+  // 요청 중 연타·취소·Android 뒤로가기는 받지 않는다.
+  screen().onStartSelect("H");
+  openRemove(true);
+  const firstRequest = everywhereCallbacks;
+  deleteModal().onDelete(true);
+  assert.equal(everywhereCallbacks, firstRequest, "삭제를 다시 눌러도 요청을 또 보내지 않는다");
+  deleteModal().onCancel();
+  screen().onCancelSelect();
+  assert.deepEqual([...screen().selectedIds], ["H"]);
+  everywhereCallbacks.onSuccess();
+  everywhereCallbacks.onSettled();
+  assert.equal(screen().selectedIds, undefined);
+  assert.equal(toasts.at(-1), "모두 삭제 완료");
+  screen().onStartSelect("I");
+  openRemove(true);
+  everywhereCallbacks.onError(new Error("product_not_found"));
+  everywhereCallbacks.onSettled();
+  assert.equal(screen().selectedIds, undefined, "모든 곳 삭제가 거절돼도 선택 모드를 끝낸다");
+  assert.equal(toasts.at(-1), "삭제 실패");
+  // ISS-153 101개째는 고르지 않고 알린다. 고른 카드 해제는 그대로 된다.
+  screen().onStartSelect();
+  for (let index = 0; index < 100; index += 1) screen().onToggleItem({ id: `L${index}` });
+  screen().onToggleItem({ id: "L100" });
+  assert.equal(screen().selectedIds.size, 100);
+  assert.equal(toasts.at(-1), "100개까지");
+  screen().onToggleItem({ id: "L0" });
+  screen().onToggleItem({ id: "L100" });
+  assert.equal(screen().selectedIds.has("L100"), true);
 });

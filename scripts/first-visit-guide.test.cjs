@@ -210,7 +210,7 @@ for (const os of ["android", "ios"]) {
   test(`${os} 강조 영역은 측정 좌표에 상태바 높이를 중복 가산하지 않는다`, () => {
     const states = [];
     let cursor = 0;
-    let measure;
+    const timers = [];
     let closeCount = 0;
     const { FirstVisitGuide } = load(
       "../src/components/FirstVisitGuide.tsx",
@@ -249,9 +249,7 @@ for (const os of ["android", "ios"]) {
         "@/theme": { colors: { gray: { 1000: "#000" } } },
       },
       {
-        setTimeout: (callback) => {
-          measure = callback;
-        },
+        setTimeout: (callback, ms) => timers.push({ callback, ms }),
         clearTimeout() {},
         requestAnimationFrame: (callback) => callback(),
         cancelAnimationFrame() {},
@@ -269,9 +267,12 @@ for (const os of ["android", "ios"]) {
       cursor = 0;
       return FirstVisitGuide(props);
     };
+    const runTimers = (ms) =>
+      timers.filter((timer) => timer.ms === ms).forEach((timer) => timer.callback());
     render();
-    measure();
-    const tree = render();
+    render();
+    runTimers(150);
+    let tree = render();
     const find = (node, type) =>
       !React.isValidElement(node)
         ? []
@@ -287,7 +288,16 @@ for (const os of ["android", "ios"]) {
     assert.equal(holes[1].props.height, 42);
     assert.equal(find(tree, "Svg")[0].props.height, 812);
     assert.equal(find(tree, "Mask")[0].props.maskUnits, "userSpaceOnUse");
-    find(tree, "Pressable")[0].props.onPress();
+    // ISS-161 닫기(X) 없이 1.5초 뒤 화면 아무 곳이나 누르면 닫힌다.
+    const closeLayer = () => find(tree, "Pressable").at(-1);
+    assert.equal(find(tree, "CloseIcon").length, 0);
+    closeLayer().props.onPress();
+    tree.props.onRequestClose();
+    assert.equal(closeCount, 0, "1.5초 전에는 닫히지 않는다");
+    runTimers(1500);
+    tree = render();
+    assert.equal(closeLayer().props.className, "absolute inset-0");
+    closeLayer().props.onPress();
     tree.props.onRequestClose();
     assert.equal(closeCount, 2);
   });

@@ -7,7 +7,7 @@ const { runInNewContext } = require("node:vm");
 const React = require("react");
 const ts = require("typescript");
 
-function loadWishLevel(stored) {
+function loadWishLevel(stored, screenHeight = 800) {
   const saved = [];
   const module = { exports: {} };
   const compiled = ts.transpileModule(
@@ -37,7 +37,7 @@ function loadWishLevel(stored) {
           StyleSheet: { absoluteFill: {} },
           Text: "Text",
           View: "View",
-          useWindowDimensions: () => ({ height: 800 }),
+          useWindowDimensions: () => ({ height: screenHeight }),
         };
       if (name === "nativewind") return { cssInterop: (component) => component };
       if (name === "expo-linear-gradient") return { LinearGradient: "LinearGradient" };
@@ -64,9 +64,9 @@ function loadWishLevel(stored) {
     ];
   };
   React.useRef = () => ({ current: { measureInWindow: (callback) => callback(0, 0, 80, 32) } });
-  const render = (hint) => {
+  const render = (hint, props = {}) => {
     cursor = 0;
-    return module.exports.WishLevel({ levels: { high: 0, medium: 0, low: 0 }, hint });
+    return module.exports.WishLevel({ levels: { high: 0, medium: 0, low: 0 }, hint, ...props });
   };
   const restore = () => {
     React.useState = realUseState;
@@ -104,5 +104,38 @@ test("위시 레벨 툴팁은 처음 펼칠 때 한 번 자동으로 열고 본 
     assert.equal(isHintOpen(again.render("설명")), false);
   } finally {
     again.restore();
+  }
+});
+
+test("문구 줄바꿈만 바뀐 상세 툴팁은 기존 열람 기록 키로 확인해 다시 열지 않는다", async () => {
+  const stored = { "wish-level-tooltip-seen:설명": "1" };
+  const detail = loadWishLevel(stored);
+  try {
+    findChip(detail.render("설\n명", { hintSeenKey: "설명" })).props.onPress();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(
+      JSON.stringify(detail.render("설\n명", { hintSeenKey: "설명" })).includes('"arrowPosition"'),
+      false,
+    );
+    assert.deepEqual(detail.saved, []);
+  } finally {
+    detail.restore();
+  }
+});
+
+test("ALL·검색은 공간이 없어 위로 열려도 상세용 툴팁 배치를 쓰지 않는다", async () => {
+  // 칩 아래 공간이 목록 높이보다 작아 자동으로 위로 열리는 화면 높이.
+  const all = loadWishLevel({}, 100);
+  try {
+    const chip = findChip(all.render("설명", { openDirection: "auto" }));
+    chip.props.onPress();
+    await new Promise((resolve) => setImmediate(resolve));
+    const tree = JSON.stringify(all.render("설명", { openDirection: "auto" }), (_, v) =>
+      typeof v === "function" ? undefined : v,
+    );
+    assert.equal(tree.includes('"arrowPosition":"bottom"'), false);
+    assert.equal(tree.includes('"arrowPosition":"left"'), true);
+  } finally {
+    all.restore();
   }
 });

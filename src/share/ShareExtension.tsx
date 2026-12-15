@@ -22,9 +22,9 @@ export default function ShareExtension({ url, text }: InitialProps) {
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
         <ToastProvider>
-          {/* 링크 칸에 앱 주소를, 글자 칸에 웹 링크를 함께 넘기는 앱이 있어 둘 다 본다. */}
+          {/* 공유 문장의 첫 HTTPS 링크를 우선하고 없으면 별도 URL을 확인한다. */}
           <ShareSaveScreen
-            shared={[url, text].filter(Boolean).join(" ")}
+            shared={[text, url].filter(Boolean).join(" ")}
             onClose={close}
             onLogin={(link) => {
               keepShareLink(link);

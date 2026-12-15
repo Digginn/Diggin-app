@@ -185,6 +185,15 @@ export async function saveProductFolders(productId: string, folderIds: readonly 
   if (error) throw error;
 }
 
+/** PDT-008 상품 상세 바구니. 다른 폴더는 유지하고, 해제하면 서버가 소장 직전 위시레벨로 되돌린다. */
+export async function setOwned(productId: string, isOwned: boolean) {
+  const { error } = await supabase.rpc("set_owned", {
+    target_product_id: Number(productId),
+    is_owned: isOwned,
+  });
+  if (error) throw error;
+}
+
 export async function addProductsToFolders(
   productIds: readonly string[],
   folderIds: readonly string[],
@@ -194,26 +203,6 @@ export async function addProductsToFolders(
     folder_ids: folderIds.map(Number),
   });
   if (error) throw error;
-}
-
-/** FLD-013 나의 소장템으로 옮길 때 다른 일반 폴더 소속을 정하지 않았으면 서버가 이 오류로 되묻는다. */
-export const KEEP_OTHER_FOLDERS_REQUIRED = "keep_other_folders_required";
-
-export async function moveProductsToFolder(
-  productIds: readonly string[],
-  sourceFolderId: string,
-  targetFolderId: string,
-  keepOtherFolders?: boolean,
-): Promise<number> {
-  const { data, error } = await supabase.rpc("move_products_to_folder", {
-    target_product_ids: productIds.map(Number),
-    source_folder_id: Number(sourceFolderId),
-    target_folder_id: Number(targetFolderId),
-    keep_other_folders: keepOtherFolders,
-  });
-  if (error) throw error;
-  // 다른 기기에서 이미 원래 폴더에서 빠진 아이템은 서버가 건너뛰어 개수에서 빠진다.
-  return data;
 }
 
 export async function removeProductsFromFolder(

@@ -31,6 +31,10 @@ FOLDER_NAME_RECOVERY = {
     "20261201174952_folder_name_length_30.sql": "17bc8ccea988454f71164d38f850c97f600aa0a23cef722b47aadf69af734c88",
     "20261202032330_folder_name_validation_and_csv_retry.sql": "d6c25e02351ec57ac2ec2d9317f51afb0cf73632c198540feada7d8947d7a1af",
 }
+PRODUCT_MEMO_BASELINE = "20261210050109"
+PRODUCT_MEMO_RECOVERY = {
+    "20261209130557_product_memos.sql": "11f74b2b7f39c43648539320a1dcc2699b8f5b6e704c95cc5928a3ae5749b71f",
+}
 
 
 def migration_files(directory):
@@ -75,7 +79,7 @@ def parse_history(output):
     return local, remote
 
 
-def deployment_plan(directory, history):
+def deployment_plan(directory, history, *, allow_product_memo_recovery=False):
     files = migration_files(directory)
     local, remote = parse_history(history)
     if local != set(files):
@@ -98,6 +102,8 @@ def deployment_plan(directory, history):
                 baseline, label = ANALYTICS_CONSENT_BASELINE, "bulk folder add"
             elif FOLDER_NAME_RECOVERY.get(path.name) == digest:
                 baseline, label = FOLDER_NAME_BASELINE, "bulk folder move/remove"
+            elif allow_product_memo_recovery and PRODUCT_MEMO_RECOVERY.get(path.name) == digest:
+                baseline, label = PRODUCT_MEMO_BASELINE, "bulk delete limit"
             else:
                 raise ValueError(f"Unreviewed out-of-order migration: {path.name}")
             if baseline not in remote:
@@ -115,10 +121,12 @@ def run_cli(args, capture=False):
         return result.stdout
 
 
-def deploy(root, target):
+def deploy(root, target, *, allow_product_memo_recovery=False):
     directory = root / "supabase" / "migrations"
     history = run_cli(["migration", "list", *target], capture=True)
-    pending, include_all = deployment_plan(directory, history)
+    pending, include_all = deployment_plan(
+        directory, history, allow_product_memo_recovery=allow_product_memo_recovery
+    )
     print("Pending migrations:", ", ".join(pending) or "none", flush=True)
     if not pending:
         return
@@ -130,7 +138,9 @@ def deploy(root, target):
         raise ValueError("Migration history changed during dry-run; retry with a fresh plan")
     run_cli(["db", "push", *target, "--skip-vault", "--yes", *flags])
     final_history = run_cli(["migration", "list", *target], capture=True)
-    remaining, _ = deployment_plan(directory, final_history)
+    remaining, _ = deployment_plan(
+        directory, final_history, allow_product_memo_recovery=allow_product_memo_recovery
+    )
     if remaining:
         raise ValueError("Deployment finished with unapplied migrations")
 
@@ -138,11 +148,16 @@ def deploy(root, target):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--local", action="store_true", help="Use only the disposable local database")
+    parser.add_argument(
+        "--allow-product-memo-recovery",
+        action="store_true",
+        help="Allow the reviewed product memo migration to fill the shared development history gap",
+    )
     args = parser.parse_args()
     root = Path.cwd()
     target = ["--local"] if args.local else ["--db-url", os.environ["DB_URL"]]
     try:
-        deploy(root, target)
+        deploy(root, target, allow_product_memo_recovery=args.allow_product_memo_recovery)
     except (ValueError, subprocess.CalledProcessError) as error:
         # CalledProcessError includes argv (and credentials) in its default message.
         message = str(error) if isinstance(error, ValueError) else "Supabase command failed"

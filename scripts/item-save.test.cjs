@@ -27,6 +27,7 @@ test("아이템 저장은 통신 오류만 연결 확인 토스트로 구분한�
     "@/components/Loading": { LoadingDialog: "LoadingDialog" },
     "@/constants/messages": { TOAST_MESSAGES },
     "@/hooks/useItemSave": { EMPTY_ITEM_SAVE_VALUES: {} },
+    "@/lib/analytics": { trackEvent: () => {} },
     "@/hooks/useToast": { useToast: () => () => {} },
     "@/screens/save/components/ItemSavePage": { ItemSavePage: "ItemSavePage" },
     "@/screens/save/components/ProductPageReader": { ProductPageReader: "ProductPageReader" },
@@ -221,6 +222,27 @@ test("아이템명이 비면 바로 오류를 띄우고 저장을 막으며, 가
   await saveButton().props.onPress();
   assert.equal(saved.at(-1).price, "70000", "저장 값은 쉼표 없는 숫자다");
 
+  // 소장 해제 후 상세 재조회로 high가 복구되어도 열린 시트에서 가격만 바꿨으면 레벨을 덮지 않는다.
+  const wishLevelEdits = [];
+  const refreshed = {
+    initialValues: { ...saved.at(-1), wishLevel: "high" },
+    onSubmit: (values, hasEditedWishLevel) =>
+      wishLevelEdits.push([values.wishLevel, hasEditedWishLevel]),
+  };
+  const saveAfterRefetch = () =>
+    render(refreshed)
+      .find((node) => node.type === "Button" && node.props.children === "저장하기")
+      .props.onPress();
+  await saveAfterRefetch();
+  render(refreshed)
+    .find((node) => node.type === "WishLevelSelect")
+    .props.onSelect("low");
+  await saveAfterRefetch();
+  assert.deepEqual(wishLevelEdits, [
+    [null, false],
+    ["low", true],
+  ]);
+
   priceField().props.onChangeText("0");
   await saveButton().props.onPress();
   assert.equal(saved.at(-1).price, "0");
@@ -329,6 +351,7 @@ test("폴더 선택하기는 폴더 목록이 없으면 다시 불러오고, 그
       View: "View",
     },
     "react-native-safe-area-context": { useSafeAreaInsets: () => ({ bottom: 0 }) },
+    "@/lib/analytics": { trackEvent: () => {} },
     "@/api/products": { findProductIdByUrl: async () => null },
     "@/components/app-bar": { AppBar: "AppBar" },
     "@/components/app-bar/NotificationButton": { NotificationButton: "NotificationButton" },
@@ -465,6 +488,7 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
         };
       },
     },
+    "@/lib/analytics": { trackEvent: () => {} },
     "@/hooks/useToast": {
       useToast:
         () =>
@@ -482,6 +506,7 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
         cancelFromBack = enabled ? cancel : undefined;
       },
     },
+    "./domain/selection": load("../src/screens/all/domain/selection.ts", {}),
     "./mutations/useDeleteProducts": {
       useDeleteProducts: () => ({
         isPending: pendingDelete !== undefined,
@@ -822,6 +847,9 @@ test("폴더 일괄 추가는 없는 아이템만 조회해 반환하고 나머�
   const missing = [];
   const successes = [];
   const productNotFound = { message: "product_not_found" };
+  const serverError = { message: "boom" };
+  const toasts = [];
+  let closes = 0;
   const { AddItemsToFolderSheet } = load(
     "../src/screens/all/components/AddItemsToFolderSheet.tsx",
     {
@@ -837,6 +865,7 @@ test("폴더 일괄 추가는 없는 아이템만 조회해 반환하고 나머�
         addProductsToFolders: async (ids, folders) => {
           requests.push([ids, folders]);
           if (ids.includes("1")) throw productNotFound;
+          if (ids.includes("9")) throw serverError;
         },
         folderKeys: { all: ["folders"] },
       },
@@ -848,9 +877,13 @@ test("폴더 일괄 추가는 없는 아이템만 조회해 반환하고 나머�
         productKeys: { all: ["products"] },
       },
       "@/components/Button": { Button: "Button" },
-      "@/constants/messages": { TOAST_MESSAGES: {} },
+      "@/constants/messages": {
+        TOAST_MESSAGES: {},
+        selectFolderFailedMessage: (count) => `${count}개 아이템을 담지 못했습니다.`,
+      },
       "@/hooks/useCreateFolder": { useCreateFolder: () => ({}) },
       "@/hooks/useFolders": { useFolders: () => ({ data: [{ id: "3" }] }) },
+      "@/hooks/useToast": { useToast: () => (message, variant) => toasts.push([message, variant]) },
       "@/screens/folder/constants/folderMessages": { FOLDER_MESSAGES: {} },
       "@/screens/item-detail/components/FolderManageSheet": {
         FolderManageSheet: "FolderManageSheet",
@@ -863,6 +896,7 @@ test("폴더 일괄 추가는 없는 아이템만 조회해 반환하고 나머�
       productIds,
       onMissingProducts: (ids) => missing.push(Array.from(ids)),
       onSuccess: (count) => successes.push(count),
+      onClose: () => closes++,
     }).props;
   await assert.rejects(render(["1", "2"]).onComplete(["3"]), (error) => error === productNotFound);
   assert.deepEqual(missing, [["1"]]);
@@ -872,6 +906,13 @@ test("폴더 일괄 추가는 없는 아이템만 조회해 반환하고 나머�
     [["1", "2"], ["3"]],
     [["2"], ["3"]],
   ]);
+  assert.deepEqual(successes, [1]);
+  assert.deepEqual(toasts, []);
+
+  // MSG-ALL-009 그 밖의 실패는 시트를 닫고 담으려던 개수로 알린다.
+  await assert.rejects(render(["9", "2"]).onComplete(["3"]), (error) => error === serverError);
+  assert.deepEqual(toasts, [["2개 아이템을 담지 못했습니다.", "error"]]);
+  assert.equal(closes, 1);
   assert.deepEqual(successes, [1]);
 });
 
@@ -934,6 +975,7 @@ test("비회원 ALL은 개인 목록을 조회하지 않고 빈 상태를 보이
         return { isPending: true, isError: false };
       },
     },
+    "@/lib/analytics": { trackEvent: () => {} },
     "@/hooks/useToast": { useToast: () => () => {} },
     "@/screens/save/components/ItemLinkSheet": { ItemLinkSheet: "ItemLinkSheet" },
     "./components/AddItemsToFolderSheet": { AddItemsToFolderSheet: "AddItemsToFolderSheet" },
@@ -942,6 +984,7 @@ test("비회원 ALL은 개인 목록을 조회하지 않고 빈 상태를 보이
     "./components/SortLabel": { SortLabel: "SortLabel" },
     "./constants": { WISH_LEVEL_HINT: "hint" },
     "./hooks/useSelectionBack": { useSelectionBack: () => {} },
+    "./domain/selection": load("../src/screens/all/domain/selection.ts", {}),
     "./mutations/useDeleteProducts": { useDeleteProducts: () => ({}) },
   });
   const render = () => {

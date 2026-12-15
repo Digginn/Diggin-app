@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
-select plan(27);
+select plan(28);
 
 select ok(not has_table_privilege('anon', 'private.first_visit_guides', 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER'), 'Guests have no table privileges');
 select ok(not has_table_privilege('authenticated', 'private.first_visit_guides', 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER'), 'Members have no table privileges');
@@ -28,7 +28,8 @@ select lives_ok($$ select public.dismiss_first_visit_guide('15200000-0000-0000-0
 select is(public.get_first_visit_guides('15200000-0000-0000-0000-000000000001'), array['all'], 'Dismissing ALL leaves other guides unseen');
 select lives_ok($$ select public.dismiss_first_visit_guide('15200000-0000-0000-0000-000000000001', 'folder') $$, 'Dismiss FOLDER');
 select lives_ok($$ select public.dismiss_first_visit_guide('15200000-0000-0000-0000-000000000001', 'item-detail') $$, 'Dismiss detail');
-select is(public.get_first_visit_guides('15200000-0000-0000-0000-000000000001'), array['all', 'folder', 'item-detail'], 'Account reads all three records regardless of device');
+select lives_ok($$ select public.dismiss_first_visit_guide('15200000-0000-0000-0000-000000000001', 'folder-detail') $$, 'Dismiss folder detail');
+select is(public.get_first_visit_guides('15200000-0000-0000-0000-000000000001'), array['all', 'folder', 'folder-detail', 'item-detail'], 'Account reads all four records regardless of device');
 select lives_ok($$ select public.dismiss_first_visit_guide('15200000-0000-0000-0000-000000000001', 'all') $$, 'Duplicate dismissal is idempotent');
 select throws_ok($$ select public.get_first_visit_guides('15200000-0000-0000-0000-000000000002') $$, '42501', 'not_authorized', 'Cannot read another account');
 select throws_ok($$ select public.dismiss_first_visit_guide('15200000-0000-0000-0000-000000000002', 'all') $$, '42501', 'not_authorized', 'Cannot dismiss for another account');
@@ -38,7 +39,7 @@ select throws_ok($$ select * from private.first_visit_guides $$, '42501', null, 
 select throws_ok($$ insert into private.first_visit_guides (user_id, guide_kind) values ('15200000-0000-0000-0000-000000000001', 'all') $$, '42501', null, 'Direct table write denied');
 reset role;
 
-select is((select count(*) from private.first_visit_guides where user_id = '15200000-0000-0000-0000-000000000001'), 3::bigint, 'Duplicate dismissal did not create another row');
+select is((select count(*) from private.first_visit_guides where user_id = '15200000-0000-0000-0000-000000000001'), 4::bigint, 'Duplicate dismissal did not create another row');
 update public.profiles set status = 'suspended', suspended_at = now() where id = '15200000-0000-0000-0000-000000000001';
 set local role authenticated;
 select throws_ok($$ select public.get_first_visit_guides('15200000-0000-0000-0000-000000000001') $$, '42501', 'suspended', 'Suspended account cannot read');

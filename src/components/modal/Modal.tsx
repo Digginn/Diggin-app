@@ -26,6 +26,9 @@ export type ModalProps = {
   isFullScreen?: boolean;
   className?: string;
   contentClassName?: string;
+  insetClassName?: string;
+  cardClassName?: string;
+  isScrollable?: boolean;
   scrimOpacity?: number;
   backdropClassName?: string;
   toastMessage?: string;
@@ -44,6 +47,9 @@ export function Modal({
   isFullScreen = false,
   className,
   contentClassName,
+  insetClassName = "px-margin",
+  cardClassName = "max-w-[327px] rounded-field shadow-[0px_4px_20px_rgba(0,0,0,0.1)]",
+  isScrollable = false,
   scrimOpacity = 0.4,
   backdropClassName,
   toastMessage,
@@ -69,6 +75,7 @@ export function Modal({
     };
   }, [isKeyboardAvoiding]);
   const isAboveKeyboard = isKeyboardAvoiding && isKeyboardVisible;
+  const shouldScroll = isScrollable || (Platform.OS === "android" && isKeyboardAvoiding);
   useEffect(() => {
     if (!visible || !toastMessage) return;
     const timer = setTimeout(() => onToastDismiss?.(), 2000);
@@ -95,18 +102,16 @@ export function Modal({
         style={{ flex: 1 }}
       >
         <View
-          className={`flex-1 items-center px-margin ${isAboveKeyboard ? "justify-end" : "justify-center"}`}
+          className={`flex-1 items-center ${insetClassName} ${isAboveKeyboard ? "justify-end" : "justify-center"}`}
           style={isAboveKeyboard ? { paddingBottom: keyboardGap } : undefined}
         >
           {/* 카드 바깥을 누르면 키보드만 닫는다. 모달은 닫지 않는다. */}
           <Pressable accessible={false} className="absolute inset-0" onPress={Keyboard.dismiss} />
           <View
-            className={`w-full max-w-[327px] items-center rounded-field bg-gray-0 shadow-[0px_4px_20px_rgba(0,0,0,0.1)] ${className ?? "px-2.5 py-4"}`}
-            style={
-              Platform.OS === "android" && isKeyboardAvoiding ? { maxHeight: "100%" } : undefined
-            }
+            className={`w-full items-center bg-gray-0 ${cardClassName} ${className ?? "px-2.5 py-4"}`}
+            style={shouldScroll ? { maxHeight: "100%" } : undefined}
           >
-            {Platform.OS === "android" && isKeyboardAvoiding ? (
+            {shouldScroll ? (
               <ScrollView
                 className="w-full max-w-[295px]"
                 style={{ flexShrink: 1 }}

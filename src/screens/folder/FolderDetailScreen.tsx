@@ -1,6 +1,6 @@
 import { type ImageSource } from "expo-image";
 import { StatusBar } from "expo-status-bar";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   FlatList,
   type GestureResponderHandlers,
@@ -19,9 +19,12 @@ import SortIcon from "@/assets/images/folder/icon-sort.svg";
 import { AppBar, SearchBar } from "@/components/app-bar";
 import { Card } from "@/components/card";
 import { EmptyState } from "@/components/EmptyState";
+import { FirstVisitGuide } from "@/components/FirstVisitGuide";
 import { onVisibleItemsChanged } from "@/components/ProductImageFiller";
 import { REFRESH_TINT, RefreshArea } from "@/components/RefreshArea";
 import { WishLevel } from "@/components/WishLevel";
+import { useFirstVisitGuide } from "@/hooks/useFirstVisitGuide";
+import { useLinkDetectionPause } from "@/hooks/useLinkDetectionPause";
 import { SelectModeBar } from "@/screens/all/components/SelectModeBar";
 import type { WishLevelKey } from "@/types/wish-item";
 
@@ -118,6 +121,10 @@ export function FolderDetailScreen({
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const hasSearchResults = submittedQuery.length > 0;
+  // FLD-015 아이템이 있는 폴더에서만 첫 카드를 짚어 준다.
+  const guide = useFirstVisitGuide("folder-detail", items.length > 0);
+  useLinkDetectionPause(guide.isPending, true);
+  const firstCardRef = useRef<View>(null);
 
   // ALL 검색(ALL-004)처럼 입력을 멈추면 검색한다. 글자마다 요청하지 않도록 잠깐 기다린다.
   useEffect(() => {
@@ -273,8 +280,9 @@ export function FolderDetailScreen({
                   />
                 ) : undefined
               }
-              renderItem={({ item }) =>
-                item ? (
+              renderItem={({ item, index }) => {
+                if (!item) return <View className="flex-1" />;
+                const card = (
                   <Card
                     {...item}
                     hasOwnedDim={!isOwnedFolder}
@@ -295,15 +303,28 @@ export function FolderDetailScreen({
                         : undefined
                     }
                   />
+                );
+                // TUT-04가 첫 카드 위치를 재도록 감싼다.
+                return index === 0 ? (
+                  <View ref={firstCardRef} collapsable={false} className="flex-1">
+                    {card}
+                  </View>
                 ) : (
-                  <View className="flex-1" />
-                )
-              }
+                  card
+                );
+              }}
             />
           </RefreshArea>
         </>
       )}
       {footer}
+      {guide.isVisible && items.length > 0 && (
+        <FirstVisitGuide
+          kind="folder-detail"
+          targets={{ card: firstCardRef }}
+          onClose={guide.dismiss}
+        />
+      )}
       {isMenuOpen && (
         <FolderMenu
           placement="header"

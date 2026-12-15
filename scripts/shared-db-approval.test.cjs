@@ -11,6 +11,7 @@ const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 const guard = new AsyncFunction("github", "context", "core", script);
 const analyticsRecoveryBranch = "fix/257-analytics-consent-migration-recovery";
 const folderNameRecoveryBranch = "fix/263-folder-name-migration-recovery";
+const productMemoRecoveryBranch = "fix/276-product-memo-migration-recovery";
 
 test("지정된 사용자 승인 예외만 허용하고 다른 PR·직접 push의 승인 검사를 유지한다", async () => {
   for (const scenario of [
@@ -49,6 +50,14 @@ test("지정된 사용자 승인 예외만 허용하고 다른 PR·직접 push�
     { number: 268, head: folderNameRecoveryBranch, sha: "other-commit", allowed: false },
     { number: 268, head: folderNameRecoveryBranch, base: "main", allowed: false },
     { number: 269, head: folderNameRecoveryBranch, allowed: false },
+    { number: 284, head: productMemoRecoveryBranch, allowed: true },
+    { number: 284, head: "other-branch", allowed: false },
+    { number: 284, head: productMemoRecoveryBranch, owner: "other-owner", allowed: false },
+    { number: 284, head: productMemoRecoveryBranch, headRepo: "other-owner/Diggin-app", allowed: false },
+    { number: 284, head: productMemoRecoveryBranch, merged: false, allowed: false },
+    { number: 284, head: productMemoRecoveryBranch, sha: "other-commit", allowed: false },
+    { number: 284, head: productMemoRecoveryBranch, base: "main", allowed: false },
+    { number: 285, head: productMemoRecoveryBranch, allowed: false },
   ]) {
     const owner = scenario.owner ?? "Digginn";
     const failures = [];
@@ -59,7 +68,10 @@ test("지정된 사용자 승인 예외만 허용하고 다른 PR·직접 push�
         merged_at: scenario.merged === false ? null : "2026-10-22",
         merge_commit_sha: scenario.sha ?? "merge-commit",
         base: { ref: scenario.base ?? "develop", repo: { full_name: `${owner}/Diggin-app` } },
-        head: { ref: scenario.head ?? "chore/115-retool-registration-deploy" },
+        head: {
+          ref: scenario.head ?? "chore/115-retool-registration-deploy",
+          repo: { full_name: scenario.headRepo ?? `${owner}/Diggin-app` },
+        },
       }],
       graphql: async () => ({ repository: { pullRequest: { reviewDecision: scenario.decision ?? "REVIEW_REQUIRED" } } }),
     };
