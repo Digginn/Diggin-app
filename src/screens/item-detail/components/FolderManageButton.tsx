@@ -5,11 +5,24 @@ import { colors } from "@/theme/colors";
 
 type FolderManageButtonProps = {
   folderCount: number;
+  /** Figma MSG-PDT-017: 소장 중인 상품은 '소장 중'으로 막는다. 소장 해제는 위 바구니로 한다. */
+  isOwned?: boolean;
   onPress: () => void;
 };
 
-export function FolderManageButton({ folderCount, onPress }: FolderManageButtonProps) {
+export function FolderManageButton({
+  folderCount,
+  isOwned = false,
+  onPress,
+}: FolderManageButtonProps) {
   const isSaved = folderCount > 0;
+  if (isOwned) {
+    return (
+      <Button isDisabled accessibilityLabel="소장 중" onPress={onPress}>
+        소장 중
+      </Button>
+    );
+  }
 
   return (
     <Button

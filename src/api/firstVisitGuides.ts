@@ -1,6 +1,12 @@
 import { supabase } from "@/lib/supabase";
 
-export type FirstVisitGuideKind = "all" | "folder" | "folder-detail" | "item-detail";
+/** owned-tooltip은 상품 상세 나의 소장템 ? 툴팁을 닫은 기록이다(PDT-008). */
+export type FirstVisitGuideKind =
+  | "all"
+  | "folder"
+  | "folder-detail"
+  | "item-detail"
+  | "owned-tooltip";
 
 export async function fetchDismissedFirstVisitGuides(userId: string) {
   const { data, error } = await supabase.rpc("get_first_visit_guides", {

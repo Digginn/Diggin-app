@@ -22,7 +22,7 @@ type ItemEditSheetProps = {
   duplicate?: { onConfirm: () => void; onDismiss: () => void };
   onRequestClose: () => void;
   /** 저장 요청이면 Promise를 돌려준다. 끝날 때까지 다시 누르거나 닫을 수 없다. */
-  onSubmit: (values: ItemSaveValues) => void | Promise<unknown>;
+  onSubmit: (values: ItemSaveValues, hasEditedWishLevel: boolean) => void | Promise<unknown>;
   /** 이미 보낸 요청은 닫아도 저장되니, 저장 중에는 다시 누르기와 취소·끌어내리기를 모두 막는다. */
   isSubmitting?: boolean;
   /** 시트가 네이티브 모달이라 저장 실패는 시트 위 토스트로 알린다. */
@@ -47,6 +47,7 @@ export function ItemEditSheet({
   submitLabel,
 }: ItemEditSheetProps) {
   const [values, setValues] = useState(initialValues);
+  const [hasEditedWishLevel, setHasEditedWishLevel] = useState(false);
   const [overlay, setOverlay] = useState<ItemInfoOverlay>(null);
   const [isExitOpen, setExitOpen] = useState(false);
   // isSubmitting은 다시 그린 뒤에야 버튼을 막아, 그 사이 들어온 연타는 여기서 막는다.
@@ -62,7 +63,7 @@ export function ItemEditSheet({
     if (isSubmittingRef.current) return;
     isSubmittingRef.current = true;
     try {
-      await onSubmit(values);
+      await onSubmit(values, hasEditedWishLevel);
     } catch {
       // 실패는 부모가 errorMessage로 알린다.
     } finally {
@@ -141,7 +142,10 @@ export function ItemEditSheet({
           <View className="gap-4">
             <ItemInfoFields
               values={values}
-              onChange={setValues}
+              onChange={(next) => {
+                if (next.wishLevel !== values.wishLevel) setHasEditedWishLevel(true);
+                setValues(next);
+              }}
               overlay={overlay}
               onOverlayChange={setOverlay}
             />

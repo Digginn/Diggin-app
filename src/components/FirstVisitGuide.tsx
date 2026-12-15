@@ -10,12 +10,12 @@ import type { FirstVisitGuideKind } from "@/hooks/useFirstVisitGuide";
 import { useNativeModalVisible } from "@/hooks/useNativeModalVisible";
 import { colors } from "@/theme";
 
-type Target = "owned" | "fab" | "wish" | "vote" | "card";
+type Target = "owned" | "fab" | "wish" | "vote" | "card" | "basket";
+
+// ISS-161 닫기(X) 없이 안내가 1.5초 보인 뒤 화면 아무 곳이나 누르면 닫는다(안내 4종 공통).
+const CLOSE_AFTER_MS = 1500;
 type Bounds = { x: number; y: number; width: number; height: number };
 type GuideTargets = Partial<Record<Target, RefObject<View | null>>>;
-
-// TUT-01~04 안내를 읽을 시간을 준 뒤 화면 어디를 눌러도 닫는다.
-const DISMISS_DELAY_MS = 1500;
 
 function CoachPointer({
   left,
@@ -114,18 +114,16 @@ export function FirstVisitGuide({
     return () => cancelAnimationFrame(frame);
   }, []);
   const isNativeVisible = useNativeModalVisible(isReady);
+  const [canClose, setCanClose] = useState(false);
+  useEffect(() => {
+    if (!isNativeVisible) return;
+    const timer = setTimeout(() => setCanClose(true), CLOSE_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [isNativeVisible]);
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [viewport, setViewport] = useState({ width, height: height + insets.top + insets.bottom });
   const [bounds, setBounds] = useState<Partial<Record<Target, Bounds>>>({});
-  const [canDismiss, setCanDismiss] = useState(false);
-
-  // 다른 모달이 닫히길 기다리느라 늦게 뜰 수 있어, 실제로 뜬 뒤부터 잰다.
-  useEffect(() => {
-    if (!isNativeVisible) return;
-    const timer = setTimeout(() => setCanDismiss(true), DISMISS_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [isNativeVisible]);
 
   useEffect(() => {
     let isActive = true;
@@ -159,6 +157,7 @@ export function FirstVisitGuide({
   const wish = bounds.wish;
   const vote = bounds.vote;
   const card = bounds.card;
+  const basket = bounds.basket;
   const holes = Object.entries(bounds).map(([target, rect]) => {
     if (target === "vote") return { ...rect, radius: 0 };
     if (target === "card") {
@@ -169,6 +168,16 @@ export function FirstVisitGuide({
         width: rect.width + 8,
         height: rect.height + 12,
         radius: 12,
+      };
+    }
+    if (target === "basket") {
+      // TUT-03 바구니 아이콘을 둥글게 비춘다. ?는 비추지 않는다.
+      return {
+        x: rect.x - 8,
+        y: rect.y - 8,
+        width: rect.width + 16,
+        height: rect.height + 16,
+        radius: rect.width / 2 + 8,
       };
     }
     if (target === "wish") {
@@ -198,7 +207,9 @@ export function FirstVisitGuide({
       statusBarTranslucent
       navigationBarTranslucent
       animationType="none"
-      onRequestClose={onClose}
+      onRequestClose={() => {
+        if (canClose) onClose();
+      }}
     >
       <View
         className="flex-1"
@@ -344,20 +355,33 @@ export function FirstVisitGuide({
         )}
         {kind === "item-detail" && wish && (
           <>
-            <View
-              className="absolute right-4"
-              style={{ left: wish.x + wish.width + 62, top: wish.y + 4 }}
-            >
+            {/* TUT-03 수정안: 위시레벨 설명은 칩 위에 세로 포인터로 둔다(텍스트↔포인터 8). */}
+            <View className="absolute" style={{ left: wish.x + 7, top: wish.y - 190 }}>
               <CoachMark
                 title="위시레벨"
                 description={"구매 우선순위를 높음·중간·낮음으로\n나눠 기록할 수 있습니다."}
               />
             </View>
+            <CoachPointer length={113} left={wish.x + 35} top={wish.y - 119} />
+          </>
+        )}
+        {kind === "item-detail" && basket && (
+          <>
+            {/* PDT-012 나의 소장템 설명은 바구니 오른쪽에 가로 포인터로 둔다. */}
+            <View
+              className="absolute"
+              style={{ left: basket.x + basket.width + 64, top: basket.y - 61 }}
+            >
+              <CoachMark
+                title="나의 소장템"
+                description={"이미 구매한 아이템은\n나의 소장템에 따로 모아\n둘 수 있습니다."}
+              />
+            </View>
             <CoachPointer
-              length={38}
+              length={50}
               direction="left"
-              left={wish.x + wish.width + 16}
-              top={wish.y + 18}
+              left={basket.x + basket.width + 7}
+              top={basket.y + basket.height / 2 - 6}
             />
           </>
         )}
@@ -376,9 +400,11 @@ export function FirstVisitGuide({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="첫 진입 안내 닫기"
-          disabled={!canDismiss}
-          onPress={onClose}
+          accessibilityState={{ disabled: !canClose }}
           className="absolute inset-0"
+          onPress={() => {
+            if (canClose) onClose();
+          }}
         />
       </View>
     </Modal>
