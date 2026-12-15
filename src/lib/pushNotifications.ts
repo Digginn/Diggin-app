@@ -20,14 +20,14 @@ interface AndroidPermissionsModule extends TurboModule {
 }
 
 async function canPromptForNotifications(permission: Notifications.NotificationPermissionsStatus) {
-  if (!permission.canAskAgain) return false;
-  if (Platform.OS !== "android") return permission.status === "undetermined";
+  if (Platform.OS !== "android")
+    return permission.canAskAgain && permission.status === "undetermined";
   if (Platform.Version < 33) return false;
   if (permission.status === "undetermined") return true;
   if (permission.status !== "denied") return false;
 
-  // Expo는 Android 알림이 꺼져 있으면 첫 요청 전에도 denied를 반환한다.
-  // 이전 거부로 OS가 설명을 권장하는 경우 로그인 때 다시 묻지 않는다.
+  // Android 권한만 초기화하면 Expo의 영구 거부 기록(canAskAgain=false)이 남을 수 있다.
+  // 이전 거부 안내가 필요하면 묻지 않고, 실제 영구 거부 상태에서는 OS가 창을 표시하지 않는다.
   const permissions = TurboModuleRegistry.get<AndroidPermissionsModule>("PermissionsAndroid");
   if (!permissions) return false;
   return !(await permissions.shouldShowRequestPermissionRationale(

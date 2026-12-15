@@ -18,7 +18,7 @@ function loadPush({
   rpcGates = [],
 } = {}) {
   const calls = { requests: 0, tokens: 0, channels: 0, rpc: [], deleted: [], events: [] };
-  const state = { status };
+  const state = { status, requestResult };
   const compiled = ts.transpileModule(
     readFileSync(path.join(__dirname, "../src/lib/pushNotifications.ts"), "utf8"),
     { compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true } },
@@ -61,8 +61,8 @@ function loadPush({
           getPermissionsAsync: async () => ({ status: state.status, canAskAgain }),
           requestPermissionsAsync: async () => {
             calls.requests += 1;
-            state.status = requestResult;
-            return { status: requestResult };
+            state.status = state.requestResult;
+            return { status: state.status };
           },
           getExpoPushTokenAsync: async ({ projectId }) => {
             calls.tokens += 1;
@@ -142,10 +142,45 @@ test("Android 13 이상에서 첫 로그인과 권한 초기화 후 재로그인
   assert.equal(calls.rpc.length, 2);
 });
 
-test("Android 거부 이력, 재요청 불가, 앱 복귀, Android 12에서는 다시 묻지 않는다", async () => {
+test("Android 영구 거부 기록이 남아도 OS 권한 초기화 후 재로그인하면 허용할 수 있다", async () => {
+  const { push, calls, state } = loadPush({
+    os: "android",
+    status: "denied",
+    canAskAgain: false,
+    requestResult: "denied",
+  });
+  await push.registerDevicePush("user-a", true);
+  assert.equal(calls.tokens, 0);
+  const previousRequests = calls.requests;
+  // OS 권한만 초기화해 다음 요청에서 허용한다. Expo 조회 결과는 계속 denied/false다.
+  state.requestResult = "granted";
+  await push.registerDevicePush("user-a", false);
+  assert.equal(calls.requests, previousRequests);
+  await push.unregisterDevicePush();
+  push.finishDeviceSignOut();
+  await push.registerDevicePush("user-a", true);
+  assert.equal(calls.requests, previousRequests + 1);
+  assert.equal(calls.rpc.length, 1);
+});
+
+test("Android에서 OS가 영구 거부를 유지하면 로그인 중 추가 요청이나 등록을 하지 않는다", async () => {
+  const { push, calls } = loadPush({
+    os: "android",
+    status: "denied",
+    canAskAgain: false,
+    requestResult: "denied",
+  });
+  await push.registerDevicePush("user-a", true);
+  await push.registerDevicePush("user-a", false);
+  assert.equal(calls.requests, 1);
+  assert.equal(calls.tokens, 0);
+});
+
+test("이전 거부 안내 필요, 앱 복귀, Android 12, iOS 재요청 불가 상태에서는 묻지 않는다", async () => {
   for (const options of [
     { showRationale: true },
-    { canAskAgain: false },
+    { canAskAgain: false, showRationale: true },
+    { os: "ios", status: "undetermined", canAskAgain: false },
     { shouldAsk: false },
     { version: 32 },
   ]) {
