@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { getNetworkStateAsync } from "expo-network";
+import { useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 
 import { BottomSheet } from "@/components/BottomSheet";
@@ -23,14 +24,25 @@ export function ItemLinkSheet({
   const [url, setUrl] = useState("");
   const [isError, setError] = useState(false);
   const [toast, setToast] = useState<string>();
+  // 연결을 확인하는 사이 다시 눌러 같은 링크를 두 번 불러오지 않게 막는다.
+  const isCheckingRef = useRef(false);
 
-  function handleSubmit() {
+  async function handleSubmit() {
     // 입력 중에는 원문을 유지하고, 제목과 함께 붙여넣은 경우에만 제출 시 링크를 추출한다.
     const link = findItemLink(url);
     if (!link) {
       setError(true);
       // 시안 MSG-SAVE-004: 형식이 틀린 링크는 다른 링크를 넣으라고 안내한다.
       setToast(TOAST_MESSAGES.SAVE_005);
+      return;
+    }
+    if (isCheckingRef.current) return;
+    isCheckingRef.current = true;
+    const network = await getNetworkStateAsync().catch(() => null);
+    isCheckingRef.current = false;
+    // MSG-SYS-001: 연결이 없으면 페이지를 열지 않고 시트와 입력한 링크를 그대로 둔다(BUG-178).
+    if (network?.isConnected === false || network?.isInternetReachable === false) {
+      setToast(TOAST_MESSAGES.SYS_001);
       return;
     }
     onSubmit(link);

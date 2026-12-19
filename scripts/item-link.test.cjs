@@ -14,7 +14,7 @@ runInNewContext(
 );
 const { classifyItemLink, findItemLink, isItemLink } = loaded.exports;
 
-test("아이템 추가에서 한 글자씩 입력할 때 원문을 유지하고 제목과 함께 붙여넣어도 제출한다", () => {
+test("아이템 추가에서 한 글자씩 입력할 때 원문을 유지하고 제목과 함께 붙여넣어도 제출한다", async () => {
   const React = require("react");
   const state = [];
   let cursor = 0;
@@ -25,14 +25,17 @@ test("아이템 추가에서 한 글자씩 입력할 때 원문을 유지하고 
         if (!(index in state)) state[index] = initial;
         return [state[index], (next) => (state[index] = next)];
       },
+      useRef: (initial) => ({ current: initial }),
     },
+    "expo-network": { getNetworkStateAsync: async () => network },
     "react-native": { ScrollView: "ScrollView", Text: "Text", View: "View" },
     "@/components/BottomSheet": { BottomSheet: "BottomSheet" },
     "@/components/Button": { Button: "Button" },
     "@/components/Field": { TextField: "TextField", HelperText: "HelperText" },
-    "@/constants/messages": { TOAST_MESSAGES: {} },
+    "@/constants/messages": { TOAST_MESSAGES: { SYS_001: "연결 확인" } },
     "@/utils/itemLink": loaded.exports,
   };
+  let network = { isConnected: true, isInternetReachable: true };
   const sheet = { exports: {} };
   const code = readFileSync(
     path.join(__dirname, "../src/screens/save/components/ItemLinkSheet.tsx"),
@@ -50,6 +53,7 @@ test("아이템 추가에서 한 글자씩 입력할 때 원문을 유지하고 
     const controls = {};
     function visit(node) {
       if (!React.isValidElement(node)) return;
+      if (node.type === "BottomSheet") controls.toast = node.props.toastMessage;
       if (node.type === "TextField") controls.field = node.props;
       if (node.type === "Button" && node.props.children === "불러오기")
         controls.submit = node.props.onPress;
@@ -65,15 +69,23 @@ test("아이템 추가에서 한 글자씩 입력할 때 원문을 유지하고 
     field.onChangeText(next);
     assert.equal(render().field.value, next);
   }
-  render().submit();
+  await render().submit();
   render().field.onChangeText(`좋은 상품 (${link})`);
-  render().submit();
+  await render().submit();
   render().field.onChangeText(`${link},https://shop.example.com/other`);
-  render().submit();
+  await render().submit();
   render().field.onChangeText("https://shop,.example.com/item");
-  render().submit();
+  await render().submit();
   assert.deepEqual(submitted, [link, link, link]);
   assert.equal(render().field.isError, true);
+
+  // BUG-178 오프라인이면 불러오지 않고 입력한 링크를 남긴 채 MSG-SYS-001을 띄운다.
+  network = { isConnected: false, isInternetReachable: false };
+  render().field.onChangeText(link);
+  await render().submit();
+  assert.deepEqual(submitted, [link, link, link]);
+  assert.equal(render().field.value, link);
+  assert.equal(render().toast, "연결 확인");
 });
 
 test("유효한 포트는 그대로 두고 잘못된 호스트와 포트는 건너뛴다", () => {
