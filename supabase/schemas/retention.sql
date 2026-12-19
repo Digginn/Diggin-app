@@ -13,10 +13,33 @@ revoke all on table private.retention_holds from public, anon, authenticated, se
 create or replace function private.admin_set_retention_hold(actor uuid, actor_session uuid,
   hold_type text, hold_id bigint, is_held boolean)
 returns boolean language plpgsql security definer set search_path = '' as $$
+declare
+  report_ids bigint[];
 begin
   perform private.assert_moderator(actor, actor_session);
-  if hold_type is null or hold_type not in ('report', 'sanction') or hold_id is null or is_held is null then
+  if hold_type is null or hold_type not in ('report', 'report_group', 'sanction') or hold_id is null or is_held is null then
     raise exception 'invalid_retention_hold' using errcode = '22023';
+  end if;
+  -- 같은 콘텐츠의 신고를 ID 순서로 잠가 보관 유지와 해제를 직렬화한다.
+  if hold_type = 'report_group' then
+    report_ids := array(
+      select r.id from private.reports selected
+      join private.reports r on r.target_type = selected.target_type
+        and (r.post_id = selected.post_id or r.comment_id = selected.comment_id)
+      where selected.id = hold_id
+      order by r.id for update of r
+    );
+    if cardinality(report_ids) = 0 then
+      raise exception 'retention_target_not_found' using errcode = 'P0002';
+    end if;
+    if is_held then
+      insert into private.retention_holds(target_type, target_id, admin_id)
+        select 'report', id, actor from unnest(report_ids) as ids(id)
+        on conflict do nothing;
+    else
+      delete from private.retention_holds where target_type = 'report' and target_id = any(report_ids);
+    end if;
+    return is_held;
   end if;
   if (hold_type = 'report' and not exists (select 1 from private.reports where id = hold_id)) or
     (hold_type = 'sanction' and not exists (select 1 from private.user_sanctions where id = hold_id)) then

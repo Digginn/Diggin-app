@@ -63,6 +63,7 @@ function detail(status = "reviewing") {
     author_name: group.author,
     author: { id: group.author_id, status: "active", restricted_until: null },
     group_status: status,
+    is_held: false,
     report_count: 1,
     products: [],
     sanctions: [],
@@ -618,4 +619,75 @@ test("서버가 실패로 확정한 제재만 새 요청 ID로 복구한다", as
   await expect(page.getByRole("status").filter({ hasText: "조치가 적용되었습니다" })).toBeVisible();
   expect(mutations).toHaveLength(2);
   expect(mutations[0].request_id).not.toBe(mutations[1].request_id);
+});
+
+test("신고 보관은 상세 ID로 묶음 전체에 요청하고 취소·처리 중·실패·재조회를 구분한다", async ({
+  page,
+}) => {
+  await signedIn(page);
+  let held = false;
+  let fail = true;
+  const calls: Body[] = [];
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await setup(page, async (body, route) => {
+    if (body.resource === "report_detail") {
+      await reply(route, { ...detail("resolved"), is_held: held, report_count: 53 });
+      return true;
+    }
+    if (body.action !== "retention_hold") return false;
+    calls.push(body);
+    if (fail) {
+      await wait;
+      await reply(route, { error: "request_failed" }, 503);
+    } else {
+      held = body.held === true;
+      await reply(route, { held });
+    }
+    return true;
+  });
+  await page.goto(`/#/reports/${group.id}`);
+  const card = page.getByRole("region", { name: "기록 보관" });
+  const hold = card.getByRole("button", { name: "보관 유지하기" });
+  const confirm = page.getByRole("button", { name: "보관을 유지할게요" });
+  await hold.click();
+  await page.getByRole("button", { name: "취소할게요" }).click();
+  expect(calls).toHaveLength(0);
+  await hold.click();
+  await confirm.click();
+  await expect(card.getByRole("button", { name: "처리 중" })).toBeDisabled();
+  release();
+  await expect(page.locator(".admin-toast")).toContainText("처리하지 못했습니다");
+  await expect(card).toContainText("삭제 예정");
+  fail = false;
+  await hold.click();
+  await confirm.click();
+  await expect(card.getByRole("button", { name: "유지 해제하기" })).toBeVisible();
+  await page.reload();
+  await card.getByRole("button", { name: "유지 해제하기" }).click();
+  await page.getByRole("button", { name: "해제할게요" }).click();
+  await expect(hold).toBeEnabled();
+  expect(calls).toEqual(
+    [true, true, false].map((held) => ({
+      action: "retention_hold",
+      target_type: "report_group",
+      target_id: group.id,
+      held,
+    })),
+  );
+});
+
+test("이전 버전의 신고 상세 응답에 보관 정보가 없으면 변경을 막는다", async ({ page }) => {
+  await signedIn(page);
+  await setup(page, async (body, route) => {
+    if (body.resource !== "report_detail") return false;
+    await reply(route, { ...detail(), is_held: undefined });
+    return true;
+  });
+  await page.goto(`/#/reports/${group.id}`);
+  const card = page.getByRole("region", { name: "기록 보관" });
+  await expect(card).toContainText("확인 불가");
+  await expect(card.getByRole("button")).toBeDisabled();
 });

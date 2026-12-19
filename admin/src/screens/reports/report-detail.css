@@ -43,7 +43,7 @@
 }
 .detail-columns {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 440px;
+  grid-template-columns: minmax(0, 1fr) min(554px, calc(50% - 10px));
   gap: 24px;
   align-items: start;
 }
@@ -420,4 +420,18 @@
   .report-detail .admin-profile {
     margin-top: 12px;
   }
+}
+
+.detail-retention p {
+  margin: 4px 0 0;
+  color: var(--gray-500);
+  font: var(--caption-c2);
+}
+
+.detail-retention__state {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--gray-600);
+  font: var(--caption-c2);
 }
