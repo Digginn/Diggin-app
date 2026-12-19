@@ -202,7 +202,7 @@ function formHarness({
     "@/components/Field": { TextField: "TextField", HelperText: "HelperText" },
     "@/components/Loading": { Spinner: "Spinner" },
     "@/components/modal": { ActionModal: "ActionModal", LoginRequiredModal: "LoginRequiredModal" },
-    "@/components/WishLevelSelect": { WishLevelSelect: "WishLevelSelect" },
+    "@/components/ItemInfoFields": { ItemInfoFields: "ItemInfoFields" },
     "@/constants/messages": {
       TOAST_MESSAGES: {
         SAVE_011: "saved",
@@ -231,8 +231,16 @@ function formHarness({
     cursor = 0;
     return CommunitySaveForm({ postId: "post-1", item, onBack: () => returned++ });
   };
-  const field = (label) =>
-    nodes(render(), "TextField").find((node) => node.props.accessibilityLabel === label).props;
+  // 입력칸은 공용 ItemInfoFields가 그린다. 라벨로 같은 값을 바꿔 넣는다.
+  const keys = { 아이템명: "name", 브랜드: "brand", 가격: "price", 위시레벨: "wishLevel" };
+  const field = (label) => {
+    const info = nodes(render(), "ItemInfoFields")[0].props;
+    const key = keys[label];
+    return {
+      value: info.values[key],
+      onChangeText: (text) => info.onChange({ ...info.values, [key]: text }),
+    };
+  };
   const sheet = () => nodes(render(), "FolderManageSheet")[0].props;
   const open = () =>
     nodes(render(), "Button")
@@ -268,13 +276,13 @@ test("계정 변경으로 닫힌 상품 저장의 늦은 완료 이벤트를 보
   assert.equal(h.returned, 0);
 });
 
-test("수정 가능한 초안에서 이미지·원본 링크는 고정하고 폴더 취소와 Snapshot 재조회에도 편집을 유지한다", () => {
+test("Figma DGL-12처럼 이미지·링크 칸 없이 공용 입력을 쓰고 폴더 취소와 Snapshot 재조회에도 편집을 유지한다", () => {
   const h = formHarness();
   h.field("아이템명").onChangeText("내 상품");
   h.field("브랜드").onChangeText("내 브랜드");
-  assert.equal(h.field("아이템 링크").editable, false);
-  assert.equal(h.field("아이템 링크").onChangeText, undefined);
-  assert.equal(nodes(h.render(), "Image")[0].props.source, SNAPSHOT.imageUrl);
+  // BUG-195 이미지 영역과 아이템 링크 입력란은 Figma에 없다.
+  assert.equal(nodes(h.render(), "Image").length, 0);
+  assert.equal(nodes(h.render(), "TextField").length, 0);
   h.open();
   h.sheet().onBack();
   h.render({ ...SNAPSHOT, name: "새 조회 결과" });
@@ -283,18 +291,11 @@ test("수정 가능한 초안에서 이미지·원본 링크는 고정하고 폴
   assert.equal(h.calls.length, 0);
 });
 
-test("상품명 100자·브랜드 30자를 넘겨 붙여넣어도 수정한 초안을 유지해 저장한다", async () => {
+test("수정한 상품명·브랜드는 앞뒤 공백을 정리해 저장한다", async () => {
   const h = formHarness();
-  assert.equal(h.field("아이템명").maxLength, undefined);
-  assert.equal(h.field("브랜드").maxLength, undefined);
-  h.field("아이템명").onChangeText(`${"수".repeat(99)}👍🏻초과`);
-  h.field("브랜드").onChangeText(`${"정".repeat(29)}👨‍👩‍👧‍👦초과`);
-  assert.equal(h.field("아이템명").value, `${"수".repeat(99)}👍🏻`);
-  assert.equal(h.field("브랜드").value, `${"정".repeat(29)}👨‍👩‍👧‍👦`);
-  h.field("아이템명").onChangeText("수".repeat(101));
-  h.field("브랜드").onChangeText("정".repeat(31));
-  assert.equal(h.field("아이템명").value, "수".repeat(100));
-  assert.equal(h.field("브랜드").value, "정".repeat(30));
+  // 글자 수 상한(100·30자)은 공용 ItemInfoFields가 입력에서 막는다(item-save.test).
+  h.field("아이템명").onChangeText(` ${"수".repeat(100)} `);
+  h.field("브랜드").onChangeText(` ${"정".repeat(30)} `);
   h.open();
   await h.sheet().onComplete([]);
   assert.equal(h.calls[0].args.product_name, "수".repeat(100));
@@ -329,7 +330,7 @@ test("선택 폴더와 0원·수정 정보를 전달하고 소장템 선택 시 
     const h = formHarness();
     h.field("아이템명").onChangeText(" 가방 ");
     h.field("가격").onChangeText("0");
-    nodes(h.render(), "WishLevelSelect")[0].props.onSelect("high");
+    h.field("위시레벨").onChangeText("high");
     h.open();
     await h.sheet().onComplete(owned ? ["1", "2"] : ["2"]);
     const args = h.calls[0].args;
