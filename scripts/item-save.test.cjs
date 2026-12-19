@@ -358,7 +358,9 @@ test("폴더 선택하기는 폴더 목록이 없으면 다시 불러오고, 그
     "@/components/Button": { Button: "Button" },
     "@/components/modal": { ActionModal: "ActionModal" },
     "@/components/ToastText": { ToastText: "ToastText" },
-    "@/constants/messages": { TOAST_MESSAGES: { SYS_001: "연결 확인" } },
+    "@/constants/messages": {
+      TOAST_MESSAGES: { SYS_001: "연결 확인", SAVE_006: "아이템명을 입력해 주세요." },
+    },
     "@/hooks/useCreateFolder": { useCreateFolder: () => ({}) },
     "@/hooks/useFolders": {
       useFolders: () => ({ data: folders, refetch: async () => refetchResult }),
@@ -369,13 +371,14 @@ test("폴더 선택하기는 폴더 목록이 없으면 다시 불러오고, 그
     "@/screens/item-detail/components/ItemEditSheet": { ITEM_INFO_DESCRIPTION: {} },
     "@/components/ItemInfoFields": { ItemInfoFields: "ItemInfoFields" },
   });
+  let name = "아이템";
   const render = () => {
     cursor = 0;
     return nodes(
       ItemSavePage({
         visible: true,
         initialValues: {
-          name: "아이템",
+          name,
           brand: "",
           price: "",
           sourceUrl: "https://shop.com/p/1",
@@ -395,6 +398,26 @@ test("폴더 선택하기는 폴더 목록이 없으면 다시 불러오고, 그
     render()
       .find((node) => node.type === "Button" && node.props.children === "폴더 선택하기")
       .props.onPress();
+
+  // BUG-166 아이템명이 비어도 버튼은 켜져 있고, 누르면 시트 대신 MSG-SAVE-006을 띄운다.
+  name = " ";
+  folders = [{ id: "1", name: "바지" }];
+  const button = render().find(
+    (node) => node.type === "Button" && node.props.children === "폴더 선택하기",
+  );
+  assert.equal(button.props.isDisabled, false);
+  await openSheet();
+  const blank = render();
+  assert.equal(
+    blank.find((node) => node.type === "FolderManageSheet"),
+    undefined,
+  );
+  assert.equal(
+    blank.find((node) => node.type === "ToastText").props.message,
+    "아이템명을 입력해 주세요.",
+  );
+  state.length = 0;
+  name = "아이템";
 
   folders = undefined;
   refetchResult = { data: undefined };
