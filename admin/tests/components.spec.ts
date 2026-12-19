@@ -31,12 +31,12 @@ test("제재는 하나만 선택되며 같은 카드를 다시 누르면 해제�
   await expect(group.getByRole("button", { pressed: true })).toHaveCount(0);
 });
 
-test("숨기기와 복구하기가 왕복 전환된다", async ({ page }) => {
+test("숨기기와 공개하기가 왕복 전환된다", async ({ page }) => {
   const section = page.getByRole("region", { name: "VisibilityControl" });
   const first = section.locator(".visibility-control").first();
   await first.getByRole("button", { name: "숨기기" }).click();
   await expect(first).toContainText("숨김 처리됨");
-  await first.getByRole("button", { name: "복구하기" }).click();
+  await first.getByRole("button", { name: "공개하기" }).click();
   await expect(first).toContainText("공개 중");
 });
 

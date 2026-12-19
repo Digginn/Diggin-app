@@ -189,7 +189,7 @@ test("완료 후에도 콘텐츠 숨김·복구와 이력·새로고침을 확�
   await page.getByRole("button", { name: "숨기기", exact: true }).click();
   await expect(page.locator(".detail-visibility-chip")).toHaveText("숨김 처리됨");
   await expect(page.locator(".history-item")).toHaveCount(4);
-  await page.getByRole("button", { name: "복구하기", exact: true }).click();
+  await page.getByRole("button", { name: "공개하기", exact: true }).click();
   await expect(page.locator(".detail-visibility-chip")).toHaveText("공개 중");
   await expect(page.locator(".history-item")).toHaveCount(5);
   await page.getByRole("button", { name: "상세 새로고침", exact: true }).click();
@@ -328,7 +328,7 @@ for (const item of CLOSED_STATES) {
         .getByRole("region", { name: "처리 결과" })
         .locator(".detail-result-summary");
       const original = await summary.innerText();
-      await page.getByRole("button", { name: "복구하기", exact: true }).click();
+      await page.getByRole("button", { name: "공개하기", exact: true }).click();
       await expect(page.locator(".detail-visibility-chip")).toHaveText("공개 중");
       await expect(page.locator(".detail-content--hidden")).toHaveCount(0);
       await expect(page.locator(".history-item")).toHaveCount(item.history + 1);

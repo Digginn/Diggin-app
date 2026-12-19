@@ -115,7 +115,7 @@ test("상세 새로고침은 입력 초안·노출 상태·이력을 유지하�
   await expect(page.locator(".admin-toast--success")).toHaveText("콘텐츠를 숨겼어요.");
   await expect(page.locator(".history-item")).toHaveCount(history.length + 1);
   await page.getByRole("button", { name: "상세 새로고침", exact: true }).click();
-  await expect(page.getByRole("button", { name: "복구하기", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "공개하기", exact: true })).toBeVisible();
   await expect(page.locator(".history-item")).toHaveCount(history.length + 1);
 });
 
