@@ -1,9 +1,18 @@
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { cssInterop } from "nativewind";
-import { useEffect, useRef, useState } from "react";
-import { Linking, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  BackHandler,
+  Platform,
+  Linking,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { IconBack, IconKebab } from "@/assets/images/appbar";
@@ -30,6 +39,7 @@ import { trackEvent } from "@/lib/analytics";
 import { useDeleteProducts } from "@/screens/all/mutations/useDeleteProducts";
 import { FolderMenu } from "@/screens/folder/components/FolderMenu";
 import { itemSaveErrorMessage } from "@/screens/save/domain/itemSaveError";
+import { colors } from "@/theme";
 import type { WishItem, WishLevelCounts } from "@/types/wish-item";
 
 import { FolderManageButton } from "./components/FolderManageButton";
@@ -82,8 +92,23 @@ export function ItemDetailScreen() {
   const showToast = useToast();
   const wishGuideRef = useRef<View>(null);
   const voteGuideRef = useRef<View>(null);
-  const basketGuideRef = useRef<View>(null);
+  const ownedGuideRef = useRef<View>(null);
+  const ownedHelpGuideRef = useRef<View>(null);
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
+  // 공유·딥링크로 바로 열리면 돌아갈 화면이 없어 ALL로 보낸다.
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace("/(tabs)/all"));
+
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== "android") return;
+      const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+        if (router.canGoBack()) return false;
+        router.replace("/(tabs)/all");
+        return true;
+      });
+      return () => subscription.remove();
+    }, [router]),
+  );
   const product = useProduct(id);
   const memo = useProductMemo(id, product.isSuccess);
   const viewedId = product.isSuccess ? id : null;
@@ -207,11 +232,7 @@ export function ItemDetailScreen() {
   if (product.isError && !deleteProduct.isPending && !deleteProduct.isSuccess) {
     return (
       <View className="flex-1 bg-gray-0" style={{ paddingTop: insets.top }}>
-        <AppBar.IconButton
-          icon={IconBack}
-          accessibilityLabel="뒤로 가기"
-          onPress={() => router.back()}
-        />
+        <AppBar.IconButton icon={IconBack} accessibilityLabel="뒤로 가기" onPress={goBack} />
         <ErrorState message={STATE_MESSAGES.loadFailed} onRetry={() => void product.refetch()} />
       </View>
     );
@@ -258,7 +279,7 @@ export function ItemDetailScreen() {
             <AppBar.IconButton
               icon={IconBack}
               accessibilityLabel="뒤로 가기"
-              onPress={() => router.back()}
+              onPress={goBack}
               disabled={isHeaderDisabled}
               className={headerIconColor(isBackAreaDark)}
             />
@@ -274,10 +295,9 @@ export function ItemDetailScreen() {
               onPress={() => router.push({ pathname: "/items/memo", params: { productId: id } })}
               className="size-12 items-center justify-center"
             >
-              <View
-                className={`rounded ${isMemoAreaDark ? "bg-gray-0" : ""} ${isHeaderDisabled ? "opacity-40" : ""}`}
-              >
-                <MemoStatusIcon />
+              {/* REQ-024 어두운 배경에서는 Gray900 벡터만 흰색으로 바꾸고 체크 배지 색은 유지한다. */}
+              <View className={isHeaderDisabled ? "opacity-40" : ""}>
+                <MemoStatusIcon color={isMemoAreaDark ? colors.gray[0] : colors.gray[900]} />
               </View>
             </Pressable>
             <AppBar.IconButton
@@ -317,7 +337,8 @@ export function ItemDetailScreen() {
               hasHelp={ownedHelp.isVisible}
               isTooltipOpen={isOwnedTooltipOpen}
               isDisabled={setOwned.isPending || saveFolders.isPending || isOpeningFolder}
-              basketRef={basketGuideRef}
+              chipRef={ownedGuideRef}
+              helpRef={ownedHelpGuideRef}
               onToggle={toggleOwned}
               onOpenTooltip={() => setOwnedTooltipOpen(true)}
               onCloseTooltip={() => {
@@ -433,7 +454,7 @@ export function ItemDetailScreen() {
               onSuccess: () => {
                 setDeleteOpen(false);
                 showToast(TOAST_MESSAGES.ALL_007, "success");
-                router.back();
+                goBack();
               },
               onError: () => {
                 setDeleteOpen(false);
@@ -502,7 +523,12 @@ export function ItemDetailScreen() {
       {guide.isVisible && (
         <FirstVisitGuide
           kind="item-detail"
-          targets={{ wish: wishGuideRef, vote: voteGuideRef, basket: basketGuideRef }}
+          targets={{
+            wish: wishGuideRef,
+            vote: voteGuideRef,
+            basket: ownedGuideRef,
+            basketHelp: ownedHelpGuideRef,
+          }}
           onClose={guide.dismiss}
         />
       )}

@@ -28,7 +28,7 @@ export function FolderManageButton({
     <Button
       variant={isSaved ? "secondary" : "primary"}
       bgColor={isSaved ? colors.gray[0] : undefined}
-      className={`gap-1.5 ${isSaved ? "border border-gray-900" : ""}`}
+      className={`gap-1.5 ${isSaved ? "border-[1.5px] border-gray-900" : ""}`}
       accessibilityLabel={isSaved ? `폴더 관리, ${folderCount}개 폴더에 저장됨` : "폴더에 추가"}
       onPress={onPress}
     >
