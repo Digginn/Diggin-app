@@ -30,6 +30,7 @@ import { trackEvent } from "@/lib/analytics";
 import { useDeleteProducts } from "@/screens/all/mutations/useDeleteProducts";
 import { FolderMenu } from "@/screens/folder/components/FolderMenu";
 import { itemSaveErrorMessage } from "@/screens/save/domain/itemSaveError";
+import { colors } from "@/theme";
 import type { WishItem, WishLevelCounts } from "@/types/wish-item";
 
 import { FolderManageButton } from "./components/FolderManageButton";
@@ -275,7 +276,7 @@ export function ItemDetailScreen() {
             >
               {/* REQ-024 어두운 배경에서는 Gray900 벡터만 흰색으로 바꾸고 체크 배지 색은 유지한다. */}
               <View className={isHeaderDisabled ? "opacity-40" : ""}>
-                <MemoStatusIcon className={isMemoAreaDark ? "text-gray-0" : "text-gray-900"} />
+                <MemoStatusIcon color={isMemoAreaDark ? colors.gray[0] : colors.gray[900]} />
               </View>
             </Pressable>
             <AppBar.IconButton
