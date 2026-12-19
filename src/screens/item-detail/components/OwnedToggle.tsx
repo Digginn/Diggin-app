@@ -50,13 +50,25 @@ export function OwnedToggle({
   onCloseTooltip,
 }: OwnedToggleProps) {
   const isHelpVisible = !isOwned && hasHelp;
+  const basketOnly = !isOwned && !hasHelp;
+  const layout = isOwned ? OWN_LAYOUT : UNOWN_LAYOUT;
   return (
     // Figma ChipRow gap 8. 미소장(바구니만)은 48 터치 영역의 안쪽 여백이 같은 8을 만든다.
     <View className={`h-12 flex-row items-center ${isHelpVisible ? "ml-2" : ""}`}>
       {/* 바구니와 ?가 바탕 하나를 같이 써야 둘 사이에 이음선이 생기지 않는다(BUG-207). */}
-      {isHelpVisible ? (
-        <View className="absolute inset-x-0 top-[10px] h-7 rounded-full bg-gray-0" />
-      ) : null}
+      <Animated.View
+        pointerEvents="none"
+        layout={layout}
+        style={{
+          position: "absolute",
+          left: basketOnly ? 8 : 0,
+          right: basketOnly ? 8 : 0,
+          top: basketOnly ? 8 : 10,
+          height: basketOnly ? 32 : 28,
+          borderRadius: 999,
+          backgroundColor: colors.gray[0],
+        }}
+      />
       <Pressable
         accessibilityRole="switch"
         accessibilityLabel="나의 소장템"
@@ -69,11 +81,10 @@ export function OwnedToggle({
       >
         {/* 상태마다 같은 칩을 다시 그려야 넓어지고 좁아지는 움직임이 이어진다. */}
         <Animated.View
-          layout={isOwned ? OWN_LAYOUT : UNOWN_LAYOUT}
+          layout={layout}
           style={{
             borderRadius: 999,
             overflow: "hidden",
-            backgroundColor: isHelpVisible ? "transparent" : colors.gray[0],
           }}
         >
           <View
