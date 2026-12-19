@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 
 import {
   ACCOUNT_STATUS,
@@ -12,6 +12,7 @@ import { AdminBtn } from "../../components/AdminBtn";
 import { AdminIcon } from "../../components/AdminIcon";
 import { AdminSidebar } from "../../components/AdminSidebar";
 import { AdminToast } from "../../components/AdminToast";
+import { HoldConfirmDialog } from "../../components/HoldConfirmDialog";
 import { Pagination, QueryState } from "../../components/QueryState";
 import { useAdminQuery } from "../../hooks/useAdminQuery";
 import { adminRequest } from "../../lib/supabase";
@@ -178,6 +179,7 @@ export function LiveOperationsScreen({
         )}
       </main>
       <HoldConfirmDialog
+        recordType="제재"
         target={holdTarget}
         onCancel={() => setHoldTarget(null)}
         onConfirm={(row) => void setHold(row)}
@@ -287,67 +289,5 @@ function SanctionRow({
           : dateParts(row.created_at).short}
       </td>
     </tr>
-  );
-}
-
-function HoldConfirmDialog({
-  target,
-  onCancel,
-  onConfirm,
-}: {
-  target: SanctionRecord | null;
-  onCancel: () => void;
-  onConfirm: (row: SanctionRecord) => void;
-}) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  const descriptionId = useId();
-  // 닫히는 동안에도 문구가 바뀌지 않게 마지막 대상을 유지한다.
-  const [shown, setShown] = useState(target);
-  if (target && target !== shown) setShown(target);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (target && dialog && !dialog.open) dialog.showModal();
-    if (!target && dialog?.open) dialog.close();
-  }, [target]);
-
-  const isRelease = Boolean(shown?.is_held);
-  return (
-    <dialog
-      ref={dialogRef}
-      className="logout-dialog"
-      aria-labelledby={titleId}
-      aria-describedby={descriptionId}
-      onCancel={(event) => {
-        event.preventDefault();
-        onCancel();
-      }}
-    >
-      <div className="logout-dialog__head">
-        <span className="logout-dialog__icon">
-          <AdminIcon asset="dialog-shield" size={22} />
-        </span>
-        <h2 id={titleId}>
-          {isRelease ? "보관 유지를 해제하시겠습니까?" : "이 제재 기록을 보관 유지하시겠습니까?"}
-        </h2>
-        <p id={descriptionId}>
-          {isRelease
-            ? "보관 기간이 만료되면 기록이 자동으로 삭제됩니다."
-            : "보관 기간이 만료되어도 기록이 자동으로 삭제되지 않습니다."}
-        </p>
-      </div>
-      <div className="logout-dialog__actions">
-        <AdminBtn variant="secondary" autoFocus onClick={onCancel}>
-          취소할게요
-        </AdminBtn>
-        <AdminBtn
-          variant={isRelease ? "danger" : "primary"}
-          onClick={() => target && onConfirm(target)}
-        >
-          {isRelease ? "해제할게요" : "보관을 유지할게요"}
-        </AdminBtn>
-      </div>
-    </dialog>
   );
 }

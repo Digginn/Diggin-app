@@ -32,9 +32,9 @@ test("로컬의 실제 콘텐츠를 숨김·복구하고 신고 그룹을 검토
     .click();
   await page.getByRole("textbox", { name: "조치 사유", exact: true }).fill("로컬 실제 숨김 검증");
   await page.getByRole("button", { name: "숨기기", exact: true }).click();
-  await expect(page.getByRole("button", { name: "복구하기", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "공개하기", exact: true })).toBeVisible();
   await page.getByRole("textbox", { name: "조치 사유", exact: true }).fill("로컬 실제 복구 검증");
-  await page.getByRole("button", { name: "복구하기", exact: true }).click();
+  await page.getByRole("button", { name: "공개하기", exact: true }).click();
   await expect(page.getByRole("button", { name: "숨기기", exact: true })).toBeVisible();
   await page
     .getByRole("group", { name: "신고 상태 변경" })

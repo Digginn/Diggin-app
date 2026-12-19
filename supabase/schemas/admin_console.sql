@@ -38,6 +38,10 @@ begin
       'group_status',(select case when bool_or(r.status='received') then 'received' when bool_or(r.status='reviewing') then 'reviewing'
         when bool_or(r.status='resolved') then 'resolved' else 'rejected' end from private.reports r
         where r.target_type=selected_report.target_type and (r.post_id=selected_report.post_id or r.comment_id=selected_report.comment_id)),
+      'is_held',(select bool_and(h.target_id is not null) from private.reports r
+        left join private.retention_holds h on h.target_type='report' and h.target_id=r.id
+        where r.target_type=selected_report.target_type
+          and (r.post_id=selected_report.post_id or r.comment_id=selected_report.comment_id)),
       'report_count',(select count(*) from private.reports r where r.target_type=selected_report.target_type
         and (r.post_id=selected_report.post_id or r.comment_id=selected_report.comment_id)));
   end if;

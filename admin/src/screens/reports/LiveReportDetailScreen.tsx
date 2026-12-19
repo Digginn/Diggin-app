@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import {
   ACCOUNT_STATUS,
@@ -10,6 +10,7 @@ import {
 } from "../../api/moderation";
 import { ActionReasonField } from "../../components/ActionReasonField";
 import { AdminBtn } from "../../components/AdminBtn";
+import { AdminToast } from "../../components/AdminToast";
 import { AdminSidebar } from "../../components/AdminSidebar";
 import { REPORT_STATUS, StatusBadge, TypeBadge, type ReportStatus } from "../../components/Badges";
 import { HistoryItem } from "../../components/HistoryItem";
@@ -26,6 +27,7 @@ import {
   SANCTION_LABELS,
   type ReportAction,
 } from "./components/ReportActionDialog";
+import { ReportRetentionCard } from "./components/ReportRetentionCard";
 import "./report-detail.css";
 
 export function LiveReportDetailScreen({
@@ -41,6 +43,34 @@ export function LiveReportDetailScreen({
 }) {
   const query = useAdminQuery<ReportDetail>("report_detail", { report_id: reportId });
   const data = query.data;
+  const [holding, setHolding] = useState(false);
+  const [holdToast, setHoldToast] = useState<{ message: string; variant: "success" | "error" }>();
+  const dismissHoldToast = useCallback(() => setHoldToast(undefined), []);
+
+  async function changeHold(held: boolean) {
+    if (holding) return;
+    setHolding(true);
+    setHoldToast(undefined);
+    try {
+      const result = await adminRequest<{ held: boolean }>({
+        action: "retention_hold",
+        target_type: "report_group",
+        target_id: reportId,
+        held,
+      });
+      if (result.held !== held) throw new Error("invalid_hold_response");
+      setHoldToast({
+        message: held ? "보관 유지를 설정했습니다." : "보관 유지를 해제했습니다.",
+        variant: "success",
+      });
+      query.refresh();
+    } catch {
+      setHoldToast({ message: "보관 유지를 처리하지 못했습니다.", variant: "error" });
+    } finally {
+      setHolding(false);
+    }
+  }
+
   const [status, setStatus] = useState<ReportStatus>();
   const [sanction, setSanction] = useState<Sanction | null>(null);
   const [reason, setReason] = useState("");
@@ -140,6 +170,7 @@ export function LiveReportDetailScreen({
       (action.after_state.group_status ?? action.after_state.status) === data.group_status,
   );
   const canChange =
+    !holding &&
     data &&
     mutation.isReady &&
     (draft.status !== data.group_status || sanction !== null) &&
@@ -193,7 +224,7 @@ export function LiveReportDetailScreen({
               </div>
               <AdminBtn
                 variant="outline"
-                disabled={isApplying || isLoadingReports}
+                disabled={holding || isApplying || isLoadingReports}
                 onClick={() => {
                   setOlderReports([]);
                   pageCursor.current = undefined;
@@ -291,7 +322,7 @@ export function LiveReportDetailScreen({
                   {reports.length < data.report_count && (
                     <AdminBtn
                       variant="outline"
-                      disabled={isLoadingReports || isApplying}
+                      disabled={holding || isLoadingReports || isApplying}
                       onClick={() => void loadReports()}
                     >
                       {isLoadingReports ? "불러오는 중…" : "신고 내역 더 보기"}
@@ -324,7 +355,7 @@ export function LiveReportDetailScreen({
                         <dd>{closingAction?.reason ?? "보관 중인 처리 기록이 없습니다."}</dd>
                       </div>
                     </dl>
-                    <fieldset className="live-action-fields" disabled={isApplying}>
+                    <fieldset className="live-action-fields" disabled={holding || isApplying}>
                       <h3>콘텐츠 숨김·복구</h3>
                       <ActionReasonField
                         value={reason}
@@ -353,7 +384,7 @@ export function LiveReportDetailScreen({
                     <h2>신고 처리</h2>
                     <fieldset
                       className="live-action-fields"
-                      disabled={isApplying || hasPendingPlan}
+                      disabled={holding || isApplying || hasPendingPlan}
                     >
                       <div>
                         <h3>신고 상태</h3>
@@ -411,6 +442,12 @@ export function LiveReportDetailScreen({
                     </fieldset>
                   </form>
                 )}
+                <ReportRetentionCard
+                  isHeld={data.is_held}
+                  pending={holding}
+                  disabled={isApplying || hasPendingPlan || isLoadingReports}
+                  onChange={changeHold}
+                />
                 <section className="detail-card detail-history" aria-label="처리 이력">
                   <h2>처리 이력 {data.actions.length}건</h2>
                   {data.actions.length === 0 && (
@@ -453,6 +490,11 @@ export function LiveReportDetailScreen({
           </>
         )}
       </main>
+      {holdToast && (
+        <div className="detail-toast">
+          <AdminToast {...holdToast} isVisible onDismiss={dismissHoldToast} />
+        </div>
+      )}
     </div>
   );
 }

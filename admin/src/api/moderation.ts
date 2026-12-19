@@ -97,6 +97,7 @@ export type AuditAction = {
   after_state: Record<string, unknown>;
 };
 export type ReportDetail = {
+  is_held: boolean;
   report: IndividualReport;
   related_reports: IndividualReport[];
   group_status: ReportStatus;
