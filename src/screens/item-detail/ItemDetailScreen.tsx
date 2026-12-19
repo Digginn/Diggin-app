@@ -274,10 +274,9 @@ export function ItemDetailScreen() {
               onPress={() => router.push({ pathname: "/items/memo", params: { productId: id } })}
               className="size-12 items-center justify-center"
             >
-              <View
-                className={`rounded ${isMemoAreaDark ? "bg-gray-0" : ""} ${isHeaderDisabled ? "opacity-40" : ""}`}
-              >
-                <MemoStatusIcon />
+              {/* REQ-024 어두운 배경에서는 Gray900 벡터만 흰색으로 바꾸고 체크 배지 색은 유지한다. */}
+              <View className={isHeaderDisabled ? "opacity-40" : ""}>
+                <MemoStatusIcon className={isMemoAreaDark ? "text-gray-0" : "text-gray-900"} />
               </View>
             </Pressable>
             <AppBar.IconButton
