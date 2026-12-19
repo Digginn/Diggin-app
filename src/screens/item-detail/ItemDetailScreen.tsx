@@ -82,7 +82,8 @@ export function ItemDetailScreen() {
   const showToast = useToast();
   const wishGuideRef = useRef<View>(null);
   const voteGuideRef = useRef<View>(null);
-  const basketGuideRef = useRef<View>(null);
+  const ownedGuideRef = useRef<View>(null);
+  const ownedHelpGuideRef = useRef<View>(null);
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const product = useProduct(id);
   const memo = useProductMemo(id, product.isSuccess);
@@ -316,7 +317,8 @@ export function ItemDetailScreen() {
               hasHelp={ownedHelp.isVisible}
               isTooltipOpen={isOwnedTooltipOpen}
               isDisabled={setOwned.isPending || saveFolders.isPending || isOpeningFolder}
-              basketRef={basketGuideRef}
+              chipRef={ownedGuideRef}
+              helpRef={ownedHelpGuideRef}
               onToggle={toggleOwned}
               onOpenTooltip={() => setOwnedTooltipOpen(true)}
               onCloseTooltip={() => {
@@ -501,7 +503,12 @@ export function ItemDetailScreen() {
       {guide.isVisible && (
         <FirstVisitGuide
           kind="item-detail"
-          targets={{ wish: wishGuideRef, vote: voteGuideRef, basket: basketGuideRef }}
+          targets={{
+            wish: wishGuideRef,
+            vote: voteGuideRef,
+            basket: ownedGuideRef,
+            basketHelp: ownedHelpGuideRef,
+          }}
           onClose={guide.dismiss}
         />
       )}
