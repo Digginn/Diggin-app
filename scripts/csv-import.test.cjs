@@ -452,8 +452,8 @@ test("제외 목록은 필요한 행만 렌더링하고 X와 확인은 서로 �
   assert.equal(children.at(-1).props.onPress, onConfirm);
 });
 
-test("폴더 한도 배너에서 불러오기·닫기·뒤로가기·화면 이탈을 선택할 때만 대기를 종료한다", async () => {
-  for (const action of ["continue", "cancel", "back", "unmount"]) {
+test("폴더 한도 배너 X는 안내만 닫고, 불러오기·뒤로가기·화면 이탈을 선택할 때만 대기를 종료한다", async () => {
+  for (const action of ["continue", "close", "back", "unmount"]) {
     const ui = setup(async () => ({ canceled: false, assets: [{ name: "wishlist.csv" }] }));
     let writes = 0;
     let picks = 0;
@@ -480,22 +480,30 @@ test("폴더 한도 배너에서 불러오기·닫기·뒤로가기·화면 이�
     assert.equal(writes, 0);
     const continueButton = ui.find(
       notice,
-      (node) => node.type === "Button" && node.props.children === "데이터 이어서 불러오기",
+      (node) => node.type === "Button" && node.props.children === "남은 데이터 이어서 불러오기",
     );
     assert.equal(continueButton.props.isDisabled, false);
     // 확인 대기 중 파일 선택 콜백을 다시 실행해도 중복 작업이 생기지 않는다.
     await originalSelect();
     if (action === "continue") continueButton.props.onPress();
-    else if (action === "cancel")
+    else if (action === "close") {
+      // BUG-172 X는 배너만 닫고, 다시 고르지 않아도 버튼으로 바로 이어서 불러온다.
       ui.find(
         notice,
         (node) => node.props.accessibilityLabel === "폴더 한도 안내 닫기",
       ).props.onPress();
-    else if (action === "back") ui.find(notice, "AppBar").props.onBack();
+      const closed = ui.render(props);
+      assert.ok(!textContent(closed).includes("초과분은 ALL탭"));
+      assert.equal(writes, 0);
+      ui.find(
+        closed,
+        (node) => node.type === "Button" && node.props.children === "남은 데이터 이어서 불러오기",
+      ).props.onPress();
+    } else if (action === "back") ui.find(notice, "AppBar").props.onBack();
     else ui.unmount();
     await pending;
     assert.equal(picks, 1);
-    assert.equal(writes, action === "continue" ? 1 : 0);
+    assert.equal(writes, action === "continue" || action === "close" ? 1 : 0);
     assert.equal(ui.alerts.length, 0);
     if (action !== "unmount") {
       assert.ok(!textContent(ui.render(props)).includes("초과분은 ALL탭"));
