@@ -51,6 +51,12 @@ function setup(params = { id: "1" }, bottomInset = 0) {
   };
   const folderIdsQuery = { refetch: async () => ({ data: [] }) };
   let sheetOpens = 0;
+  const navigation = { canGoBack: true, calls: [] };
+  const router = {
+    canGoBack: () => navigation.canGoBack,
+    back: () => navigation.calls.push(["back"]),
+    replace: (href) => navigation.calls.push(["replace", href]),
+  };
   const mocks = {
     "react": {
       useEffect: (effect) => void effect(),
@@ -70,7 +76,7 @@ function setup(params = { id: "1" }, bottomInset = 0) {
     },
     "expo-image": { Image: "Image" },
     "expo-linear-gradient": { LinearGradient: "LinearGradient" },
-    "expo-router": { useLocalSearchParams: () => params, useRouter: () => ({}) },
+    "expo-router": { useLocalSearchParams: () => params, useRouter: () => router },
     "react-native-safe-area-context": {
       useSafeAreaInsets: () => ({ top: 59, bottom: bottomInset }),
     },
@@ -154,6 +160,7 @@ function setup(params = { id: "1" }, bottomInset = 0) {
     return ItemDetailScreen();
   };
   return {
+    navigation,
     ItemDetailScreen: render,
     IconButton,
     state,
@@ -374,4 +381,18 @@ test("소장 후 상품을 다시 불러오지 못해도 바구니는 바뀐 소
   assert.equal(cached.values.wishLevel, null);
   assert.deepEqual(requests, [["7", true]]);
   unsubscribe();
+});
+
+test("공유·딥링크로 바로 연 상세에서 뒤로 가면 ALL로 이동하고, 이전 화면이 있으면 그대로 돌아간다", () => {
+  const { ItemDetailScreen, navigation } = setup({ id: "7", from: "already_saved" });
+  const back = () =>
+    nodes(ItemDetailScreen())
+      .find((node) => node.props?.accessibilityLabel === "뒤로 가기")
+      .props.onPress();
+  navigation.canGoBack = false;
+  back();
+  assert.deepEqual(navigation.calls.at(-1), ["replace", "/(tabs)/all"]);
+  navigation.canGoBack = true;
+  back();
+  assert.deepEqual(navigation.calls.at(-1), ["back"]);
 });

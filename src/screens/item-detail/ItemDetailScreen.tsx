@@ -85,6 +85,8 @@ export function ItemDetailScreen() {
   const ownedGuideRef = useRef<View>(null);
   const ownedHelpGuideRef = useRef<View>(null);
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
+  // 공유·딥링크로 바로 열리면 돌아갈 화면이 없어 ALL로 보낸다.
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace("/(tabs)/all"));
   const product = useProduct(id);
   const memo = useProductMemo(id, product.isSuccess);
   const viewedId = product.isSuccess ? id : null;
@@ -208,11 +210,7 @@ export function ItemDetailScreen() {
   if (product.isError && !deleteProduct.isPending && !deleteProduct.isSuccess) {
     return (
       <View className="flex-1 bg-gray-0" style={{ paddingTop: insets.top }}>
-        <AppBar.IconButton
-          icon={IconBack}
-          accessibilityLabel="뒤로 가기"
-          onPress={() => router.back()}
-        />
+        <AppBar.IconButton icon={IconBack} accessibilityLabel="뒤로 가기" onPress={goBack} />
         <ErrorState message={STATE_MESSAGES.loadFailed} onRetry={() => void product.refetch()} />
       </View>
     );
@@ -259,7 +257,7 @@ export function ItemDetailScreen() {
             <AppBar.IconButton
               icon={IconBack}
               accessibilityLabel="뒤로 가기"
-              onPress={() => router.back()}
+              onPress={goBack}
               disabled={isHeaderDisabled}
               className={headerIconColor(isBackAreaDark)}
             />
@@ -434,7 +432,7 @@ export function ItemDetailScreen() {
               onSuccess: () => {
                 setDeleteOpen(false);
                 showToast(TOAST_MESSAGES.ALL_007, "success");
-                router.back();
+                goBack();
               },
               onError: () => {
                 setDeleteOpen(false);
