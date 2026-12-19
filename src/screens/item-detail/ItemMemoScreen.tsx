@@ -354,7 +354,7 @@ function MemoEditor({
         visible={isExitOpen}
         type="2Btn"
         title="나가시겠습니까?"
-        description="지금 나가면 작성 중인 내용은 저장되지 않고 모두 사라집니다."
+        description={"지금 나가면 작성 중인 내용은\n저장되지 않고 모두 사라집니다."}
         secondaryAction={{
           label: "나가기",
           onPress: () => {
