@@ -59,6 +59,7 @@ function setup(params = { id: "1" }, bottomInset = 0) {
   };
   const mocks = {
     "react": {
+      useCallback: (callback) => callback,
       useEffect: (effect) => void effect(),
       useRef: (initial) => {
         const index = refCursor++;
@@ -68,6 +69,14 @@ function setup(params = { id: "1" }, bottomInset = 0) {
       useState: (initial) => [initial, () => {}],
     },
     "react-native": {
+      Platform: { OS: "android" },
+      BackHandler: {
+        addEventListener(event, callback) {
+          assert.equal(event, "hardwareBackPress");
+          navigation.systemBack = callback;
+          return { remove: () => delete navigation.systemBack };
+        },
+      },
       View: "View",
       Text: "Text",
       ScrollView: "ScrollView",
@@ -76,7 +85,13 @@ function setup(params = { id: "1" }, bottomInset = 0) {
     },
     "expo-image": { Image: "Image" },
     "expo-linear-gradient": { LinearGradient: "LinearGradient" },
-    "expo-router": { useLocalSearchParams: () => params, useRouter: () => router },
+    "expo-router": {
+      useLocalSearchParams: () => params,
+      useRouter: () => router,
+      useFocusEffect: (effect) => {
+        navigation.blur = effect();
+      },
+    },
     "react-native-safe-area-context": {
       useSafeAreaInsets: () => ({ top: 59, bottom: bottomInset }),
     },
@@ -402,4 +417,17 @@ test("공유·딥링크로 바로 연 상세에서 뒤로 가면 ALL로 이동�
   navigation.canGoBack = true;
   back();
   assert.deepEqual(navigation.calls.at(-1), ["back"]);
+});
+
+test("Android 시스템 뒤로가기는 상세에 이전 화면이 없을 때만 ALL로 이동한다", () => {
+  const { ItemDetailScreen, navigation } = setup({ id: "7" });
+  navigation.canGoBack = false;
+  ItemDetailScreen();
+  assert.equal(navigation.systemBack(), true);
+  assert.deepEqual(navigation.calls, [["replace", "/(tabs)/all"]]);
+  navigation.canGoBack = true;
+  assert.equal(navigation.systemBack(), false);
+  assert.equal(navigation.calls.length, 1);
+  navigation.blur();
+  assert.equal(navigation.systemBack, undefined);
 });

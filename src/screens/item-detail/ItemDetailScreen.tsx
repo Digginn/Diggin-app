@@ -1,9 +1,18 @@
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { cssInterop } from "nativewind";
-import { useEffect, useRef, useState } from "react";
-import { Linking, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  BackHandler,
+  Platform,
+  Linking,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { IconBack, IconKebab } from "@/assets/images/appbar";
@@ -88,6 +97,18 @@ export function ItemDetailScreen() {
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   // 공유·딥링크로 바로 열리면 돌아갈 화면이 없어 ALL로 보낸다.
   const goBack = () => (router.canGoBack() ? router.back() : router.replace("/(tabs)/all"));
+
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== "android") return;
+      const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+        if (router.canGoBack()) return false;
+        router.replace("/(tabs)/all");
+        return true;
+      });
+      return () => subscription.remove();
+    }, [router]),
+  );
   const product = useProduct(id);
   const memo = useProductMemo(id, product.isSuccess);
   const viewedId = product.isSuccess ? id : null;
