@@ -214,7 +214,8 @@ export function FolderDetailScreen({
         // BUG-194 폴더명이 길어 제목이 여러 줄(한 줄 48)이 되어도 아이콘은 같은 높이에 둔다.
         <View
           className="flex-1"
-          style={{ paddingBottom: Math.max(0, (titleBarHeight ?? 48) - 48) }}
+          // 검색 중에는 제목 대신 높이가 고정된 검색창이라 늘어난 높이를 빼지 않는다.
+          style={{ paddingBottom: isSearching ? 0 : Math.max(0, (titleBarHeight ?? 48) - 48) }}
         >
           <EmptyState message={`아직 ${folderName} 폴더에\n저장된 아이템이 없습니다.`} />
         </View>
