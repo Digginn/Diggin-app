@@ -9,6 +9,7 @@ import { CardCarousel, SwipeCarousel } from "@/components/carousel";
 import { baseFrame } from "@/theme";
 
 import { OnboardingIllustration } from "./components/OnboardingIllustration";
+import { completeOnboarding } from "./hooks/useOnboardingCompleted";
 
 const AUTO_ADVANCE_DELAYS_MS = [3000, 3000, 3000] as const;
 
@@ -72,7 +73,14 @@ export function OnboardingScreen() {
         </View>
         {activeIndex === PAGES.length - 1 && (
           <View className="w-[295px] pt-9">
-            <Button onPress={() => router.replace("/login")}>시작하기</Button>
+            <Button
+              onPress={() => {
+                completeOnboarding();
+                router.replace("/login");
+              }}
+            >
+              시작하기
+            </Button>
           </View>
         )}
       </ScrollView>

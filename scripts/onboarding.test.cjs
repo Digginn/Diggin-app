@@ -510,6 +510,7 @@ test("카드 문구·이미지를 사용처에서 받고, 페이지 버튼의 �
 test("마지막 온보딩 장에만 시작하기 버튼을 표시하고 로그인으로 이동한다", () => {
   let activeIndex = 0;
   const routes = [];
+  let completions = 0;
   const source = readFileSync(
     path.join(__dirname, "../src/screens/onboarding/OnboardingScreen.tsx"),
     "utf8",
@@ -542,6 +543,8 @@ test("마지막 온보딩 장에만 시작하기 버튼을 표시하고 로그�
       if (name === "./components/OnboardingIllustration")
         return { OnboardingIllustration: "OnboardingIllustration" };
       if (name === "@/lib/loginIntent") return loginIntent;
+      if (name === "./hooks/useOnboardingCompleted")
+        return { completeOnboarding: () => completions++ };
       return require(name);
     },
   });
@@ -599,6 +602,72 @@ test("마지막 온보딩 장에만 시작하기 버튼을 표시하고 로그�
   assert.equal(button.props.children, "시작하기");
   button.props.onPress();
   assert.equal(routes.at(-1), "/login");
+  assert.equal(completions, 1, "시작하기를 누르면 이 기기에서 캐러셀을 마친 것으로 남긴다");
+});
+
+test("캐러셀을 마친 기기는 로그아웃 상태여도 온보딩 대신 로그인으로 보낸다(BUG-171)", async () => {
+  const storage = new Map();
+  const hooks = { states: [], cursor: 0, effects: [] };
+  const react = {
+    useState: (initial) => {
+      const index = hooks.cursor++;
+      if (!(index in hooks.states)) hooks.states[index] = initial;
+      return [hooks.states[index], (next) => (hooks.states[index] = next)];
+    },
+    useEffect: (effect) => hooks.effects.push(effect),
+  };
+  const loadModule = (file, mocks) => {
+    const module = { exports: {} };
+    runInNewContext(
+      ts.transpileModule(readFileSync(path.join(__dirname, file), "utf8"), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+      }).outputText,
+      { module, exports: module.exports, require: (name) => mocks[name] ?? require(name) },
+    );
+    return module.exports;
+  };
+  const completion = () =>
+    loadModule("../src/screens/onboarding/hooks/useOnboardingCompleted.ts", {
+      "react": react,
+      "@react-native-async-storage/async-storage": {
+        getItem: async (key) => storage.get(key) ?? null,
+        setItem: async (key, value) => void storage.set(key, value),
+      },
+    });
+  const route = (hook) =>
+    loadModule("../src/app/index.tsx", {
+      "react": react,
+      "expo-router": { Redirect: "Redirect" },
+      "@/contexts/AuthContext": { useAuth: () => ({ session: null }) },
+      "@/screens/onboarding/hooks/useOnboardingCompleted": hook,
+      "@/screens/onboarding/OnboardingScreen": { OnboardingScreen: "OnboardingScreen" },
+    }).default;
+  const render = async (hook) => {
+    hooks.cursor = 0;
+    hooks.effects = [];
+    const first = route(hook)();
+    for (const effect of hooks.effects) effect();
+    await new Promise((resolve) => setImmediate(resolve));
+    hooks.cursor = 0;
+    return [first, route(hook)()];
+  };
+
+  // 처음 실행한 기기는 읽는 동안 아무것도 그리지 않고 캐러셀을 보여 준다.
+  let hook = completion();
+  const [loading, fresh] = await render(hook);
+  assert.equal(loading, null);
+  assert.equal(fresh.type, "OnboardingScreen");
+
+  hook.completeOnboarding();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(storage.get("onboarding-completed"), "true");
+
+  // 앱을 다시 실행해 로그아웃 상태로 시작해도 저장된 기록으로 로그인 화면에 간다.
+  hooks.states = [];
+  hook = completion();
+  const [, returning] = await render(hook);
+  assert.equal(returning.type, "Redirect");
+  assert.equal(returning.props.href, "/login");
 });
 
 test("둘러보기 안내와 가입 완료 화면은 같은 아트워크를 쓰고 각 버튼이 올바르게 이동한다", () => {
