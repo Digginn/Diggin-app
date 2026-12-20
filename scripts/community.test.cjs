@@ -1498,3 +1498,37 @@ test("DIGGLE 새로고침 표시는 당긴 탭에만 나오고, 이전 탭의 �
   await flush();
   assert.equal(control().props.refreshing, false);
 });
+
+test("오프라인에서 연결이 돌아오면 상단 공지도 다시 불러온다(BUG-180)", () => {
+  const state = screenMocks({ feed: { isError: true, data: { pages: [[]] } } });
+  const refs = [];
+  let refCursor = 0;
+  const invalidations = [];
+  let network = { isConnected: false, isInternetReachable: false };
+  state.mocks.react = {
+    ...state.mocks.react,
+    useEffect: (effect) => void effect(),
+    useRef: (initial) => {
+      const index = refCursor++;
+      if (!(index in refs)) refs[index] = { current: initial };
+      return refs[index];
+    },
+  };
+  state.mocks["expo-network"].useNetworkState = () => network;
+  state.mocks["@tanstack/react-query"] = {
+    useQueryClient: () => ({ invalidateQueries: (input) => invalidations.push(input.queryKey) }),
+  };
+  const { DiggleScreen } = load("src/screens/diggle/DiggleScreen.tsx", state.mocks);
+  const render = () => {
+    refCursor = 0;
+    DiggleScreen();
+  };
+  render();
+  render();
+  assert.equal(invalidations.length, 0, "오프라인 동안에는 다시 부르지 않는다");
+  network = { isConnected: true, isInternetReachable: true };
+  render();
+  assert.equal(JSON.stringify(invalidations), JSON.stringify([["community", "featured-notice"]]));
+  render();
+  assert.equal(invalidations.length, 1, "연결된 뒤 다시 그려도 한 번만 부른다");
+});

@@ -52,6 +52,13 @@ export function DiggleScreen() {
   const posts = feed.data?.pages.flat() ?? [];
   const isOpeningWriter = useRef(false);
   const isFeedLoaded = !isCheckingConnection && !isOffline && feed.isSuccess;
+  // 오프라인에서 실패한 공지는 다시 불러오지 않아, 연결이 돌아오면 피드와 함께 다시 불러온다(BUG-180).
+  const wasOffline = useRef(isOffline);
+  useEffect(() => {
+    if (wasOffline.current && !isOffline)
+      void queryClient.invalidateQueries({ queryKey: [...communityKeys.all, "featured-notice"] });
+    wasOffline.current = isOffline;
+  }, [isOffline, queryClient]);
   const navigation = useNavigation();
   const isReturning = useRef(false);
   const isViewPending = useRef(false);
