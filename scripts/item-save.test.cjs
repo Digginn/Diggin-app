@@ -939,7 +939,7 @@ test("폴더 일괄 추가는 없는 아이템만 조회해 반환하고 나머�
   assert.deepEqual(successes, [1]);
 });
 
-test("비회원 ALL은 개인 목록을 조회하지 않고 빈 상태를 보이며, 아이템 추가는 로그인 후 이어 연다", () => {
+test("비회원 ALL은 개인 목록을 조회하지 않고 빈 상태를 보이며 아이템 추가 FAB를 두지 않는다", () => {
   const state = [];
   let cursor = 0;
   const enabled = [];
@@ -1019,14 +1019,9 @@ test("비회원 ALL은 개인 목록을 조회하지 않고 빈 상태를 보이
   assert.equal(tree.find((node) => node.type === "EmptyState").props.message, "빈 ALL");
   assert.ok(!tree.some((node) => node.type === "ErrorState"));
 
-  tree.find((node) => node.props.accessibilityLabel === "아이템 추가").props.onPress();
-  const sheet = () => render().find((node) => node.type === "ItemLinkSheet");
-  const modal = () => render().find((node) => node.type === "LoginRequiredModal");
-  assert.equal(sheet().props.visible, false, "비회원은 링크 시트를 열지 않는다");
-  assert.equal(modal().props.visible, true);
-  modal().props.onLogin();
-  assert.deepEqual(routes, ["/login"]);
-  assert.equal(modal().props.visible, false);
-  loginIntent.takeLoginIntent()();
-  assert.equal(sheet().props.visible, true, "로그인하면 아이템 추가를 이어 연다");
+  // BUG-168 비회원은 저장할 계정이 없어 Figma ALL-03 Empty처럼 아이템 추가 FAB를 두지 않는다.
+  assert.equal(
+    tree.find((node) => node.props.accessibilityLabel === "아이템 추가"),
+    undefined,
+  );
 });

@@ -303,8 +303,9 @@ export function AllScreen() {
       />
 
       {/* FOLDER 탭처럼 오류 화면에서는 FAB를 숨겨 오프라인에서 저장을 시작하지 못하게 한다(BUG-116).
-          첫 조회 중에도 숨겨 오류 화면이 뜨기 전 재시도 동안 보이지 않게 하고, TUT-01 시안에는 FAB가 없어 안내 중에도 숨긴다. */}
-      {!isSelectMode && !isError && !isLoading && !guide.isVisible ? (
+          첫 조회 중에도 숨겨 오류 화면이 뜨기 전 재시도 동안 보이지 않게 하고, TUT-01 시안에는 FAB가 없어 안내 중에도 숨긴다.
+          비로그인은 저장할 계정이 없어 Figma ALL-03 Empty처럼 FAB를 두지 않는다(BUG-168). */}
+      {!isGuest && !isSelectMode && !isError && !isLoading && !guide.isVisible ? (
         <View
           pointerEvents="box-none"
           className="absolute -bottom-[49px] -right-[49px] z-20 size-[200px]"
