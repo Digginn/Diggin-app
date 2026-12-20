@@ -234,11 +234,13 @@ for (const os of ["android", "ios"]) {
           Text: "Text",
           Pressable: "Pressable",
           Platform: { OS: os },
+          StyleSheet: { absoluteFill: {} },
           useWindowDimensions: () => ({ width: 375, height: 762 }),
         },
         "react-native-safe-area-context": { useSafeAreaInsets: () => ({ top: 50, bottom: 0 }) },
         "@/hooks/useNativeModalVisible": { useNativeModalVisible: (visible) => visible },
         "expo-image": { Image: "Image" },
+        "expo-status-bar": { StatusBar: "StatusBar" },
         "react-native-svg": {
           __esModule: true,
           default: "Svg",
@@ -261,6 +263,9 @@ for (const os of ["android", "ios"]) {
       targets: {
         wish: { current: { measureInWindow: (callback) => callback(17, 410, 84, 48) } },
         vote: { current: { measureInWindow: (callback) => callback(0, 620, 375, 42) } },
+        // Figma TUT-03: 칩 왼쪽 112·위 470(높이 28), ? 아이콘 148·474(20×20).
+        basket: { current: { measureInWindow: (callback) => callback(112, 470, 36, 28) } },
+        basketHelp: { current: { measureInWindow: (callback) => callback(148, 474, 20, 20) } },
       },
     };
     const render = () => {
@@ -280,25 +285,47 @@ for (const os of ["android", "ios"]) {
             ...(node.type === type ? [node] : []),
             ...React.Children.toArray(node.props.children).flatMap((child) => find(child, type)),
           ];
+    const findByName = (node, name) =>
+      !React.isValidElement(node)
+        ? []
+        : [
+            ...(node.type.name === name ? [node] : []),
+            ...React.Children.toArray(node.props.children).flatMap((child) =>
+              findByName(child, name),
+            ),
+          ];
     const holes = find(tree, "Rect").filter((node) => node.props.fill === "black");
     assert.equal(holes[0].props.y, 416);
     assert.equal(holes[0].props.height, 36);
     assert.equal(holes[1].props.y, 620);
     assert.equal(holes[1].props.width, 375);
     assert.equal(holes[1].props.height, 42);
-    assert.equal(find(tree, "Svg")[0].props.height, 812);
+    // BUG-212 구멍은 Figma처럼 지름 40, 칩 왼쪽보다 4 바깥에서 시작한다. ?는 비추지 않는다.
+    assert.equal(holes.length, 3);
+    assert.deepEqual(
+      [holes[2].props.x, holes[2].props.y, holes[2].props.width, holes[2].props.rx],
+      [108, 464, 40, 20],
+    );
+    // BUG-214 포인터 점(왼쪽 끝에서 4)은 ? 아이콘 정중앙(158, 484)에 온다.
+    const pointer = findByName(tree, "CoachPointer").find((node) => node.props.length === 50);
+    assert.deepEqual([pointer.props.left, pointer.props.top], [154, 478]);
+    // BUG-199 측정 크기와 관계없이 창 전체를 덮는다.
+    assert.equal(find(tree, "Svg")[0].props.width, "100%");
+    assert.equal(find(tree, "Svg")[0].props.height, "100%");
     assert.equal(find(tree, "Mask")[0].props.maskUnits, "userSpaceOnUse");
+    // BUG-211 상태표시줄 아이콘도 Dim 아래처럼 어둡게 둔다.
+    assert.equal(find(tree, "StatusBar")[0].props.style, "dark");
     // ISS-161 닫기(X) 없이 1.5초 뒤 화면 아무 곳이나 누르면 닫힌다.
     const closeLayer = () => find(tree, "Pressable").at(-1);
     assert.equal(find(tree, "CloseIcon").length, 0);
     closeLayer().props.onPress();
-    tree.props.onRequestClose();
+    find(tree, "Modal")[0].props.onRequestClose();
     assert.equal(closeCount, 0, "1.5초 전에는 닫히지 않는다");
     runTimers(1500);
     tree = render();
     assert.equal(closeLayer().props.className, "absolute inset-0");
     closeLayer().props.onPress();
-    tree.props.onRequestClose();
+    find(tree, "Modal")[0].props.onRequestClose();
     assert.equal(closeCount, 2);
   });
 }

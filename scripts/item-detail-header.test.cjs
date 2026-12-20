@@ -51,8 +51,15 @@ function setup(params = { id: "1" }, bottomInset = 0) {
   };
   const folderIdsQuery = { refetch: async () => ({ data: [] }) };
   let sheetOpens = 0;
+  const navigation = { canGoBack: true, calls: [] };
+  const router = {
+    canGoBack: () => navigation.canGoBack,
+    back: () => navigation.calls.push(["back"]),
+    replace: (href) => navigation.calls.push(["replace", href]),
+  };
   const mocks = {
     "react": {
+      useCallback: (callback) => callback,
       useEffect: (effect) => void effect(),
       useRef: (initial) => {
         const index = refCursor++;
@@ -62,6 +69,14 @@ function setup(params = { id: "1" }, bottomInset = 0) {
       useState: (initial) => [initial, () => {}],
     },
     "react-native": {
+      Platform: { OS: "android" },
+      BackHandler: {
+        addEventListener(event, callback) {
+          assert.equal(event, "hardwareBackPress");
+          navigation.systemBack = callback;
+          return { remove: () => delete navigation.systemBack };
+        },
+      },
       View: "View",
       Text: "Text",
       ScrollView: "ScrollView",
@@ -70,7 +85,13 @@ function setup(params = { id: "1" }, bottomInset = 0) {
     },
     "expo-image": { Image: "Image" },
     "expo-linear-gradient": { LinearGradient: "LinearGradient" },
-    "expo-router": { useLocalSearchParams: () => params, useRouter: () => ({}) },
+    "expo-router": {
+      useLocalSearchParams: () => params,
+      useRouter: () => router,
+      useFocusEffect: (effect) => {
+        navigation.blur = effect();
+      },
+    },
     "react-native-safe-area-context": {
       useSafeAreaInsets: () => ({ top: 59, bottom: bottomInset }),
     },
@@ -139,6 +160,7 @@ function setup(params = { id: "1" }, bottomInset = 0) {
       STATE_MESSAGES: { loadFailed: "loadFailed" },
       selectFolderSavedMessage: () => "",
     },
+    "@/theme": { colors: { gray: { 0: "#FFFFFF", 900: "#1E1E1E" } } },
     "./hooks/useIsImageDark": {
       useIsImageDark: (url, frame, area) => {
         sampled.push({ url, frame, area });
@@ -154,6 +176,7 @@ function setup(params = { id: "1" }, bottomInset = 0) {
     return ItemDetailScreen();
   };
   return {
+    navigation,
     ItemDetailScreen: render,
     IconButton,
     state,
@@ -188,6 +211,12 @@ test("상품 상세 헤더의 각 48px 터치 영역 밝기를 따로 확인하�
     assert.equal(menu.props.className, more ? "text-gray-0" : "text-gray-900");
     const icon = IconButton(menu.props).props.children;
     assert.equal(icon.type(icon.props).props.color, more ? "#FFFFFF" : "#1E1E1E");
+    // REQ-024 메모 아이콘도 어두운 배경에서는 검은 선만 흰색으로 바꾼다(SVG는 currentColor).
+    const memoButton = nodes(ItemDetailScreen()).find((node) =>
+      /^메모/.test(node.props?.accessibilityLabel ?? ""),
+    );
+    const memo = nodes(memoButton).find((node) => node.props?.color);
+    assert.equal(memo.props.color, more ? "#FFFFFF" : "#1E1E1E");
     assert.equal(sampled.at(-1).url, state.thumbnailUrl);
     // BUG-009 시안(375×812)의 이미지 520 비율을 기기 높이에 맞춰 유지한다: 874 × 520 / 812 ≈ 560
     assert.deepEqual({ ...sampled.at(-1).frame }, { width: 375, height: 560 });
@@ -374,4 +403,31 @@ test("소장 후 상품을 다시 불러오지 못해도 바구니는 바뀐 소
   assert.equal(cached.values.wishLevel, null);
   assert.deepEqual(requests, [["7", true]]);
   unsubscribe();
+});
+
+test("공유·딥링크로 바로 연 상세에서 뒤로 가면 ALL로 이동하고, 이전 화면이 있으면 그대로 돌아간다", () => {
+  const { ItemDetailScreen, navigation } = setup({ id: "7", from: "already_saved" });
+  const back = () =>
+    nodes(ItemDetailScreen())
+      .find((node) => node.props?.accessibilityLabel === "뒤로 가기")
+      .props.onPress();
+  navigation.canGoBack = false;
+  back();
+  assert.deepEqual(navigation.calls.at(-1), ["replace", "/(tabs)/all"]);
+  navigation.canGoBack = true;
+  back();
+  assert.deepEqual(navigation.calls.at(-1), ["back"]);
+});
+
+test("Android 시스템 뒤로가기는 상세에 이전 화면이 없을 때만 ALL로 이동한다", () => {
+  const { ItemDetailScreen, navigation } = setup({ id: "7" });
+  navigation.canGoBack = false;
+  ItemDetailScreen();
+  assert.equal(navigation.systemBack(), true);
+  assert.deepEqual(navigation.calls, [["replace", "/(tabs)/all"]]);
+  navigation.canGoBack = true;
+  assert.equal(navigation.systemBack(), false);
+  assert.equal(navigation.calls.length, 1);
+  navigation.blur();
+  assert.equal(navigation.systemBack, undefined);
 });
