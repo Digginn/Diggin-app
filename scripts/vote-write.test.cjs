@@ -154,6 +154,10 @@ test("댓글 150자 초과 입력은 차단하고, 기존 초과 댓글의 길�
   assert.equal(field.props.value, longValue);
   assert.equal(field.props.maxLength, undefined, "조합 문자는 글자 수 계산으로 제한한다");
   assert.equal(field.props.scrollEnabled, true, "오류 상태에서도 입력창 내부 스크롤을 유지한다");
+  // BUG-184 위아래 여백은 입력창 바깥에 두고, 입력창은 3줄 높이에서 잘라 스크롤한다.
+  assert.match(field.props.className, /\bp-0\b/);
+  assert.equal(field.props.style.maxHeight, 68);
+  assert.ok(findAll(tooLong, "View").some((view) => view.props.className.includes("py-[13px]")));
   field.props.onChangeText("a".repeat(149) + "\r\n");
   const recovered = render(changed);
   assert.equal(findAll(recovered, "Text").length, 0);

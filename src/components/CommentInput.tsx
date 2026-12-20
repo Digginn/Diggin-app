@@ -10,8 +10,8 @@ import { colors, typography } from "@/theme";
 import { normalizeText, textLength } from "@/utils/text";
 
 const SEND_ICON_SIZE = 26.667;
-// 3줄까지 늘고 그 뒤로는 입력창 안에서 스크롤함
-const MAX_INPUT_HEIGHT = 94;
+// 3줄(22.4×3)까지 늘고 그 뒤로는 입력창 안에서 스크롤함. 위아래 여백 13은 바깥에 둔다.
+const MAX_TEXT_HEIGHT = 68;
 export { COMMENT_MAX_LENGTH };
 
 type CommentInputProps = {
@@ -74,25 +74,28 @@ export const CommentInput = forwardRef<TextInput, CommentInputProps>(function Co
               : "border-gray-300",
         )}
       >
-        <TextInput
-          ref={ref}
-          accessibilityLabel="댓글 입력"
-          editable={!isDisabled}
-          multiline
-          scrollEnabled
-          className="min-w-0 flex-1 self-stretch py-[13px] text-gray-900 font-label-16-medium-input"
-          placeholder={placeholder}
-          placeholderTextColor={colors.gray[400]}
-          style={{
-            maxHeight: MAX_INPUT_HEIGHT,
-            lineHeight: typography["label-16-medium"].size * 1.4,
-          }}
-          value={value}
-          onFocus={() => setIsFocused(true)}
-          onBlur={() => setIsFocused(false)}
-          onChangeText={(text) => onChangeText(limitInput(normalizeText(text)))}
-          onSelectionChange={onSelectionChange}
-        />
+        {/* 여백을 입력창 안에 두면 iOS가 스크롤한 줄을 여백 위에 잘린 채 그린다(BUG-184). */}
+        <View className="min-w-0 flex-1 justify-center self-stretch py-[13px]">
+          <TextInput
+            ref={ref}
+            accessibilityLabel="댓글 입력"
+            editable={!isDisabled}
+            multiline
+            scrollEnabled
+            className="p-0 text-gray-900 font-label-16-medium-input"
+            placeholder={placeholder}
+            placeholderTextColor={colors.gray[400]}
+            style={{
+              maxHeight: MAX_TEXT_HEIGHT,
+              lineHeight: typography["label-16-medium"].size * 1.4,
+            }}
+            value={value}
+            onFocus={() => setIsFocused(true)}
+            onBlur={() => setIsFocused(false)}
+            onChangeText={(text) => onChangeText(limitInput(normalizeText(text)))}
+            onSelectionChange={onSelectionChange}
+          />
+        </View>
         <Pressable
           accessibilityLabel={isEditing ? "댓글 수정 저장" : "댓글 등록"}
           accessibilityRole="button"
