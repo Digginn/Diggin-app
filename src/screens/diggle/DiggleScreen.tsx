@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, RefreshControl, View } from "react-native";
 
 import { ensureCommunityWriteAllowed, restrictionMessage } from "@/api/accountAccess";
+import FabGlow from "@/assets/images/folder/image-fab-glow.svg";
 import { AppBar } from "@/components/app-bar";
 import { NotificationButton } from "@/components/app-bar/NotificationButton";
 import { Button } from "@/components/Button";
@@ -214,31 +215,38 @@ export function DiggleScreen() {
           />
         </RefreshArea>
       )}
-      <View className="absolute bottom-6 right-[27px]">
-        <Fab
-          accessibilityLabel={tab === "vote" ? "투표글 작성" : "게시글 작성"}
-          isDisabled={isRestoring || isCheckingConnection}
-          onPress={() =>
-            requireLogin(() => {
-              if (isOffline) {
-                showToast(TOAST_MESSAGES.SYS_001, "error");
-                return;
-              }
-              if (isOpeningWriter.current) return;
-              isOpeningWriter.current = true;
-              void ensureCommunityWriteAllowed()
-                .then(() => router.navigate(tab === "vote" ? "/votes/write" : "/posts/write"))
-                .catch((error) => {
-                  isOpeningWriter.current = false;
-                  showToast(
-                    restrictionMessage(error) ??
-                      communityErrorMessage(error, "게시글", TOAST_MESSAGES.SYS_002),
-                    restrictionMessage(error) ? "notice" : "error",
-                  );
-                });
-            })
-          }
-        />
+      {/* Figma DGL-02 FAB: 버튼 가운데에 흰 원을 깔아 뒤 콘텐츠를 흐리게 가린다(BUG-181).
+          버튼 위치(오른쪽 27·아래 24)는 그대로 두고 200 크기 원의 가운데를 버튼 가운데에 맞춘다. */}
+      <View pointerEvents="box-none" className="absolute -bottom-[49px] -right-[46px] size-[200px]">
+        <View pointerEvents="none" className="absolute inset-0">
+          <FabGlow />
+        </View>
+        <View className="absolute left-[73px] top-[73px]">
+          <Fab
+            accessibilityLabel={tab === "vote" ? "투표글 작성" : "게시글 작성"}
+            isDisabled={isRestoring || isCheckingConnection}
+            onPress={() =>
+              requireLogin(() => {
+                if (isOffline) {
+                  showToast(TOAST_MESSAGES.SYS_001, "error");
+                  return;
+                }
+                if (isOpeningWriter.current) return;
+                isOpeningWriter.current = true;
+                void ensureCommunityWriteAllowed()
+                  .then(() => router.navigate(tab === "vote" ? "/votes/write" : "/posts/write"))
+                  .catch((error) => {
+                    isOpeningWriter.current = false;
+                    showToast(
+                      restrictionMessage(error) ??
+                        communityErrorMessage(error, "게시글", TOAST_MESSAGES.SYS_002),
+                      restrictionMessage(error) ? "notice" : "error",
+                    );
+                  });
+              })
+            }
+          />
+        </View>
       </View>
       <ReportFlow target={reportTarget} onClose={() => setReportTarget(null)} />
       {loginModal}
