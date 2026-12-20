@@ -223,10 +223,11 @@ export function DiggleScreen() {
         </RefreshArea>
       )}
       {/* Figma DGL-02 FAB: 버튼 가운데에 흰 원을 깔아 뒤 콘텐츠를 흐리게 가린다(BUG-181).
-          버튼 위치(오른쪽 27·아래 24)는 그대로 두고 200 크기 원의 가운데를 버튼 가운데에 맞춘다. */}
+          버튼 위치(오른쪽 27·아래 24)는 그대로 두고 원의 가운데를 버튼 가운데에 맞춘다. */}
       <View pointerEvents="box-none" className="absolute -bottom-[49px] -right-[46px] size-[200px]">
-        <View pointerEvents="none" className="absolute inset-0">
-          <FabGlow />
+        {/* Figma DGL-02 FAB의 White는 지름 160 원형 그라데이션이다(ALL·FOLDER는 200). */}
+        <View pointerEvents="none" className="absolute left-5 top-5">
+          <FabGlow width={160} height={160} />
         </View>
         <View className="absolute left-[73px] top-[73px]">
           <Fab
