@@ -30,8 +30,12 @@ const PRICE_MAX = 2147483647;
 /** DB는 코드 포인트로 세어(👍🏻은 2자), 이모지 조합을 자르지 않는 선에서 그 수까지만 받는다. */
 function clampText(text: string, max: number) {
   let result = "";
+  let remaining = max;
   for (const grapheme of splitGraphemes(text)) {
-    if ([...result].length + [...grapheme].length > max) break;
+    // 입력 중인 조합은 그대로 두고 길이만 저장 시점과 같은 NFC 기준으로 센다.
+    const length = [...grapheme.normalize("NFC")].length;
+    if (length > remaining) break;
+    remaining -= length;
     result += grapheme;
   }
   return result;

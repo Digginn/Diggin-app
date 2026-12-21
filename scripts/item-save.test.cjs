@@ -260,6 +260,13 @@ test("아이템명이 비면 바로 오류를 띄우고 저장을 막으며, 가
     render().find((node) => node.type === "TextField" && node.props.placeholder === "선택 입력");
   assert.equal(nameField().props.maxLength, undefined);
   assert.equal(brandField().props.maxLength, undefined);
+  const decomposed = "가".normalize("NFD");
+  brandField().props.onChangeText(decomposed.repeat(16));
+  assert.equal(brandField().props.value.normalize("NFC"), "가".repeat(16));
+  brandField().props.onChangeText(decomposed.repeat(31));
+  assert.equal(brandField().props.value.normalize("NFC"), "가".repeat(30));
+  nameField().props.onChangeText(decomposed.repeat(101));
+  assert.equal(nameField().props.value.normalize("NFC"), "가".repeat(100));
   nameField().props.onChangeText(`${"새".repeat(99)}👍🏻초과`);
   brandField().props.onChangeText(`${"브".repeat(29)}👨‍👩‍👧‍👦초과`);
   // DB는 코드 포인트로 세어(👍🏻 2자) 넘칠 이모지는 조합째 받지 않는다.
