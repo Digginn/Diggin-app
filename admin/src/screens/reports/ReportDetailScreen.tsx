@@ -22,6 +22,7 @@ import {
   SANCTION_LABELS,
   type ReportAction,
 } from "./components/ReportActionDialog";
+import { ReportRetentionCard } from "./components/ReportRetentionCard";
 import "./report-detail.css";
 
 export function ReportDetailScreen({
@@ -39,6 +40,7 @@ export function ReportDetailScreen({
   onBack: (status: ReportStatus) => void;
   onLogout: () => Promise<void>;
 }) {
+  const [isHeld, setIsHeld] = useState(false);
   const example = DETAIL_EXAMPLES[content];
   const { report } = example;
   const isPost = report.type === "post";
@@ -357,6 +359,15 @@ export function ReportDetailScreen({
                 </AdminBtn>
               </form>
             )}
+            <ReportRetentionCard
+              heldCount={isHeld ? report.reportCount : 0}
+              groupHeldCount={isHeld ? report.reportCount : 0}
+              reportCount={report.reportCount}
+              onChange={(held) => {
+                setIsHeld(held);
+                showToast(held ? "보관 유지를 설정했습니다." : "보관 유지를 해제했습니다.");
+              }}
+            />
             <section className="detail-card detail-history" aria-label="처리 이력">
               <div>
                 <h2>

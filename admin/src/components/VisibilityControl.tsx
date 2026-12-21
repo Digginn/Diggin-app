@@ -30,7 +30,7 @@ export function VisibilityControl({
         onClick={() => onChange(!isHidden)}
       >
         <AdminIcon asset={isHidden ? "visibility-restore" : "visibility-hide"} size={16} />
-        {isHidden ? "복구하기" : "숨기기"}
+        {isHidden ? "공개하기" : "숨기기"}
       </AdminBtn>
     </div>
   );

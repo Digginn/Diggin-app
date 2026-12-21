@@ -54,6 +54,10 @@ for (const item of STATES) {
       await page.goto(`/#/designs/report-${item.content}${step === "detail" ? "" : "-" + step}`);
       await expect(page.getByRole("heading", { name: item.title, exact: true })).toBeVisible();
       await expect(page.locator(".detail-reports li")).toHaveCount(item.reports);
+      await expect(page.locator(".detail-right .detail-retention + .detail-history")).toHaveCount(
+        1,
+      );
+      await expect(page.locator(".detail-retention")).toContainText("삭제 예정");
       const isComplete = step === "complete";
       await expect(page.locator(".history-item")).toHaveCount(
         item.history + (isComplete ? (item.sanction ? 2 : 1) : 0),
@@ -189,7 +193,7 @@ test("완료 후에도 콘텐츠 숨김·복구와 이력·새로고침을 확�
   await page.getByRole("button", { name: "숨기기", exact: true }).click();
   await expect(page.locator(".detail-visibility-chip")).toHaveText("숨김 처리됨");
   await expect(page.locator(".history-item")).toHaveCount(4);
-  await page.getByRole("button", { name: "복구하기", exact: true }).click();
+  await page.getByRole("button", { name: "공개하기", exact: true }).click();
   await expect(page.locator(".detail-visibility-chip")).toHaveText("공개 중");
   await expect(page.locator(".history-item")).toHaveCount(5);
   await page.getByRole("button", { name: "상세 새로고침", exact: true }).click();
@@ -328,7 +332,7 @@ for (const item of CLOSED_STATES) {
         .getByRole("region", { name: "처리 결과" })
         .locator(".detail-result-summary");
       const original = await summary.innerText();
-      await page.getByRole("button", { name: "복구하기", exact: true }).click();
+      await page.getByRole("button", { name: "공개하기", exact: true }).click();
       await expect(page.locator(".detail-visibility-chip")).toHaveText("공개 중");
       await expect(page.locator(".detail-content--hidden")).toHaveCount(0);
       await expect(page.locator(".history-item")).toHaveCount(item.history + 1);
@@ -347,3 +351,23 @@ for (const item of CLOSED_STATES) {
       await expect(page.locator(".detail-visibility-chip")).toHaveText("숨김 처리됨");
     });
 }
+
+test("기록 보관 카드는 시안 크기와 순서를 유지하며 좁은 화면에서도 확인·해제할 수 있다", async ({
+  page,
+}) => {
+  await page.goto("/#/designs/report-post-30");
+  const card = page.getByRole("region", { name: "기록 보관" });
+  await expect(card).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const box = (await card.boundingBox())!;
+  expect(Math.round(box.width)).toBe(554);
+  expect(Math.round(box.height)).toBe(185);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await card.getByRole("button", { name: "보관 유지하기" }).click();
+  await expect(page.getByRole("dialog")).toContainText("이 신고 기록을 보관 유지하시겠습니까?");
+  await page.getByRole("button", { name: "보관을 유지할게요" }).click();
+  await card.getByRole("button", { name: "유지 해제하기" }).click();
+  await page.getByRole("button", { name: "해제할게요" }).click();
+  await expect(card).toContainText("삭제 예정");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
