@@ -81,6 +81,16 @@ returns void language plpgsql security definer set search_path = '' as $$
 begin
   delete from private.withdrawal_surveys where created_at < now() - interval '30 days';
 
+  -- 탈퇴 설문 월간 집계(MY-007): 끝난 달의 응답 수가 기준보다 적으면 응답 수만 남기고, 3년 지난 달은 지운다.
+  delete from private.withdrawal_survey_monthly_counts c
+  where c.item <> 'responses'
+    and c.month < (date_trunc('month', now() at time zone 'Asia/Seoul'))::date
+    and coalesce((select r.count from private.withdrawal_survey_monthly_counts r
+      where r.month = c.month and r.item = 'responses'), 0)
+      < (select s.min_monthly_responses from private.withdrawal_survey_stats_settings s);
+  delete from private.withdrawal_survey_monthly_counts
+  where month < (date_trunc('month', now() at time zone 'Asia/Seoul') - interval '3 years')::date;
+
   -- 신고 대상 콘텐츠 사본: 처리 완료(resolved·rejected) 후 30일. 처리 완료 뒤에는 상태가 바뀌지 않아 updated_at이 완료 시각이다.
   update private.reports r set reported_content = null
   where r.reported_content is not null and r.status in ('resolved', 'rejected')
