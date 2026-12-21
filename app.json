@@ -31,7 +31,7 @@
         "backgroundColor": "#1E1E1E",
         "backgroundImage": "./assets/images/icon-app-adaptive-background.png",
         "foregroundImage": "./assets/images/icon-app-adaptive-foreground.png",
-        "monochromeImage": "./assets/images/icon-app-adaptive-foreground.png"
+        "monochromeImage": "./assets/images/icon-app-adaptive-monochrome.png"
       },
       "predictiveBackGestureEnabled": false
     },
