@@ -1380,7 +1380,7 @@ test("운영자 댓글은 신고·차단을 숨기고 본인 댓글 수정·삭�
   assert.equal(typeof comments[1].props.onPressMenu, "function");
 });
 
-test("댓글·답글 좋아요는 남의 댓글에만 보이고 본인 댓글에는 표시하지 않는다(BUG-154)", async () => {
+test("본인 댓글·답글도 ♡를 보여 주고, 누르면 요청 없이 MSG-LIKE-002를 띄운다(REQ-042)", async () => {
   const post = await api(MEMBER).fetchCommunityPost("12");
   const state = screenMocks({
     post,
@@ -1395,8 +1395,10 @@ test("댓글·답글 좋아요는 남의 댓글에만 보이고 본인 댓글에
   assert.equal(typeof comments[0].props.onPressLike, "function");
   assert.equal(comments[0].props.likeCount, 2);
   assert.equal(comments[0].props.isLiked, true);
-  assert.equal(comments[1].props.onPressLike, undefined);
-  assert.equal(comments[1].props.hasLike, false, "Figma처럼 본인 댓글에는 하트를 두지 않는다");
+  assert.equal(comments[1].props.likeCount, 1, "본인 댓글도 남이 누른 좋아요 수를 보여 준다");
+  comments[1].props.onPressLike();
+  comments[1].props.onPressLike();
+  assert.deepEqual(state.toasts, Array(2).fill("내 글에는 좋아요를 누를 수 없습니다."));
   assert.equal(comments[2].props.onPressLike, undefined);
 });
 
