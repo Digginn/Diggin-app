@@ -10,3 +10,11 @@ select (date_trunc('month', s.created_at at time zone 'Asia/Seoul'))::date, c.it
 from private.withdrawal_surveys s
 cross join lateral private.withdrawal_survey_counts(s.reasons, s.custom_text) c
 group by 1, 2;
+
+-- 30일이 두 달 넘게 걸치면(2월 다음 날 배포 등) 매일 작업이 보는 직전 달보다 앞선 달도 생긴다. 끝난 달은 여기서 한 번 확정한다.
+delete from private.withdrawal_survey_monthly_counts c
+where c.item <> 'responses'
+  and c.month < (date_trunc('month', now() at time zone 'Asia/Seoul'))::date
+  and coalesce((select r.count from private.withdrawal_survey_monthly_counts r
+    where r.month = c.month and r.item = 'responses'), 0)
+    < (select s.min_monthly_responses from private.withdrawal_survey_stats_settings s);

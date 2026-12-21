@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(13);
+select plan(14);
 
 select is((select min_monthly_responses from private.withdrawal_survey_stats_settings), 3,
   'MY-007 월 응답 수 기준값은 3건으로 시작한다');
@@ -33,6 +33,8 @@ insert into private.withdrawal_survey_monthly_counts (month, item, count) values
   ((current_setting('test.month')::date - interval '1 month')::date, 'rarely_used', 2),
   ((current_setting('test.month')::date - interval '2 months')::date, 'responses', 3),
   ((current_setting('test.month')::date - interval '2 months')::date, 'rarely_used', 3),
+  ((current_setting('test.month')::date - interval '3 months')::date, 'responses', 1),
+  ((current_setting('test.month')::date - interval '3 months')::date, 'rarely_used', 1),
   ((current_setting('test.month')::date - interval '36 months')::date, 'responses', 5),
   ((current_setting('test.month')::date - interval '37 months')::date, 'responses', 5);
 select private.delete_expired_records();
@@ -44,8 +46,11 @@ select is((select count(*)::int from private.withdrawal_survey_monthly_counts
   where month = (current_setting('test.month')::date - interval '2 months')::date), 2,
   '응답 수가 기준 이상인 달은 사유별 건수를 남긴다');
 select is(pg_temp.count_of('rarely_used'), 2, '진행 중인 달은 기준을 적용하지 않는다');
+select is((select count(*)::int from private.withdrawal_survey_monthly_counts
+  where month = (current_setting('test.month')::date - interval '3 months')::date), 2,
+  '이미 지난 달들은 다시 판정하지 않아, 기준값을 올려도 확정된 건수가 지워지지 않는다');
 select is((select array_agg(month order by month) from private.withdrawal_survey_monthly_counts
-  where month < (current_setting('test.month')::date - interval '2 months')::date),
+  where month < (current_setting('test.month')::date - interval '3 months')::date),
   array[(current_setting('test.month')::date - interval '36 months')::date],
   '3년이 지난 달만 지운다');
 
