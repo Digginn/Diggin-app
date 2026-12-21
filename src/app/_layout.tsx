@@ -24,6 +24,7 @@ import { readSharedSaveTime } from "@/lib/sharedSaves";
 import { AppUpdateGate } from "@/screens/app-update/AppUpdateGate";
 import { useAppUpdateNotice } from "@/screens/app-update/hooks/useAppUpdateNotice";
 import { SessionExpiredModal } from "@/screens/login/components/SessionExpiredModal";
+import { colors } from "@/theme";
 
 import "@/global.css";
 
@@ -135,6 +136,11 @@ export default function RootLayout() {
                   <PostsProvider>
                     <StatusBar style="auto" />
                     <Stack screenOptions={{ headerShown: false }}>
+                      {/* 탭바 위 둥근 모서리 바깥이 기본 테마 배경(#F2F2F2)으로 비치지 않게 한다(BUG-128). */}
+                      <Stack.Screen
+                        name="(tabs)"
+                        options={{ contentStyle: { backgroundColor: colors.gray[0] } }}
+                      />
                       {/* 게시글 상세에서 아래에서 위로 올라오며 들어온다. */}
                       <Stack.Screen
                         name="posts/save"
