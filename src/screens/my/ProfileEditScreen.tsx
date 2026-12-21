@@ -59,15 +59,13 @@ export function ProfileEditScreen({
   const insets = useSafeAreaInsets();
   const [nickname, setNickname] = useState("");
   const [profileImageUri, setProfileImageUri] = useState<string>();
-  const [helperStatus, setHelperStatus] = useState<"default" | "error">("default");
-  // MY-002 오류 문구가 보이는 동안 저장을 막고, 닉네임을 고치면 다시 연다.
-  const isNicknameError = helperStatus === "error";
-  const [helperMessage, setHelperMessage] = useState("");
+  const [nicknameError, setNicknameError] = useState<{ nickname: string; message: string }>();
+  const nicknameErrorMessage = nicknameError?.nickname === nickname ? nicknameError.message : "";
   const [isSaving, setIsSaving] = useState(false);
   // MY-02 1자는 테두리·카운터를 빨갛게 하고 MSG-MY-001 문구를 보이며 저장을 막는다(BUG-076).
   const isNicknameTooShort = textLength(nickname) === 1;
-  const isSaveDisabled =
-    isSaving || isNicknameError || isNicknameTooShort || (!nickname && !profileImageUri);
+  const isNicknameInvalid = isNicknameTooShort || Boolean(nicknameErrorMessage);
+  const isSaveDisabled = isSaving || isNicknameInvalid || (!nickname && !profileImageUri);
 
   const handlePickImage = async (source: "camera" | "library") => {
     try {
@@ -134,8 +132,7 @@ export function ProfileEditScreen({
 
     const errorMessage = validateNickname(nickname);
     if (errorMessage) {
-      setHelperStatus("error");
-      setHelperMessage(errorMessage);
+      setNicknameError({ nickname, message: errorMessage });
       return;
     }
 
@@ -149,10 +146,9 @@ export function ProfileEditScreen({
     let failureMessage: string = PROFILE_MESSAGES.nicknameFailure;
     try {
       if (nickname) {
-        const nicknameError = await onSaveNickname?.(nickname);
-        if (nicknameError) {
-          setHelperStatus("error");
-          setHelperMessage(nicknameError);
+        const message = await onSaveNickname?.(nickname);
+        if (message) {
+          setNicknameError({ nickname, message });
           return;
         }
       }
@@ -229,13 +225,12 @@ export function ProfileEditScreen({
             <TextField
               accessibilityLabel="닉네임"
               inputClassName="pr-12"
-              isError={isNicknameError || isNicknameTooShort}
+              isError={isNicknameInvalid}
               onChangeText={(value) => {
                 setNickname(
                   Array.from(splitGraphemes(value)).slice(0, MAX_NICKNAME_LENGTH).join(""),
                 );
-                setHelperStatus("default");
-                setHelperMessage("");
+                setNicknameError(undefined);
               }}
               onSubmitEditing={handleSave}
               placeholder={currentNickname ?? ""}
@@ -252,8 +247,8 @@ export function ProfileEditScreen({
           </View>
           <HelperText
             className="mt-2.5 h-5"
-            message={helperMessage || (isNicknameTooShort ? NICKNAME_TOO_SHORT_MESSAGE : "")}
-            status={isNicknameTooShort ? "error" : helperStatus}
+            message={nicknameErrorMessage || (isNicknameTooShort ? NICKNAME_TOO_SHORT_MESSAGE : "")}
+            status={isNicknameInvalid ? "error" : "default"}
           />
         </View>
 
