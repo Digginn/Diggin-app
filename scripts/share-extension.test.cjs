@@ -160,6 +160,7 @@ function loadShareSave({
             },
           },
           "@/screens/item-detail/components/ItemEditSheet": { ItemEditSheet: "ItemEditSheet" },
+          "@/screens/save/components/ItemSavePage": { ItemSavePage: "ItemSavePage" },
           "@/screens/save/components/ProductPageReader": { ProductPageReader: "ProductPageReader" },
           "@/screens/save/components/ShareErrorSheet": { ShareErrorSheet: "ShareErrorSheet" },
           "@/utils/itemLink": itemLink,
@@ -174,11 +175,12 @@ function loadShareSave({
   );
   calls.shared = ["coupang://x", `쿠팡 ${LINK}`].join(" ");
   const ShareSave = module.exports.ShareSaveScreen;
-  const render = (shared) => {
+  const render = (shared, props = {}) => {
     cursor = 0;
     refCursor = 0;
     effects = [];
     return ShareSave({
+      ...props,
       shared,
       onClose: () => calls.closed++,
       onLogin: (url) => {
@@ -188,11 +190,11 @@ function loadShareSave({
       onOpenItem: (id) => calls.opened.push(`items/${id}`),
     });
   };
-  const run = async (shared) => {
-    render(shared);
+  const run = async (shared, props) => {
+    render(shared, props);
     effects.forEach((effect) => effect());
     await new Promise((resolve) => setImmediate(resolve));
-    return render(shared);
+    return render(shared, props);
   };
   const find = (tree, type) =>
     React.Children.toArray(tree.props.children).find((child) => child.type === type);
@@ -307,6 +309,24 @@ test("로그인돼 있으면 카드 안의 아이템 정보 수정에서 저장�
   // 닫기 전에 모아 둔 분석 이벤트를 보낸다.
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(calls.closed, 1);
+});
+
+test("Android 공유는 클립보드 저장과 같은 풀페이지로 열고, 저장하면 페이지를 닫은 뒤 토스트를 띄운다(BUG-164)", async () => {
+  const { run, render, find, calls } = loadShareSave({ session: { user: { id: "u" } } });
+  const android = { isInline: false };
+  const view = await run(`이거 봐 ${LINK}`, android);
+  assert.equal(find(view, "ItemEditSheet").props.visible, false, "바텀시트는 띄우지 않는다");
+  const page = find(view, "ItemSavePage");
+  assert.equal(page.props.visible, true);
+  assert.equal(page.props.entryPoint, "share");
+  await page.props.onSubmit(VALUES, ["f1"]);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.saves)), [
+    { values: VALUES, folderIds: ["f1"] },
+  ]);
+  assert.equal(find(render(LINK, android), "ItemSavePage").props.visible, false);
+  assert.deepEqual(calls.toasts, ["아이템을 저장했습니다."]);
+  // iOS 공유 확장(인라인)은 풀페이지를 그리지 않는다.
+  assert.equal(find(render(LINK), "ItemSavePage"), undefined);
 });
 
 test("링크 칸이 앱 주소여도 글자 칸의 웹 링크로 저장한다", () => {

@@ -1380,7 +1380,7 @@ test("운영자 댓글은 신고·차단을 숨기고 본인 댓글 수정·삭�
   assert.equal(typeof comments[1].props.onPressMenu, "function");
 });
 
-test("댓글·답글 좋아요는 남의 댓글에만 보이고 본인 댓글에는 표시하지 않는다(BUG-154)", async () => {
+test("본인 댓글·답글도 ♡를 보여 주고, 누르면 요청 없이 MSG-LIKE-002를 띄운다(REQ-042)", async () => {
   const post = await api(MEMBER).fetchCommunityPost("12");
   const state = screenMocks({
     post,
@@ -1395,8 +1395,10 @@ test("댓글·답글 좋아요는 남의 댓글에만 보이고 본인 댓글에
   assert.equal(typeof comments[0].props.onPressLike, "function");
   assert.equal(comments[0].props.likeCount, 2);
   assert.equal(comments[0].props.isLiked, true);
-  assert.equal(comments[1].props.onPressLike, undefined);
-  assert.equal(comments[1].props.hasLike, false, "Figma처럼 본인 댓글에는 하트를 두지 않는다");
+  assert.equal(comments[1].props.likeCount, 1, "본인 댓글도 남이 누른 좋아요 수를 보여 준다");
+  comments[1].props.onPressLike();
+  comments[1].props.onPressLike();
+  assert.deepEqual(state.toasts, Array(2).fill("내 글에는 좋아요를 누를 수 없습니다."));
   assert.equal(comments[2].props.onPressLike, undefined);
 });
 
@@ -1497,4 +1499,38 @@ test("DIGGLE 새로고침 표시는 당긴 탭에만 나오고, 이전 탭의 �
   resolvers[1]();
   await flush();
   assert.equal(control().props.refreshing, false);
+});
+
+test("오프라인에서 연결이 돌아오면 상단 공지도 다시 불러온다(BUG-180)", () => {
+  const state = screenMocks({ feed: { isError: true, data: { pages: [[]] } } });
+  const refs = [];
+  let refCursor = 0;
+  const invalidations = [];
+  let network = { isConnected: false, isInternetReachable: false };
+  state.mocks.react = {
+    ...state.mocks.react,
+    useEffect: (effect) => void effect(),
+    useRef: (initial) => {
+      const index = refCursor++;
+      if (!(index in refs)) refs[index] = { current: initial };
+      return refs[index];
+    },
+  };
+  state.mocks["expo-network"].useNetworkState = () => network;
+  state.mocks["@tanstack/react-query"] = {
+    useQueryClient: () => ({ invalidateQueries: (input) => invalidations.push(input.queryKey) }),
+  };
+  const { DiggleScreen } = load("src/screens/diggle/DiggleScreen.tsx", state.mocks);
+  const render = () => {
+    refCursor = 0;
+    DiggleScreen();
+  };
+  render();
+  render();
+  assert.equal(invalidations.length, 0, "오프라인 동안에는 다시 부르지 않는다");
+  network = { isConnected: true, isInternetReachable: true };
+  render();
+  assert.equal(JSON.stringify(invalidations), JSON.stringify([["community", "featured-notice"]]));
+  render();
+  assert.equal(invalidations.length, 1, "연결된 뒤 다시 그려도 한 번만 부른다");
 });

@@ -93,7 +93,8 @@ function renderProfile(
             if (!(index in states)) states[index] = initial;
             return [
               states[index],
-              (value) => {
+              (next) => {
+                const value = typeof next === "function" ? next(states[index]) : next;
                 states[index] = value;
                 if (index === 1) calls.images.push(value);
               },
@@ -311,7 +312,7 @@ test("iOS 기본 ActionSheet에서 선택한 촬영·앨범 경로만 실행한�
   assert.deepEqual(calls.images, ["album.jpg", "camera.jpg"]);
 });
 
-test("유효한 닉네임 저장 성공 시 MY로 이동하고 성공 토스트를 표시한다", async () => {
+test("유효한 닉네임 저장 성공 시 프로필 수정 화면에 머물고 입력을 비워 새 닉네임을 안내로 보여 준다(BUG-175)", async () => {
   let savedNickname;
   const { calls, button, save } = renderProfile("android", true, {
     onSaveNickname: async (nickname) => {
@@ -321,8 +322,23 @@ test("유효한 닉네임 저장 성공 시 MY로 이동하고 성공 토스트�
   button("닉네임").props.onChangeText("변경닉네임");
   await save();
   assert.equal(savedNickname, "변경닉네임");
-  assert.deepEqual(calls.dismissed, ["/(tabs)/my"]);
+  assert.deepEqual(calls.dismissed, [], "Figma MSG-MY-002처럼 MY로 이동하지 않는다");
   assert.deepEqual(calls.toasts, ["닉네임이 변경되었습니다."]);
+  assert.equal(button("닉네임").props.value, "");
+  assert.equal(button("닉네임").props.placeholder, "변경닉네임");
+});
+
+test("저장 응답 전에 새로 고친 닉네임은 저장 성공 뒤에도 지우지 않는다", async () => {
+  let finish;
+  const { button, save } = renderProfile("android", true, {
+    onSaveNickname: () => new Promise((resolve) => (finish = resolve)),
+  });
+  button("닉네임").props.onChangeText("처음닉네임");
+  const saving = save();
+  button("닉네임").props.onChangeText("다시고침");
+  finish();
+  await saving;
+  assert.equal(button("닉네임").props.value, "다시고침");
 });
 
 test("서버 닉네임 검사에 걸리면 문구를 입력칸 아래에 보여주고 사진은 저장하지 않는다", async () => {

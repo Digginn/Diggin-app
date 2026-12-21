@@ -273,7 +273,8 @@ export function FolderScreen({
           </View>
         </View>
       )}
-      {!isError && !isLoading && (
+      {/* 비로그인은 폴더를 만들 계정이 없어 FAB를 두지 않는다. */}
+      {!isGuest && !isError && !isLoading && (
         <View
           pointerEvents="box-none"
           className="absolute -bottom-[49px] -right-[49px] z-20 size-[200px]"

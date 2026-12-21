@@ -1,20 +1,17 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Image } from "expo-image";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
-import { cssInterop } from "nativewind";
 import { useEffect, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { splitGraphemes } from "unicode-segmenter/grapheme";
 
 import { FolderError, folderKeys } from "@/api/folders";
 import { productKeys, saveProduct } from "@/api/products";
 import { AppBar } from "@/components/app-bar";
 import { Button } from "@/components/Button";
-import { HelperText, TextField } from "@/components/Field";
+import { HelperText } from "@/components/Field";
+import { ItemInfoFields, type ItemInfoOverlay } from "@/components/ItemInfoFields";
 import { Spinner } from "@/components/Loading";
 import { ActionModal, LoginRequiredModal } from "@/components/modal";
-import { WishLevelSelect } from "@/components/WishLevelSelect";
 import { TOAST_MESSAGES } from "@/constants/messages";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCreateFolder } from "@/hooks/useCreateFolder";
@@ -24,7 +21,6 @@ import { trackEvent } from "@/lib/analytics";
 import { startLogin } from "@/lib/loginIntent";
 import { FolderManageSheet } from "@/screens/item-detail/components/FolderManageSheet";
 import { itemSaveErrorMessage } from "@/screens/save/domain/itemSaveError";
-import type { ItemSaveValues } from "@/types/wish-item";
 
 import {
   communitySaveErrors,
@@ -35,8 +31,6 @@ import {
 import { useCommunityPost } from "./queries/useCommunity";
 import type { CommunityItem } from "./types/community";
 import { communityErrorMessage } from "./utils/formatCommunityTime";
-
-const StyledImage = cssInterop(Image, { className: "style" });
 
 export function SaveToAllScreen() {
   const { postId, itemId } = useLocalSearchParams<{ postId?: string; itemId?: string }>();
@@ -122,7 +116,7 @@ export function CommunitySaveForm({
   const folders = useFolders();
   const create = useCreateFolder();
   const [values, setValues] = useState(() => snapshotSaveValues(item));
-  const [isLevelOpen, setLevelOpen] = useState(false);
+  const [overlay, setOverlay] = useState<ItemInfoOverlay>(null);
   const [isFolderOpen, setFolderOpen] = useState(false);
   const [duplicateId, setDuplicateId] = useState<string | null>(null);
   const isActive = useRef(true);
@@ -162,14 +156,18 @@ export function CommunitySaveForm({
   });
   const errors = communitySaveErrors(values);
   const isValid = !Object.values(errors).some(Boolean);
-  const update =
-    <K extends "name" | "brand" | "price" | "wishLevel">(key: K) =>
-    (value: ItemSaveValues[K]) =>
-      setValues((previous) => ({ ...previous, [key]: value }));
 
   return (
     <View className="flex-1 bg-gray-0">
-      <AppBar title="내 ALL에 저장" onBack={onBack} isDisabled={isFolderOpen} />
+      <AppBar
+        title="내 ALL에 저장"
+        // 위시 레벨 툴팁은 별도 모달이라 화면을 떠나기 전에 먼저 닫는다.
+        onBack={() => {
+          setOverlay(null);
+          onBack();
+        }}
+        isDisabled={isFolderOpen}
+      />
       <ScrollView
         className="px-margin"
         contentContainerStyle={{ paddingTop: 16, paddingBottom: 24, gap: 24 }}
@@ -178,70 +176,13 @@ export function CommunitySaveForm({
         <Text className="text-gray-700 font-b3">
           작성자가 저장한 정보를 그대로 불러왔습니다.{"\n"}필요한 내용을 수정해 주세요.
         </Text>
-        <View className="gap-gutter">
-          <View className="gap-2">
-            <Text className="text-gray-900 font-b3">아이템 이미지</Text>
-            <StyledImage
-              className="size-[92px] rounded-field bg-gray-100"
-              contentFit="cover"
-              autoplay={false}
-              source={values.thumbnailUrl ?? undefined}
-              accessibilityLabel="게시글에 저장된 아이템 이미지"
-            />
-          </View>
-          <View className="gap-2">
-            <Text className="text-gray-900 font-b3">아이템명</Text>
-            <TextField
-              accessibilityLabel="아이템명"
-              growsTo={88}
-              value={values.name}
-              onChangeText={(text) =>
-                update("name")(Array.from(splitGraphemes(text)).slice(0, 100).join(""))
-              }
-              isError={!!errors.name}
-            />
-            {errors.name && <HelperText status="error" message={errors.name} />}
-          </View>
-          <View className="gap-2">
-            <Text className="text-gray-900 font-b3">브랜드</Text>
-            <TextField
-              accessibilityLabel="브랜드"
-              value={values.brand}
-              onChangeText={(text) =>
-                update("brand")(Array.from(splitGraphemes(text)).slice(0, 30).join(""))
-              }
-              isError={!!errors.brand}
-            />
-            {errors.brand && <HelperText status="error" message={errors.brand} />}
-          </View>
-          <View className="gap-2">
-            <Text className="text-gray-900 font-b3">가격</Text>
-            <TextField
-              accessibilityLabel="가격"
-              keyboardType="number-pad"
-              value={values.price}
-              onChangeText={update("price")}
-              isError={!!errors.price}
-            />
-            {errors.price && <HelperText status="error" message={errors.price} />}
-          </View>
-          <View className="gap-2">
-            <Text className="text-gray-900 font-b3">아이템 링크</Text>
-            <TextField accessibilityLabel="아이템 링크" value={values.sourceUrl} editable={false} />
-          </View>
-        </View>
-        <View className="h-8 flex-row items-center justify-between">
-          <Text className="text-gray-900 font-b3">위시레벨</Text>
-          <WishLevelSelect
-            level={values.wishLevel}
-            isOpen={isLevelOpen}
-            onToggle={() => setLevelOpen((previous) => !previous)}
-            onSelect={(level) => {
-              update("wishLevel")(level);
-              setLevelOpen(false);
-            }}
-          />
-        </View>
+        {/* Figma DGL-12: 저장 페이지(SAVE-10)와 같은 아이템명·브랜드명·가격·위시 레벨 구성이다(BUG-195). */}
+        <ItemInfoFields
+          values={values}
+          onChange={setValues}
+          overlay={overlay}
+          onOverlayChange={setOverlay}
+        />
         {folders.isError && (
           <View className="gap-2">
             <HelperText status="error" message="폴더를 불러오지 못했습니다. 다시 시도해 주세요." />
@@ -255,7 +196,7 @@ export function CommunitySaveForm({
         <Button
           isDisabled={!isValid || folders.isPending || folders.isError}
           onPress={() => {
-            setLevelOpen(false);
+            setOverlay(null);
             setFolderOpen(true);
           }}
         >

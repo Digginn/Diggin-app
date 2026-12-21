@@ -213,6 +213,10 @@ export function BottomSheet({
         {header}
       </View>
       {children}
+      {/* iOS 키보드 위쪽 둥근 모서리 사이로 뒤 Dim이 비치지 않게 시트 바탕을 키보드 뒤까지 잇는다(BUG-158). */}
+      {!isInline && isKeyboardVisible && Platform.OS === "ios" ? (
+        <View pointerEvents="none" className="absolute inset-x-0 top-full h-[400px] bg-gray-0" />
+      ) : null}
     </View>
   );
   const toast = toastMessage ? (

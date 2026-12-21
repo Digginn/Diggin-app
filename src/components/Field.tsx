@@ -95,7 +95,7 @@ export function measureScrollBar(viewport: number, content: number, scrolled: nu
   return { length, offset: BAR_INSET + (track - length) * progress };
 }
 
-function useScrollIndicator() {
+export function useScrollIndicator() {
   const [viewport, setViewport] = useState(0);
   const [content, setContent] = useState(0);
   const [scrolled, setScrolled] = useState(0);
@@ -175,7 +175,9 @@ export function TextField({
           onBlur?.(event);
         }}
         onChangeText={handleChangeText}
-        onContentSizeChange={hasCustomScrollIndicator ? scroll.handleContentSizeChange : props.onContentSizeChange}
+        onContentSizeChange={
+          hasCustomScrollIndicator ? scroll.handleContentSizeChange : props.onContentSizeChange
+        }
         onFocus={(event) => {
           setIsFocused(true);
           onFocus?.(event);

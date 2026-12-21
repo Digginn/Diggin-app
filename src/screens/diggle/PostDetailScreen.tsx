@@ -449,12 +449,13 @@ export function PostDetailScreen({ type = "all" }: { type?: "all" | "vote" | "no
               }
               isReply={comment.parentId !== null}
               {...commentLikes.likeOf(comment)}
-              // Figma CMT-01·CMT-08처럼 본인 댓글·답글에는 좋아요를 두지 않는다(BUG-154).
-              hasLike={!comment.isMine}
+              // 본인 댓글·답글도 ♡와 개수는 보이고, 누르면 요청 없이 MSG-LIKE-002로 알린다(REQ-042, LIKE-004).
               onPressLike={
-                !comment.isMine && !comment.isWithdrawn
-                  ? () => void commentLikes.toggle(comment)
-                  : undefined
+                comment.isWithdrawn
+                  ? undefined
+                  : comment.isMine
+                    ? () => showToast(DIGGLE_TOAST_MESSAGES.LIKE_002, "error")
+                    : () => void commentLikes.toggle(comment)
               }
               onPressReply={
                 comment.parentId === null && !comment.isWithdrawn && !isBusy

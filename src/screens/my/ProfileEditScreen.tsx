@@ -1,6 +1,5 @@
 import { Image as ExpoImage } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
-import { useRouter, type Href } from "expo-router";
 import { cssInterop } from "nativewind";
 import { useState } from "react";
 import {
@@ -54,11 +53,13 @@ export function ProfileEditScreen({
   onSaveNickname,
   onSavePhoto,
 }: ProfileEditScreenProps = {}) {
-  const router = useRouter();
   const showToast = useToast();
   const insets = useSafeAreaInsets();
   const [nickname, setNickname] = useState("");
   const [profileImageUri, setProfileImageUri] = useState<string>();
+  // 저장 뒤에도 화면에 남으므로(MSG-MY-002) 방금 저장한 값을 보여 준다. 진입 때 받은 프로필은 갱신되지 않는다.
+  const [savedNickname, setSavedNickname] = useState<string>();
+  const [savedAvatarUri, setSavedAvatarUri] = useState<string>();
   const [nicknameError, setNicknameError] = useState<{ nickname: string; message: string }>();
   const nicknameErrorMessage = nicknameError?.nickname === nickname ? nicknameError.message : "";
   const [isSaving, setIsSaving] = useState(false);
@@ -154,7 +155,12 @@ export function ProfileEditScreen({
       }
       failureMessage = PROFILE_MESSAGES.photoFailure;
       if (profileImageUri) await onSavePhoto?.(profileImageUri);
-      router.dismissTo("/(tabs)/my" as Href);
+      // Figma MSG-MY-002: 프로필 수정 화면에 머물고 입력을 비워 새 닉네임을 안내 문구로 보여 준다(BUG-175).
+      if (nickname) setSavedNickname(nickname);
+      if (profileImageUri) setSavedAvatarUri(profileImageUri);
+      // 저장하는 사이 새로 고친 값은 남기고, 이번에 보낸 값만 비운다.
+      setNickname((current) => (current === nickname ? "" : current));
+      setProfileImageUri((current) => (current === profileImageUri ? undefined : current));
       showToast(
         nickname ? PROFILE_MESSAGES.nicknameSuccess : PROFILE_MESSAGES.photoSuccess,
         "success",
@@ -195,8 +201,8 @@ export function ProfileEditScreen({
           >
             <Image
               source={
-                profileImageUri || avatarUrl
-                  ? { uri: profileImageUri ?? avatarUrl }
+                profileImageUri || savedAvatarUri || avatarUrl
+                  ? { uri: profileImageUri ?? savedAvatarUri ?? avatarUrl }
                   : ImageProfilePlaceholder
               }
               contentFit="cover"
@@ -233,7 +239,7 @@ export function ProfileEditScreen({
                 setNicknameError(undefined);
               }}
               onSubmitEditing={handleSave}
-              placeholder={currentNickname ?? ""}
+              placeholder={savedNickname ?? currentNickname ?? ""}
               returnKeyType="done"
               value={nickname}
             />

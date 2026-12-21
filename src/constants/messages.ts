@@ -6,6 +6,7 @@ export const TOAST_MESSAGES = {
   SAVE_003: "공유한 내용에서 아이템 링크를 찾지 못했습니다.",
   SAVE_004: "아이템 링크를 확인하고 다시 시도해 주세요.",
   SAVE_005: "다른 아이템 링크를 입력해 주세요.",
+  SAVE_006: "아이템명을 입력해 주세요.",
   SAVE_011: "아이템을 저장했습니다.",
   SAVE_012: "아이템을 저장하지 못했습니다. 다시 시도해 주세요.",
   SAVE_013: "네트워크 연결을 확인하고 다시 시도해 주세요.",
@@ -61,8 +62,8 @@ export const STATE_MESSAGES = {
   allEmpty: "아직 저장된 아이템이 없습니다.\n첫 위시 아이템의 링크를 복사해 보세요.",
   searchEmpty: "검색 결과가 없습니다.\n다른 검색어로 다시 찾아보세요.",
   loadFailed: "아이템을 불러오지 못했습니다.\n잠시 후 다시 시도해 주세요.",
-  // MSG-ALL-007
-  allLoadFailed: "아이템을 불러올 수 없습니다.\n다시 시도해 주세요.",
+  // MSG-ALL-007 Figma ALL-01_최초 조회 실패 문구(ISS-130, REQ-029)
+  allLoadFailed: "아이템을 불러오지 못했습니다.\n잠시 후 다시 시도해 주세요.",
 } as const;
 
 export const DIGGLE_EMPTY_MESSAGES: Record<PostTab, string> = {
