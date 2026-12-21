@@ -17,7 +17,9 @@ const { classifyItemLink, findItemLink, isItemLink } = loaded.exports;
 test("아이템 추가에서 한 글자씩 입력할 때 원문을 유지하고 제목과 함께 붙여넣어도 제출한다", async () => {
   const React = require("react");
   const state = [];
+  const refs = [];
   let cursor = 0;
+  let refCursor = 0;
   const mocks = {
     "react": {
       useState(initial) {
@@ -25,9 +27,9 @@ test("아이템 추가에서 한 글자씩 입력할 때 원문을 유지하고 
         if (!(index in state)) state[index] = initial;
         return [state[index], (next) => (state[index] = next)];
       },
-      useRef: (initial) => ({ current: initial }),
+      useRef: (initial) => (refs[refCursor++] ??= { current: initial }),
     },
-    "expo-network": { getNetworkStateAsync: async () => network },
+    "expo-network": { getNetworkStateAsync: () => networkCheck() },
     "react-native": { ScrollView: "ScrollView", Text: "Text", View: "View" },
     "@/components/BottomSheet": { BottomSheet: "BottomSheet" },
     "@/components/Button": { Button: "Button" },
@@ -36,6 +38,7 @@ test("아이템 추가에서 한 글자씩 입력할 때 원문을 유지하고 
     "@/utils/itemLink": loaded.exports,
   };
   let network = { isConnected: true, isInternetReachable: true };
+  let networkCheck = async () => network;
   const sheet = { exports: {} };
   const code = readFileSync(
     path.join(__dirname, "../src/screens/save/components/ItemLinkSheet.tsx"),
@@ -50,6 +53,7 @@ test("아이템 추가에서 한 글자씩 입력할 때 원문을 유지하고 
   const submitted = [];
   function render() {
     cursor = 0;
+    refCursor = 0;
     const controls = {};
     function visit(node) {
       if (!React.isValidElement(node)) return;
@@ -57,9 +61,17 @@ test("아이템 추가에서 한 글자씩 입력할 때 원문을 유지하고 
       if (node.type === "TextField") controls.field = node.props;
       if (node.type === "Button" && node.props.children === "불러오기")
         controls.submit = node.props.onPress;
+      if (node.type === "Button" && node.props.children === "취소")
+        controls.cancel = node.props.onPress;
       React.Children.forEach(node.props.children, visit);
     }
-    visit(sheet.exports.ItemLinkSheet({ visible: true, onSubmit: (url) => submitted.push(url) }));
+    visit(
+      sheet.exports.ItemLinkSheet({
+        visible: true,
+        onSubmit: (url) => submitted.push(url),
+        onRequestClose() {},
+      }),
+    );
     return controls;
   }
   const link = "https://www.musinsa.com/products/123";
@@ -86,6 +98,22 @@ test("아이템 추가에서 한 글자씩 입력할 때 원문을 유지하고 
   assert.deepEqual(submitted, [link, link, link]);
   assert.equal(render().field.value, link);
   assert.equal(render().toast, "연결 확인");
+
+  // 연결을 확인하는 사이 취소하거나 링크를 바꾸면 늦게 온 결과로 예전 링크를 불러오지 않는다.
+  network = { isConnected: true, isInternetReachable: true };
+  for (const interrupt of [
+    () => render().cancel(),
+    () => render().field.onChangeText("https://a.com/x"),
+  ]) {
+    let resolveCheck;
+    networkCheck = () => new Promise((resolve) => (resolveCheck = () => resolve(network)));
+    render().field.onChangeText(link);
+    const pending = render().submit();
+    interrupt();
+    resolveCheck();
+    await pending;
+  }
+  assert.deepEqual(submitted, [link, link, link]);
 });
 
 test("유효한 포트는 그대로 두고 잘못된 호스트와 포트는 건너뛴다", () => {

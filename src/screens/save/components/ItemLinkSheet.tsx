@@ -26,6 +26,13 @@ export function ItemLinkSheet({
   const [toast, setToast] = useState<string>();
   // 연결을 확인하는 사이 다시 눌러 같은 링크를 두 번 불러오지 않게 막는다.
   const isCheckingRef = useRef(false);
+  // 확인하는 사이 취소하거나 링크를 바꾸면 늦게 온 결과로 예전 링크를 불러오지 않는다.
+  const requestRef = useRef(0);
+
+  function cancel() {
+    requestRef.current += 1;
+    onRequestClose();
+  }
 
   async function handleSubmit() {
     // 입력 중에는 원문을 유지하고, 제목과 함께 붙여넣은 경우에만 제출 시 링크를 추출한다.
@@ -38,8 +45,10 @@ export function ItemLinkSheet({
     }
     if (isCheckingRef.current) return;
     isCheckingRef.current = true;
+    const request = requestRef.current;
     const network = await getNetworkStateAsync().catch(() => null);
     isCheckingRef.current = false;
+    if (request !== requestRef.current) return;
     // MSG-SYS-001: 연결이 없으면 페이지를 열지 않고 시트와 입력한 링크를 그대로 둔다(BUG-178).
     if (network?.isConnected === false || network?.isInternetReachable === false) {
       setToast(TOAST_MESSAGES.SYS_001);
@@ -55,7 +64,7 @@ export function ItemLinkSheet({
       toastMessage={toast}
       toastVariant="error"
       onToastDismiss={() => setToast(undefined)}
-      onRequestClose={onRequestClose}
+      onRequestClose={cancel}
       onDismiss={onDismiss}
     >
       <ScrollView
@@ -80,6 +89,7 @@ export function ItemLinkSheet({
               placeholder="아이템 링크를 붙여넣어 주세요."
               value={url}
               onChangeText={(next) => {
+                requestRef.current += 1;
                 setUrl(next);
                 setError(false);
               }}
@@ -91,7 +101,7 @@ export function ItemLinkSheet({
         </View>
 
         <View className="flex-row gap-4">
-          <Button className="flex-1" variant="secondary" onPress={onRequestClose}>
+          <Button className="flex-1" variant="secondary" onPress={cancel}>
             취소
           </Button>
           <Button className="flex-1" isDisabled={url.trim().length === 0} onPress={handleSubmit}>
