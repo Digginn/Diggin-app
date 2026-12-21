@@ -162,8 +162,9 @@ export function ProfileEditScreen({
       // Figma MSG-MY-002: 프로필 수정 화면에 머물고 입력을 비워 새 닉네임을 안내 문구로 보여 준다(BUG-175).
       if (nickname) setSavedNickname(nickname);
       if (profileImageUri) setSavedAvatarUri(profileImageUri);
-      setNickname("");
-      setProfileImageUri(undefined);
+      // 저장하는 사이 새로 고친 값은 남기고, 이번에 보낸 값만 비운다.
+      setNickname((current) => (current === nickname ? "" : current));
+      setProfileImageUri((current) => (current === profileImageUri ? undefined : current));
       showToast(
         nickname ? PROFILE_MESSAGES.nicknameSuccess : PROFILE_MESSAGES.photoSuccess,
         "success",
