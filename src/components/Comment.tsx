@@ -27,7 +27,6 @@ type CommentProps = {
   isDeleted?: boolean;
   likeCount?: number;
   isLiked?: boolean;
-  hasLike?: boolean;
   onPressLike?: () => void;
   onPressReply?: () => void;
   /** 댓글 전체의 창 기준 좌표를 같이 넘김. 메뉴를 댓글 세로 가운데에 띄운다(BUG-151). */
@@ -68,7 +67,6 @@ export function Comment({
   isDeleted = false,
   likeCount = 0,
   isLiked = false,
-  hasLike = true,
   onPressLike,
   onPressReply,
   onPressMenu,
@@ -179,9 +177,7 @@ export function Comment({
         </View>
         {!isDeleted && (
           <View className="absolute right-3 top-0 h-12 flex-row items-center">
-            {hasLike && (
-              <CommentLikeButton isLiked={isLiked} likeCount={likeCount} onPress={onPressLike} />
-            )}
+            <CommentLikeButton isLiked={isLiked} likeCount={likeCount} onPress={onPressLike} />
             {/* 답글에는 다시 답글을 달 수 없다. */}
             {!isReply && (
               <Pressable

@@ -100,6 +100,10 @@ test("iOS 시트는 기존 padding 처리와 최대 높이를 유지한다", () 
     nodes(tree).find((n) => n.props.style?.paddingBottom === 16).props.style.maxHeight,
     688,
   );
+  // BUG-158 키보드가 떠 있으면 시트 바탕을 키보드 뒤까지 이어 둥근 모서리 사이로 Dim이 보이지 않는다.
+  assert.ok(nodes(tree).some((n) => n.props.className?.includes("top-full")));
+  const android = setup("components/BottomSheet.tsx", "android")({ isGrabberVisible: false });
+  assert.ok(!nodes(android).some((n) => n.props.className?.includes("top-full")));
 });
 
 test("iOS 시트에서 VoiceOver 종료 동작은 바깥 터치로 닫기를 꺼도 동작한다", () => {

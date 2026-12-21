@@ -9,6 +9,7 @@ import { CardCarousel, SwipeCarousel } from "@/components/carousel";
 import { baseFrame } from "@/theme";
 
 import { OnboardingIllustration } from "./components/OnboardingIllustration";
+import { completeOnboarding } from "./hooks/useOnboardingCompleted";
 
 const AUTO_ADVANCE_DELAYS_MS = [3000, 3000, 3000] as const;
 
@@ -23,7 +24,7 @@ const PAGES = [
   },
   {
     mainCopy: "살까 말까,\n혼자 고민하지 마세요.",
-    subCopy: "고민되는 아이템을 올리고\n다른 사람들의 선택을 확인해보세요.",
+    subCopy: "고민되는 아이템을 올리고\n다른 사람들의 선택을 확인해 보세요.",
   },
   {
     mainCopy: "기존에 모아둔 아이템,\n그대로 옮겨 오세요.",
@@ -72,7 +73,14 @@ export function OnboardingScreen() {
         </View>
         {activeIndex === PAGES.length - 1 && (
           <View className="w-[295px] pt-9">
-            <Button onPress={() => router.replace("/login")}>시작하기</Button>
+            <Button
+              onPress={() => {
+                completeOnboarding();
+                router.replace("/login");
+              }}
+            >
+              시작하기
+            </Button>
           </View>
         )}
       </ScrollView>

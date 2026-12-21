@@ -14,6 +14,7 @@ import { markSharedSave } from "@/lib/sharedSaves";
 import { supabase } from "@/lib/supabase";
 import { FolderManageSheet } from "@/screens/item-detail/components/FolderManageSheet";
 import { ItemEditSheet } from "@/screens/item-detail/components/ItemEditSheet";
+import { ItemSavePage } from "@/screens/save/components/ItemSavePage";
 import { ProductPageReader } from "@/screens/save/components/ProductPageReader";
 import { ShareErrorSheet, type ShareErrorReason } from "@/screens/save/components/ShareErrorSheet";
 import { itemSaveErrorMessage } from "@/screens/save/domain/itemSaveError";
@@ -117,9 +118,11 @@ export function ShareSaveScreen({
       .finally(next);
   }
 
-  async function submit(values: ItemSaveValues, folderIds: string[]) {
+  async function submit(values: ItemSaveValues, folderIds: string[], isPage = false) {
     const { productId, isDuplicate } = await save.mutateAsync({ values, folderIds });
     if (!isMounted.current) return;
+    // 풀페이지는 중복 안내를 시트에 붙이지 않아 클립보드 저장처럼 기존 상품으로 보낸다.
+    if (isDuplicate && isPage) return onOpenItem(productId);
     if (isDuplicate) {
       // 중복 안내는 정보수정 시트에 붙어 있어, 폴더 선택을 닫아 시트를 다시 보여 준다.
       setFolderValues(null);
@@ -162,10 +165,27 @@ export function ShareSaveScreen({
           </Text>
         </View>
       ) : null}
+      {/* SAVE-10 Android 공유는 앱 안이라 클립보드 저장과 같은 풀페이지로 연다(BUG-164).
+          iOS 공유 확장은 확장 화면 자체가 시트라 아래 인라인 시트를 쓴다. */}
+      {!isInline ? (
+        <ItemSavePage
+          key={`share-${itemSave.values?.sourceUrl ?? ""}`}
+          visible={itemSave.values !== null && !isSaved}
+          initialValues={itemSave.values ?? EMPTY_ITEM_SAVE_VALUES}
+          hasExtractionFailed={itemSave.hasFailed}
+          entryPoint="share"
+          onRequestClose={onClose}
+          onOpenDuplicate={onOpenItem}
+          onSubmit={(values, folderIds) => submit(values, folderIds, true)}
+          isSubmitting={save.isPending || isSaved}
+          errorMessage={save.isError ? itemSaveErrorMessage(save.error) : undefined}
+          onErrorDismiss={save.reset}
+        />
+      ) : null}
       <ItemEditSheet
         key={itemSave.values?.sourceUrl ?? ""}
         isInline={isInline}
-        visible={itemSave.values !== null && folderValues === null}
+        visible={isInline && itemSave.values !== null && folderValues === null}
         initialValues={itemSave.values ?? EMPTY_ITEM_SAVE_VALUES}
         hasExtractionFailed={itemSave.hasFailed}
         duplicate={

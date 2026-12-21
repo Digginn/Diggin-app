@@ -83,18 +83,18 @@ test("댓글은 공백·줄바꿈을 포함하고 NFC와 이모지를 같은 문
   assert.equal(text.normalizeText("a\rb\r\nc"), "a\nb\nc");
 });
 
-test("HTTP(S)만 링크로 만들고 잘못된 URL과 주변 문장 부호는 본문으로 남긴다", () => {
+test("HTTPS만 링크로 만들고 HTTP·잘못된 URL과 주변 문장 부호는 본문으로 남긴다(BUG-189)", () => {
   const { httpLinkParts } = load("src/utils/httpLinks.ts");
   const parts = httpLinkParts(
-    "참고 (https://example.com/a). http://shop.test/path(foo) ftp://example.com https://[bad",
+    "참고 (https://example.com/a). https://shop.test/path(foo) http://www.naver.com ftp://example.com https://[bad",
   );
   const links = parts.filter((part) => part.url);
   assert.equal(links.length, 2);
   assert.equal(links[0].text, "https://example.com/a");
-  assert.equal(links[1].text, "http://shop.test/path(foo)");
+  assert.equal(links[1].text, "https://shop.test/path(foo)");
   assert.equal(
     parts.map((part) => part.text).join(""),
-    "참고 (https://example.com/a). http://shop.test/path(foo) ftp://example.com https://[bad",
+    "참고 (https://example.com/a). https://shop.test/path(foo) http://www.naver.com ftp://example.com https://[bad",
   );
 });
 

@@ -115,6 +115,11 @@ export function ItemSavePage({
 
   // 폴더를 다 고른 뒤에 중복을 알리지 않도록 시트를 열기 전에 확인한다. 확인에 실패하면 저장 때 서버가 막는다.
   async function openFolderSheet() {
+    // Figma MSG-SAVE-006: 버튼은 켜 두고 누르면 아이템명이 비었다고 알린다(BUG-166).
+    if (isNameMissing) {
+      setToast(TOAST_MESSAGES.SAVE_006);
+      return;
+    }
     if (isRestrictedProduct(values.name, values.restrictionLabels)) {
       setToast(RESTRICTED_PRODUCT_MESSAGE);
       return;
@@ -172,7 +177,7 @@ export function ItemSavePage({
             className="px-margin"
             style={{ paddingBottom: isKeyboardVisible ? 16 : Math.max(insets.bottom, 16) }}
           >
-            <Button isDisabled={isNameMissing || isChecking} onPress={openFolderSheet}>
+            <Button isDisabled={isChecking} onPress={openFolderSheet}>
               폴더 선택하기
             </Button>
           </View>

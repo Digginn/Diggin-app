@@ -21,7 +21,7 @@ export function EmptyState({ message, variant = "all" }: EmptyStateProps) {
   const Image = IMAGES[variant];
 
   return (
-    <View className="flex-1 items-center justify-center gap-2">
+    <View className="flex-1 items-center justify-center gap-2 px-margin">
       <Image width={IMAGE_SIZE} height={IMAGE_SIZE} />
       <Text className="text-center text-gray-500 font-b1">{message}</Text>
     </View>
