@@ -65,6 +65,8 @@ select is(public.admin_set_retention_hold('16410000-0000-0000-0000-000000000001'
 select is(public.admin_set_retention_hold('16410000-0000-0000-0000-000000000001','16410000-0000-0000-0001-000000000001','report',:'recent_report',true),true,'보관 유지 표시');
 select is(public.admin_set_retention_hold('16410000-0000-0000-0000-000000000001','16410000-0000-0000-0001-000000000001','report',:'recent_report',false),false,'분쟁이 끝나면 보관 유지 해제');
 select is(public.admin_set_retention_hold('16410000-0000-0000-0000-000000000001','16410000-0000-0000-0001-000000000001','report',:'old_report',true),true,'처리 완료 사본 보관 유지');
+select public.admin_set_retention_hold('16410000-0000-0000-0000-000000000001','16410000-0000-0000-0001-000000000001','report_group',:'old_report',true);
+select public.admin_set_retention_hold('16410000-0000-0000-0000-000000000001','16410000-0000-0000-0001-000000000001','report_group',:'old_report',false);
 reset role;
 
 select private.delete_expired_records();
@@ -75,6 +77,12 @@ select is((select reported_content from private.reports where id=:'recent_report
 select is((select reported_content from private.reports where id=:'open_report'),'검토 중 사본','처리 중인 신고 사본은 남김');
 select is((select count(*)::int from private.reports),3,'신고 기록 자체는 지우지 않음');
 select public.admin_set_retention_hold('16410000-0000-0000-0000-000000000001','16410000-0000-0000-0001-000000000001','report',:'old_report',false);
+select public.admin_set_retention_hold('16410000-0000-0000-0000-000000000001','16410000-0000-0000-0001-000000000001','report_group',:'old_report',true);
+select public.admin_set_retention_hold('16410000-0000-0000-0000-000000000001','16410000-0000-0000-0001-000000000001','report',:'old_report',true);
+select public.admin_set_retention_hold('16410000-0000-0000-0000-000000000001','16410000-0000-0000-0001-000000000001','report',:'old_report',false);
+select private.delete_expired_records();
+select is((select reported_content from private.reports where id=:'old_report'),'오래된 처리 완료 사본','개별 보관을 풀어도 먼저 설정한 묶음 보관이 만료 사본을 보호한다');
+select public.admin_set_retention_hold('16410000-0000-0000-0000-000000000001','16410000-0000-0000-0001-000000000001','report_group',:'old_report',false);
 select private.delete_expired_records();
 select is((select reported_content from private.reports where id=:'old_report'),null,'보관 유지를 풀면 처리 완료 30일 지난 사본 삭제');
 

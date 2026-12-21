@@ -52,6 +52,7 @@ export function HoldConfirmDialog<T extends { is_held: boolean }>({
           {isRelease
             ? "보관 기간이 만료되면 기록이 자동으로 삭제됩니다."
             : "보관 기간이 만료되어도 기록이 자동으로 삭제되지 않습니다."}
+          {isRelease && recordType === "신고" && " 개별로 보관한 신고는 계속 보관됩니다."}
         </p>
       </div>
       <div className="logout-dialog__actions">

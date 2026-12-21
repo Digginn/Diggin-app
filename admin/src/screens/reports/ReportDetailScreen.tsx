@@ -360,7 +360,9 @@ export function ReportDetailScreen({
               </form>
             )}
             <ReportRetentionCard
-              isHeld={isHeld}
+              heldCount={isHeld ? report.reportCount : 0}
+              groupHeldCount={isHeld ? report.reportCount : 0}
+              reportCount={report.reportCount}
               onChange={(held) => {
                 setIsHeld(held);
                 showToast(held ? "보관 유지를 설정했습니다." : "보관 유지를 해제했습니다.");

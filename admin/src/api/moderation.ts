@@ -101,6 +101,8 @@ export type ReportDetail = {
   report: IndividualReport;
   related_reports: IndividualReport[];
   group_status: ReportStatus;
+  held_count?: number;
+  group_held_count?: number;
   report_count: number;
   post: Content | null;
   comment: Content | null;

@@ -1,7 +1,7 @@
 -- 개인정보 처리방침 제3조 보유기간이 지난 기록을 지운다(MY-007, RPT-005, RPT-006, #164).
 -- 이의제기·분쟁 중인 신고·제재는 운영자가 보관 유지를 표시해 자동 삭제에서 뺀다.
 create table private.retention_holds (
-  target_type text not null check (target_type in ('report', 'sanction')),
+  target_type text not null check (target_type in ('report', 'report_group', 'sanction')),
   target_id bigint not null,
   admin_id uuid not null references private.admin_users(id),
   created_at timestamptz not null default now(),
@@ -34,10 +34,10 @@ begin
     end if;
     if is_held then
       insert into private.retention_holds(target_type, target_id, admin_id)
-        select 'report', id, actor from unnest(report_ids) as ids(id)
+        select 'report_group', id, actor from unnest(report_ids) as ids(id)
         on conflict do nothing;
     else
-      delete from private.retention_holds where target_type = 'report' and target_id = any(report_ids);
+      delete from private.retention_holds where target_type = 'report_group' and target_id = any(report_ids);
     end if;
     return is_held;
   end if;
@@ -71,7 +71,7 @@ returns boolean language sql stable security definer set search_path = '' as $$
     select 1 from private.admin_actions a
     where a.id = action_id and a.created_at < now() - interval '1 year'
       and not exists (select 1 from private.user_sanctions s where s.action_id = a.id)
-      and not exists (select 1 from private.retention_holds h where h.target_type = 'report' and h.target_id = a.report_id)
+      and not exists (select 1 from private.retention_holds h where h.target_type in ('report', 'report_group') and h.target_id = a.report_id)
   );
 $$;
 revoke execute on function private.is_admin_action_expired(bigint) from public, anon, authenticated, service_role;
@@ -85,7 +85,7 @@ begin
   update private.reports r set reported_content = null
   where r.reported_content is not null and r.status in ('resolved', 'rejected')
     and r.updated_at < now() - interval '30 days'
-    and not exists (select 1 from private.retention_holds h where h.target_type = 'report' and h.target_id = r.id);
+    and not exists (select 1 from private.retention_holds h where h.target_type in ('report', 'report_group') and h.target_id = r.id);
 
   -- 해제되지 않은 영구 제한은 기간을 세지 않고 남긴다.
   delete from private.user_sanctions s
@@ -104,10 +104,10 @@ begin
     and not exists (select 1 from private.moderation_requests m where m.action_id = a.id);
   perform pg_catalog.set_config('private.retention_cleanup', '', true);
   delete from private.admin_access_logs l where l.created_at < now() - interval '1 year'
-    and not exists (select 1 from private.retention_holds h where h.target_type = 'report' and h.target_id = l.report_id);
+    and not exists (select 1 from private.retention_holds h where h.target_type in ('report', 'report_group') and h.target_id = l.report_id);
   delete from private.admin_console_access_logs where created_at < now() - interval '1 year';
   delete from private.retention_holds h
-  where (h.target_type = 'report' and not exists (select 1 from private.reports r where r.id = h.target_id)) or
+  where (h.target_type in ('report', 'report_group') and not exists (select 1 from private.reports r where r.id = h.target_id)) or
     (h.target_type = 'sanction' and not exists (select 1 from private.user_sanctions s where s.id = h.target_id));
 end;
 $$;

@@ -634,7 +634,13 @@ test("신고 보관은 상세 ID로 묶음 전체에 요청하고 취소·처리
   });
   await setup(page, async (body, route) => {
     if (body.resource === "report_detail") {
-      await reply(route, { ...detail("resolved"), is_held: held, report_count: 53 });
+      await reply(route, {
+        ...detail("resolved"),
+        is_held: held,
+        held_count: held ? 53 : 1,
+        group_held_count: held ? 53 : 0,
+        report_count: 53,
+      });
       return true;
     }
     if (body.action !== "retention_hold") return false;
@@ -660,14 +666,16 @@ test("신고 보관은 상세 ID로 묶음 전체에 요청하고 취소·처리
   await expect(card.getByRole("button", { name: "처리 중" })).toBeDisabled();
   release();
   await expect(page.locator(".admin-toast")).toContainText("처리하지 못했습니다");
-  await expect(card).toContainText("삭제 예정");
+  await expect(card).toContainText("일부 보관 중");
   fail = false;
   await hold.click();
   await confirm.click();
   await expect(card.getByRole("button", { name: "유지 해제하기" })).toBeVisible();
   await page.reload();
   await card.getByRole("button", { name: "유지 해제하기" }).click();
+  await expect(page.getByRole("dialog")).toContainText("개별로 보관한 신고는 계속 보관됩니다.");
   await page.getByRole("button", { name: "해제할게요" }).click();
+  await expect(card).toContainText("일부 보관 중");
   await expect(hold).toBeEnabled();
   expect(calls).toEqual(
     [true, true, false].map((held) => ({
@@ -679,11 +687,30 @@ test("신고 보관은 상세 ID로 묶음 전체에 요청하고 취소·처리
   );
 });
 
+test("새 신고가 추가된 묶음은 나머지 보관과 기존 묶음 해제를 모두 제공한다", async ({ page }) => {
+  await signedIn(page);
+  await setup(page, async (body, route) => {
+    if (body.resource !== "report_detail") return false;
+    await reply(route, { ...detail(), report_count: 3, held_count: 2, group_held_count: 2 });
+    return true;
+  });
+  await page.goto(`/#/reports/${group.id}`);
+  const card = page.getByRole("region", { name: "기록 보관" });
+  await expect(card).toContainText("일부 보관 중");
+  await expect(card.getByRole("button", { name: "보관 유지하기" })).toBeEnabled();
+  await expect(card.getByRole("button", { name: "유지 해제하기" })).toBeEnabled();
+});
+
 test("이전 버전의 신고 상세 응답에 보관 정보가 없으면 변경을 막는다", async ({ page }) => {
   await signedIn(page);
   await setup(page, async (body, route) => {
     if (body.resource !== "report_detail") return false;
-    await reply(route, { ...detail(), is_held: undefined });
+    await reply(route, {
+      ...detail(),
+      is_held: true,
+      held_count: undefined,
+      group_held_count: undefined,
+    });
     return true;
   });
   await page.goto(`/#/reports/${group.id}`);

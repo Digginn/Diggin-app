@@ -443,7 +443,9 @@ export function LiveReportDetailScreen({
                   </form>
                 )}
                 <ReportRetentionCard
-                  isHeld={data.is_held}
+                  heldCount={data.held_count}
+                  groupHeldCount={data.group_held_count}
+                  reportCount={data.report_count}
                   pending={holding}
                   disabled={isApplying || hasPendingPlan || isLoadingReports}
                   onChange={changeHold}

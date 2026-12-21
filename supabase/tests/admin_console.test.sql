@@ -114,14 +114,16 @@ select ok(public.admin_set_retention_hold('22400000-0000-0000-0000-000000000001'
 select is(public.admin_console('22400000-0000-0000-0000-000000000001','22400000-0000-0000-0001-000000000001','report_detail','','all','all',1,current_setting('test.admin224.report')::bigint)->>'is_held','true','재조회 시 보관 유지');
 reset role;
 select is((select count(*) from private.retention_holds h join private.reports r on r.id=h.target_id
-  where h.target_type='report' and r.reported_user_id='22400000-0000-0000-0000-000000000002'),2::bigint,'같은 작성자의 다른 게시글은 제외');
+  where h.target_type='report_group' and r.reported_user_id='22400000-0000-0000-0000-000000000002'),2::bigint,'같은 작성자의 다른 게시글은 제외');
 set local role service_role;
 select is(public.admin_set_retention_hold('22400000-0000-0000-0000-000000000001','22400000-0000-0000-0001-000000000001','report_group',current_setting('test.admin224.report')::bigint,false),false,'신고 묶음 전체 해제');
-select is(public.admin_console('22400000-0000-0000-0000-000000000001','22400000-0000-0000-0001-000000000001','report_detail','','all','all',1,current_setting('test.admin224.report')::bigint)->>'is_held','false','해제 후 삭제 예정');
+select is(public.admin_console('22400000-0000-0000-0000-000000000001','22400000-0000-0000-0001-000000000001','report_detail','','all','all',1,current_setting('test.admin224.report')::bigint)->>'is_held','false','개별 보관만 남으면 전체 보관이 아니다');
+select is(public.admin_console('22400000-0000-0000-0000-000000000001','22400000-0000-0000-0001-000000000001','report_detail','','all','all',1,current_setting('test.admin224.report')::bigint)->>'held_count','1','먼저 개별 보관했던 신고는 여전히 보호된다');
+select is(public.admin_console('22400000-0000-0000-0000-000000000001','22400000-0000-0000-0001-000000000001','report_detail','','all','all',1,current_setting('test.admin224.report')::bigint)->>'group_held_count','0','묶음 보관은 모두 해제됐다');
 select throws_ok($$select public.admin_set_retention_hold('22400000-0000-0000-0000-000000000001','22400000-0000-0000-0001-000000000001','report_group',-1,true)$$,'P0002','retention_target_not_found','잘못된 신고 ID는 거부');
 reset role;
 select is((select count(*) from private.retention_holds h join private.reports r on r.id=h.target_id
-  where h.target_type='report' and r.reported_user_id='22400000-0000-0000-0000-000000000002'),0::bigint,'두 건 모두 해제');
+  where h.target_type='report_group' and r.reported_user_id='22400000-0000-0000-0000-000000000002'),0::bigint,'두 건 모두 해제');
 update private.admin_users set disabled_at=now() where id='22400000-0000-0000-0000-000000000001';
 set local role service_role;
 select throws_ok($$select public.admin_console('22400000-0000-0000-0000-000000000001','22400000-0000-0000-0001-000000000001','reports')$$,'42501','admin_required','비활성 운영자는 기존 세션으로도 조회 불가');

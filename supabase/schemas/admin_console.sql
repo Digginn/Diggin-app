@@ -37,13 +37,17 @@ begin
       'author_name',(select p.nickname from public.profiles p where p.id=selected_report.reported_user_id),
       'group_status',(select case when bool_or(r.status='received') then 'received' when bool_or(r.status='reviewing') then 'reviewing'
         when bool_or(r.status='resolved') then 'resolved' else 'rejected' end from private.reports r
-        where r.target_type=selected_report.target_type and (r.post_id=selected_report.post_id or r.comment_id=selected_report.comment_id)),
-      'is_held',(select bool_and(h.target_id is not null) from private.reports r
-        left join private.retention_holds h on h.target_type='report' and h.target_id=r.id
-        where r.target_type=selected_report.target_type
-          and (r.post_id=selected_report.post_id or r.comment_id=selected_report.comment_id)),
-      'report_count',(select count(*) from private.reports r where r.target_type=selected_report.target_type
-        and (r.post_id=selected_report.post_id or r.comment_id=selected_report.comment_id)));
+        where r.target_type=selected_report.target_type and (r.post_id=selected_report.post_id or r.comment_id=selected_report.comment_id))) || (
+      select jsonb_build_object(
+        'report_count', count(*),
+        'is_held', bool_and(individual_hold.target_id is not null or group_hold.target_id is not null),
+        'held_count', count(*) filter (where individual_hold.target_id is not null or group_hold.target_id is not null),
+        'group_held_count', count(group_hold.target_id))
+      from private.reports r
+      left join private.retention_holds individual_hold on individual_hold.target_type='report' and individual_hold.target_id=r.id
+      left join private.retention_holds group_hold on group_hold.target_type='report_group' and group_hold.target_id=r.id
+      where r.target_type=selected_report.target_type
+        and (r.post_id=selected_report.post_id or r.comment_id=selected_report.comment_id));
   end if;
   if resource='reports' then
     with grouped as (
