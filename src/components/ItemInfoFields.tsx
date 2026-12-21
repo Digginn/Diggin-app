@@ -4,7 +4,7 @@ import { Modal, Pressable, Text, View } from "react-native";
 import { splitGraphemes } from "unicode-segmenter/grapheme";
 
 import TooltipSvg from "@/assets/images/icon-tooltip.svg";
-import { TextField } from "@/components/Field";
+import { HelperText, TextField } from "@/components/Field";
 import { Tooltip } from "@/components/Tooltip";
 import { WishLevelSelect } from "@/components/WishLevelSelect";
 import { useNativeModalVisible } from "@/hooks/useNativeModalVisible";
@@ -22,10 +22,22 @@ export const WISH_LEVEL_HINT =
 export const WISH_LEVEL_HINT_WIDE =
   "얼마나 사고 싶은지를 3단계로 기록해두어\nALL 탭에서 빠르게 분류할 수 있습니다.";
 
-// DB가 거절하는 길이·범위를 입력 단계에서 막는다. 가격은 정수 범위(약 21억) 안의 9자리까지.
+// DB가 거절하는 길이·범위를 입력 단계에서 막는다. 가격은 정수 최댓값의 자릿수까지 받고 넘으면 알린다.
 const NAME_MAX_LENGTH = 100;
 const BRAND_MAX_LENGTH = 30;
-const PRICE_MAX_DIGITS = 9;
+const PRICE_MAX = 2147483647;
+
+/** 입력은 글자(이모지 한 개) 단위로 막지만 DB는 NFC 코드 포인트로 세어, 넘친 경우를 알린다. */
+export function itemInfoErrors(values: ItemSaveValues) {
+  const length = (text: string) => [...text.normalize("NFC").trim()].length;
+  return {
+    name: length(values.name) > NAME_MAX_LENGTH ? "아이템명은 1~100자로 입력해 주세요." : undefined,
+    brand:
+      length(values.brand) > BRAND_MAX_LENGTH ? "브랜드명은 최대 30자로 입력해 주세요." : undefined,
+    price:
+      Number(values.price) > PRICE_MAX ? "가격은 0~2,147,483,647원으로 입력해 주세요." : undefined,
+  };
+}
 
 const HINT_GAP = 10;
 const HINT_TOP_OFFSET = 4;
@@ -65,6 +77,7 @@ export function ItemInfoFields({
   const [hintAnchor, setHintAnchor] = useState<Anchor>({ x: 0, y: 0, width: 0, height: 0 });
   const isHintVisible = useNativeModalVisible(overlay === "hint");
   const isNameMissing = !values.name.trim();
+  const errors = itemInfoErrors(values);
 
   const update =
     <K extends keyof ItemSaveValues>(key: K) =>
@@ -89,19 +102,21 @@ export function ItemInfoFields({
           <FieldLabel label="아이템명" isMissing={isNameMissing} />
           <TextField
             growsTo={88}
-            isError={isNameMissing}
+            isError={isNameMissing || !!errors.name}
             placeholder="아이템명을 입력해 주세요."
             value={values.name}
             onChangeText={(text) =>
               update("name")(Array.from(splitGraphemes(text)).slice(0, NAME_MAX_LENGTH).join(""))
             }
           />
+          {errors.name && <HelperText status="error" message={errors.name} />}
         </View>
 
         <View className="flex-row gap-4">
           <View className="flex-1 gap-2">
             <Text className="text-gray-900 font-b3">브랜드명</Text>
             <TextField
+              isError={!!errors.brand}
               placeholder="선택 입력"
               value={values.brand}
               onChangeText={(text) =>
@@ -110,18 +125,21 @@ export function ItemInfoFields({
                 )
               }
             />
+            {errors.brand && <HelperText status="error" message={errors.brand} />}
           </View>
           <View className="flex-1 gap-2">
             <Text className="text-gray-900 font-b3">가격</Text>
             {/* SAVE-005 가격은 선택값이다. 비워 두면 null로 저장해 "가격 정보 없음"으로 보인다. */}
             <TextField
+              isError={!!errors.price}
               keyboardType="number-pad"
               placeholder="가격 입력"
               value={formatPriceInput(values.price)}
               onChangeText={(text) =>
-                update("price")(text.replace(/\D/g, "").slice(0, PRICE_MAX_DIGITS))
+                update("price")(text.replace(/\D/g, "").slice(0, String(PRICE_MAX).length))
               }
             />
+            {errors.price && <HelperText status="error" message={errors.price} />}
           </View>
         </View>
       </View>

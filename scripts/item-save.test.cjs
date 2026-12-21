@@ -174,8 +174,9 @@ test("아이템명이 비면 바로 오류를 띄우고 저장을 막으며, 가
     "nativewind": { cssInterop: (component) => component },
     "@/components/BottomSheet": { BottomSheet: "BottomSheet" },
     "@/components/Button": { Button: "Button" },
-    "@/components/Field": { TextField: "TextField" },
+    "@/components/Field": { HelperText: "HelperText", TextField: "TextField" },
     "@/components/modal": { ActionModal: "ActionModal" },
+    "@/constants/messages": { TOAST_MESSAGES: { SAVE_006: "아이템명을 입력해 주세요." } },
     "@/components/Tooltip": { Tooltip: "Tooltip" },
     "@/hooks/useNativeModalVisible": { useNativeModalVisible: (visible) => visible },
     "@/components/WishLevelSelect": { WishLevelSelect: "WishLevelSelect" },
@@ -248,9 +249,22 @@ test("아이템명이 비면 바로 오류를 띄우고 저장을 막으며, 가
   assert.equal(saved.at(-1).price, "0");
 
   // DB가 거절하는 길이·범위는 입력 단계에서 막는다.
-  priceField().props.onChangeText("12345678901");
+  priceField().props.onChangeText("1,000,000,000");
   await saveButton().props.onPress();
-  assert.equal(saved.at(-1).price, "123456789", "정수 범위를 넘지 않게 9자리까지만 받는다");
+  assert.equal(saved.at(-1).price, "1000000000", "10억도 자르지 않고 저장한다");
+  const savedCount = saved.length;
+  priceField().props.onChangeText("21474836489");
+  assert.equal(priceField().props.value, "2,147,483,648", "정수 최댓값의 자릿수까지만 받는다");
+  assert.ok(priceField().props.isError);
+  assert.ok(
+    render().some((node) => node.type === "HelperText"),
+    "넘친 가격은 이유를 알린다",
+  );
+  assert.equal(saveButton().props.isDisabled, true);
+  await saveButton().props.onPress();
+  assert.equal(saved.length, savedCount, "범위를 넘은 가격은 저장하지 않는다");
+  priceField().props.onChangeText("2147483647");
+  assert.ok(!priceField().props.isError);
   const brandField = () =>
     render().find((node) => node.type === "TextField" && node.props.placeholder === "선택 입력");
   assert.equal(nameField().props.maxLength, undefined);
@@ -259,6 +273,10 @@ test("아이템명이 비면 바로 오류를 띄우고 저장을 막으며, 가
   brandField().props.onChangeText(`${"브".repeat(29)}👨‍👩‍👧‍👦초과`);
   assert.equal(nameField().props.value, `${"새".repeat(99)}👍🏻`);
   assert.equal(brandField().props.value, `${"브".repeat(29)}👨‍👩‍👧‍👦`);
+  // DB는 코드 포인트로 세어 이모지가 넘칠 수 있다. 막힌 이유를 입력 칸 아래에 보여 준다.
+  assert.ok(nameField().props.isError && brandField().props.isError);
+  assert.equal(render().filter((node) => node.type === "HelperText").length, 2);
+  assert.equal(saveButton().props.isDisabled, true);
   nameField().props.onChangeText("새".repeat(100));
   nameField().props.onChangeText(`${nameField().props.value}상품`);
   assert.equal(nameField().props.value, "새".repeat(100));
@@ -319,6 +337,18 @@ test("아이템명이 비면 바로 오류를 띄우고 저장을 막으며, 가
   assert.equal(nameField().props.isError, true, "공백만 있는 아이템명은 빈 값이다");
   assert.equal(requiredCount(), 1);
   assert.equal(saveButton().props.isDisabled, true);
+
+  // BUG-166 iOS 공유 시트도 버튼은 켜 두고, 누르면 폴더 선택 대신 MSG-SAVE-006을 띄운다.
+  const sharedButton = () =>
+    render({ submitLabel: "폴더 선택하기" }).find((node) => node.type === "Button");
+  const savedBeforeShare = saved.length;
+  assert.equal(sharedButton().props.isDisabled, false);
+  await sharedButton().props.onPress();
+  assert.equal(saved.length, savedBeforeShare);
+  assert.equal(
+    render({ submitLabel: "폴더 선택하기" })[0].props.toastMessage,
+    "아이템명을 입력해 주세요.",
+  );
 });
 
 test("폴더 선택하기는 폴더 목록이 없으면 다시 불러오고, 그래도 없으면 시트 대신 안내를 띄운다", async () => {
@@ -369,7 +399,7 @@ test("폴더 선택하기는 폴더 목록이 없으면 다시 불러오고, 그
       FolderManageSheet: "FolderManageSheet",
     },
     "@/screens/item-detail/components/ItemEditSheet": { ITEM_INFO_DESCRIPTION: {} },
-    "@/components/ItemInfoFields": { ItemInfoFields: "ItemInfoFields" },
+    "@/components/ItemInfoFields": { ItemInfoFields: "ItemInfoFields", itemInfoErrors: () => ({}) },
   });
   let name = "아이템";
   const render = () => {
