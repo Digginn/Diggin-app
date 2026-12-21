@@ -111,6 +111,7 @@ test("댓글 150자 초과 입력은 차단하고, 기존 초과 댓글의 길�
   const { createTextLimitHarness } = require("./text-limit-test-helper.cjs");
   const limit = createTextLimitHarness();
   let isFocused = false;
+  let scrollBar = null;
   const { CommentInput } = load("../src/components/CommentInput.tsx", {
     ...limit.mocks,
     "@/constants/comments": load("../src/constants/comments.ts", {}),
@@ -124,7 +125,16 @@ test("댓글 150자 초과 입력은 차단하고, 기존 초과 댓글의 길�
         },
       ],
     },
-    "react-native": { View: "View", Text: "Text", Pressable: "Pressable", TextInput: "TextInput" },
+    "react-native": {
+      Platform: { OS: "android" },
+      View: "View",
+      Text: "Text",
+      Pressable: "Pressable",
+      TextInput: "TextInput",
+    },
+    "@/components/Field": {
+      useScrollIndicator: () => ({ bar: { bar: scrollBar }, handleLayout() {} }),
+    },
     "@/assets/images/icon-send.svg": { __esModule: true, default: "SendSvg" },
     "@/theme": {
       colors: { gray: { 400: "gray", 900: "black" } },
@@ -158,6 +168,16 @@ test("댓글 150자 초과 입력은 차단하고, 기존 초과 댓글의 길�
   assert.match(field.props.className, /\bp-0\b/);
   assert.equal(field.props.style.maxHeight, 68);
   assert.ok(findAll(tooLong, "View").some((view) => view.props.className.includes("py-[13px]")));
+  // BUG-185 Android는 3줄을 넘으면 아이템명 칸처럼 스크롤바를 직접 그린다.
+  const scrollBarView = () =>
+    findAll(render(longValue), "View").find((view) => view.props.className.includes("bg-gray-400"));
+  assert.equal(scrollBarView(), undefined, "넘치지 않으면 그리지 않는다");
+  scrollBar = { length: 30, offset: 4 };
+  assert.equal(
+    JSON.stringify(scrollBarView().props.style),
+    JSON.stringify({ top: 17, height: 30 }),
+  );
+  scrollBar = null;
   field.props.onChangeText("a".repeat(149) + "\r\n");
   const recovered = render(changed);
   assert.equal(findAll(recovered, "Text").length, 0);

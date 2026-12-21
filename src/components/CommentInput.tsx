@@ -1,8 +1,9 @@
 import { clsx } from "clsx";
 import { forwardRef, useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Platform, Pressable, Text, TextInput, View } from "react-native";
 
 import SendSvg from "@/assets/images/icon-send.svg";
+import { useScrollIndicator } from "@/components/Field";
 import { TextLimitCounter } from "@/components/TextLimitCounter";
 import { COMMENT_MAX_LENGTH } from "@/constants/comments";
 import { useTextLimit } from "@/hooks/useTextLimit";
@@ -12,6 +13,9 @@ import { normalizeText, textLength } from "@/utils/text";
 const SEND_ICON_SIZE = 26.667;
 // 3줄(22.4×3)까지 늘고 그 뒤로는 입력창 안에서 스크롤함. 위아래 여백 13은 바깥에 둔다.
 const MAX_TEXT_HEIGHT = 68;
+const TEXT_PADDING_Y = 13;
+// iOS는 입력창이 기본 스크롤바를 그리고, Android는 그리지 않아 아이템명 칸처럼 직접 그린다(BUG-185).
+const hasScrollIndicator = Platform.OS === "android";
 export { COMMENT_MAX_LENGTH };
 
 type CommentInputProps = {
@@ -39,6 +43,8 @@ export const CommentInput = forwardRef<TextInput, CommentInputProps>(function Co
   ref,
 ) {
   const [isFocused, setIsFocused] = useState(false);
+  const scroll = useScrollIndicator();
+  const { bar } = scroll.bar;
   const { limitInput, onSelectionChange, ...counter } = useTextLimit(
     value,
     COMMENT_MAX_LENGTH,
@@ -94,7 +100,18 @@ export const CommentInput = forwardRef<TextInput, CommentInputProps>(function Co
             onBlur={() => setIsFocused(false)}
             onChangeText={(text) => onChangeText(limitInput(normalizeText(text)))}
             onSelectionChange={onSelectionChange}
+            onLayout={hasScrollIndicator ? scroll.handleLayout : undefined}
+            onContentSizeChange={hasScrollIndicator ? scroll.handleContentSizeChange : undefined}
+            onScroll={hasScrollIndicator ? scroll.handleScroll : undefined}
           />
+          {/* Figma CMT-01 ScrollBar: 글 영역 오른쪽 끝, 폭 3, #B9B9B9. */}
+          {hasScrollIndicator && bar ? (
+            <View
+              pointerEvents="none"
+              className="absolute right-0 w-[3px] rounded-[1.5px] bg-gray-400"
+              style={{ top: TEXT_PADDING_Y + bar.offset, height: bar.length }}
+            />
+          ) : null}
         </View>
         <Pressable
           accessibilityLabel={isEditing ? "댓글 수정 저장" : "댓글 등록"}
