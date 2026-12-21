@@ -114,6 +114,23 @@ test("아이템 추가에서 한 글자씩 입력할 때 원문을 유지하고 
     await pending;
   }
   assert.deepEqual(submitted, [link, link, link]);
+
+  const nextLink = "https://shop.example.com/new";
+  const checks = [];
+  networkCheck = () => new Promise((resolve) => checks.push(resolve));
+  render().field.onChangeText(link);
+  const first = render().submit();
+  render().field.onChangeText(nextLink);
+  const second = render().submit();
+  assert.equal(checks.length, 2, "변경한 링크는 첫 확인 중에도 바로 제출할 수 있다");
+  checks[0](network);
+  await first;
+  assert.deepEqual(submitted, [link, link, link]);
+  await render().submit();
+  assert.equal(checks.length, 2, "첫 응답이 도착해도 새 링크의 중복 제출은 막는다");
+  checks[1](network);
+  await second;
+  assert.deepEqual(submitted, [link, link, link, nextLink]);
 });
 
 test("유효한 포트는 그대로 두고 잘못된 호스트와 포트는 건너뛴다", () => {

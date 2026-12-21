@@ -24,13 +24,11 @@ export function ItemLinkSheet({
   const [url, setUrl] = useState("");
   const [isError, setError] = useState(false);
   const [toast, setToast] = useState<string>();
-  // 연결을 확인하는 사이 다시 눌러 같은 링크를 두 번 불러오지 않게 막는다.
-  const isCheckingRef = useRef(false);
-  // 확인하는 사이 취소하거나 링크를 바꾸면 늦게 온 결과로 예전 링크를 불러오지 않는다.
-  const requestRef = useRef(0);
+  // 입력 변경·취소 직전의 응답이 새 요청을 제출하거나 해제하지 않도록 요청을 구분한다.
+  const pendingCheckRef = useRef<symbol | null>(null);
 
   function cancel() {
-    requestRef.current += 1;
+    pendingCheckRef.current = null;
     onRequestClose();
   }
 
@@ -43,12 +41,12 @@ export function ItemLinkSheet({
       setToast(TOAST_MESSAGES.SAVE_005);
       return;
     }
-    if (isCheckingRef.current) return;
-    isCheckingRef.current = true;
-    const request = requestRef.current;
+    if (pendingCheckRef.current !== null) return;
+    const request = Symbol();
+    pendingCheckRef.current = request;
     const network = await getNetworkStateAsync().catch(() => null);
-    isCheckingRef.current = false;
-    if (request !== requestRef.current) return;
+    if (pendingCheckRef.current !== request) return;
+    pendingCheckRef.current = null;
     // MSG-SYS-001: 연결이 없으면 페이지를 열지 않고 시트와 입력한 링크를 그대로 둔다(BUG-178).
     if (network?.isConnected === false || network?.isInternetReachable === false) {
       setToast(TOAST_MESSAGES.SYS_001);
@@ -89,7 +87,7 @@ export function ItemLinkSheet({
               placeholder="아이템 링크를 붙여넣어 주세요."
               value={url}
               onChangeText={(next) => {
-                requestRef.current += 1;
+                pendingCheckRef.current = null;
                 setUrl(next);
                 setError(false);
               }}
