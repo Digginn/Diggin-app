@@ -3,7 +3,7 @@ import { ScrollView, Text, View } from "react-native";
 
 import { BottomSheet } from "@/components/BottomSheet";
 import { Button } from "@/components/Button";
-import { ItemInfoFields, itemInfoErrors, type ItemInfoOverlay } from "@/components/ItemInfoFields";
+import { ItemInfoFields, type ItemInfoOverlay } from "@/components/ItemInfoFields";
 import { ActionModal } from "@/components/modal";
 import { TOAST_MESSAGES } from "@/constants/messages";
 import type { ItemSaveValues } from "@/types/wish-item";
@@ -60,10 +60,9 @@ export function ItemEditSheet({
     (key) => values[key] !== initialValues[key],
   );
   const isNameMissing = !values.name.trim();
-  const hasFieldError = Object.values(itemInfoErrors(values)).some(Boolean);
 
   async function submit() {
-    if (isSubmittingRef.current || hasFieldError) return;
+    if (isSubmittingRef.current) return;
     // Figma MSG-SAVE-006: 공유 저장도 버튼은 켜 두고 누르면 아이템명이 비었다고 알린다(BUG-166).
     if (isNameMissing) {
       setToast(TOAST_MESSAGES.SAVE_006);
@@ -173,7 +172,7 @@ export function ItemEditSheet({
           )}
           <Button
             className="flex-1"
-            isDisabled={(isNameMissing && !submitLabel) || hasFieldError || isSubmitting}
+            isDisabled={(isNameMissing && !submitLabel) || isSubmitting}
             onPress={submit}
           >
             {submitLabel ?? "저장하기"}

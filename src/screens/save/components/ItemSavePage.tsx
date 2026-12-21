@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { findProductIdByUrl } from "@/api/products";
 import { AppBar } from "@/components/app-bar";
 import { Button } from "@/components/Button";
-import { ItemInfoFields, itemInfoErrors, type ItemInfoOverlay } from "@/components/ItemInfoFields";
+import { ItemInfoFields, type ItemInfoOverlay } from "@/components/ItemInfoFields";
 import { ActionModal } from "@/components/modal";
 import { ToastText } from "@/components/ToastText";
 import { TOAST_MESSAGES } from "@/constants/messages";
@@ -120,8 +120,6 @@ export function ItemSavePage({
       setToast(TOAST_MESSAGES.SAVE_006);
       return;
     }
-    // 넘친 글자 수·가격은 입력 칸 아래에 이미 안내된다.
-    if (Object.values(itemInfoErrors(values)).some(Boolean)) return;
     if (isRestrictedProduct(values.name, values.restrictionLabels)) {
       setToast(RESTRICTED_PRODUCT_MESSAGE);
       return;
