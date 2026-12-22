@@ -36,6 +36,8 @@ type WishLevelProps = {
   hasScrim?: boolean;
   selected?: WishLevelKey | null;
   onSelect?: (level: WishLevelKey) => void;
+  /** 상품 상세 Figma WishLevel은 칩 높이가 32다. ALL·폴더·검색(wishscore)은 기본 28. */
+  chipClassName?: string;
 };
 
 const LEVEL_KEYS: WishLevelKey[] = ["high", "medium", "low"];
@@ -135,6 +137,7 @@ export function WishLevel({
   hasScrim = false,
   selected = null,
   onSelect,
+  chipClassName,
 }: WishLevelProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isUp, setIsUp] = useState(false);
@@ -183,6 +186,7 @@ export function WishLevel({
         isOpen={isOpen}
         onPress={handlePress}
         accessibilityLabel="위시 레벨 필터"
+        className={chipClassName}
       />
 
       <Modal
@@ -205,6 +209,7 @@ export function WishLevel({
               isOpen
               onPress={handleClose}
               accessibilityLabel="위시 레벨 필터"
+              className={chipClassName}
             />
           </View>
         ) : null}

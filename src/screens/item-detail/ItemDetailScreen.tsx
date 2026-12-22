@@ -317,6 +317,7 @@ export function ItemDetailScreen() {
                 <WishLevel
                   levels={counts.data?.levels ?? EMPTY_LEVELS}
                   openDirection="up"
+                  chipClassName="h-8"
                   selected={item.wishLevel}
                   onSelect={(level) =>
                     updateProduct.mutate(
