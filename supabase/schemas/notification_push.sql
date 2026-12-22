@@ -31,10 +31,10 @@ returns boolean language sql stable security definer set search_path = '' as $$
     where n.id = notification_id and n.created_at > now() - interval '24 hours'
       and u.status <> 'suspended' and coalesce(s.push_enabled, true)
       and p.deleted_at is null and p.hidden_at is null
-      and (n.type <> 'post_commented' or exists (
+      and (n.type not in ('post_commented', 'comment_liked') or exists (
         select 1 from private.comments c
         left join private.comments parent on parent.id = c.parent_id
-        where c.post_id = n.post_id and n.event_key in ('comment:' || c.id, 'reply:' || c.id)
+        where c.post_id = n.post_id and n.event_key in ('comment:' || c.id, 'reply:' || c.id, 'comment_like10:' || c.id)
           and c.deleted_at is null and c.hidden_at is null
           and (c.parent_id is null or (parent.deleted_at is null and parent.hidden_at is null))
       ))

@@ -36,6 +36,15 @@ create table private.post_like_notifications (
   created_at timestamptz not null default now()
 );
 
+-- NOTI-011 댓글 좋아요 10개 알림 발송 이력. 알림이 30일 뒤 지워져도 댓글당 한 번만 보낸다.
+-- 댓글이 지워지거나 작성자가 탈퇴하면 함께 지운다(소프트 삭제는 delete_old_notifications에서 정리).
+create table private.comment_like_notifications (
+  comment_id bigint primary key references private.comments(id) on delete cascade,
+  recipient_id uuid not null references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+create index comment_like_notifications_recipient_idx on private.comment_like_notifications(recipient_id);
+
 -- 알림함을 마지막으로 연 시각. 이보다 뒤에 온 알림이 안 읽은 알림이다(종 아이콘 점, 목록 Gray50 배경).
 -- 알림마다 읽음을 두지 않고 열면 전부 읽음으로 본다(개인정보처리방침 "알림함 마지막 확인 시각").
 create table private.notification_checks (
@@ -53,10 +62,11 @@ create table private.notification_settings (
 alter table private.notifications enable row level security;
 alter table private.like_notification_log enable row level security;
 alter table private.post_like_notifications enable row level security;
+alter table private.comment_like_notifications enable row level security;
 alter table private.notification_checks enable row level security;
 alter table private.notification_settings enable row level security;
 revoke all on table private.notifications, private.like_notification_log, private.post_like_notifications,
-  private.notification_checks, private.notification_settings from public, anon, authenticated;
+  private.comment_like_notifications, private.notification_checks, private.notification_settings from public, anon, authenticated;
 revoke all on sequence private.notifications_id_seq from public, anon, authenticated;
 
 -- 받는 사람이 차단했거나 신고한 사람의 행동은 알리지 않는다. 트리거는 행동한 사람 권한으로 돌아 auth.uid()를 쓸 수 없다.
@@ -141,6 +151,32 @@ begin
 end;
 $$;
 
+-- NOTI-011 내 원 댓글의 좋아요가 처음 10개가 됐을 때 한 번만 알린다. 일반 게시글·투표글·공지 댓글 모두 해당하고
+-- 답글 좋아요는 알리지 않는다. 좋아요 쓰기는 댓글 행을 잠가 줄을 세우므로 10번째 좋아요를 동시에 놓치지 않는다.
+create or replace function private.notify_comment_liked()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare
+  target private.comments%rowtype;
+begin
+  select * into target from private.comments where id = new.comment_id;
+  if target.parent_id is not null or target.author_id is null or target.deleted_at is not null or
+     target.hidden_at is not null or
+     not exists (select 1 from private.posts p where p.id = target.post_id and p.deleted_at is null and p.hidden_at is null) or
+     (select count(*) from private.comment_likes l where l.comment_id = target.id) <> 10 then
+    return new;
+  end if;
+  insert into private.comment_like_notifications(comment_id, recipient_id) values (target.id, target.author_id)
+  on conflict do nothing;
+  if not found then return new; end if;
+  insert into private.notifications(recipient_id, type, post_id, title, body, event_key)
+  values (target.author_id, 'comment_liked', target.post_id, '내 댓글에 10개 이상의 좋아요가 달렸어요.',
+          '''' || private.notification_excerpt(target.content, 20) || ''' 댓글에 달린 좋아요를 확인해 보세요.',
+          'comment_like10:' || target.id)
+  on conflict (event_key) do nothing;
+  return new;
+end;
+$$;
+
 create trigger comments_notify_post_author
 after insert on private.comments
 for each row execute function private.notify_post_commented();
@@ -148,6 +184,10 @@ for each row execute function private.notify_post_commented();
 create trigger post_likes_notify_post_author
 after insert on private.post_likes
 for each row execute function private.notify_post_liked();
+
+create trigger comment_likes_notify_comment_author
+after insert on private.comment_likes
+for each row execute function private.notify_comment_liked();
 
 -- NOTI-003 마감된 투표를 작성자에게 한 번 알린다. 알림을 만들 때 지워졌거나 숨겨진 투표는 알리지 않는다.
 -- 삭제 시 투표 응답도 지워져(VOTE-012) 보여 줄 결과가 없다. 알림을 받은 뒤 지워지면 누를 때 NOTI-006 안내를 띄운다.
@@ -173,7 +213,10 @@ $$;
 
 create or replace function private.delete_old_notifications()
 returns integer language sql security definer set search_path = '' as $$
-  with deleted as (
+  with deleted_history as (
+    delete from private.comment_like_notifications h
+    using private.comments c where c.id = h.comment_id and c.deleted_at is not null
+  ), deleted as (
     delete from private.notifications where created_at < now() - interval '30 days' returning 1
   )
   select count(*)::integer from deleted;
@@ -305,7 +348,8 @@ $$;
 
 revoke execute on function private.notification_actor_visible(uuid, uuid), private.notification_text(text),
   private.notification_excerpt(text, integer),
-  private.notify_post_commented(), private.notify_post_liked(), private.create_vote_ended_notifications(),
+  private.notify_post_commented(), private.notify_post_liked(), private.notify_comment_liked(),
+  private.create_vote_ended_notifications(),
   private.delete_old_notifications(), private.notification_viewer() from public, anon, authenticated;
 revoke execute on function private.get_notifications(timestamptz, bigint), public.get_notifications(timestamptz, bigint),
   private.has_unread_notifications(), public.has_unread_notifications(),
