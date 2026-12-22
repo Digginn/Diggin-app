@@ -50,7 +50,8 @@ export function PushNotifications() {
       }
       router.push({
         pathname: data.post_type === "vote" ? "/votes/[id]" : "/posts/[id]",
-        params: { id: data.post_id },
+        // NOTI-006 Push는 알림함처럼 미리 삭제 여부를 모르니 상세가 지워진 글을 안내하게 한다.
+        params: { id: data.post_id, fromPush: "1" },
       });
     };
     const responseListener = Notifications.addNotificationResponseReceivedListener(handle);
