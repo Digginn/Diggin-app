@@ -1,8 +1,5 @@
 SET local check_function_bodies = off;
 
--- 트리거 등록부터 기존 10개 이상 댓글 기록까지 좋아요 변경을 막아, 그 사이 9개로 줄어 기록이 빠지지 않게 한다.
-LOCK TABLE private.comment_likes IN SHARE ROW EXCLUSIVE MODE;
-
 CREATE OR REPLACE FUNCTION private.notification_excerpt(value text, max_length integer)
   RETURNS text
   LANGUAGE sql
@@ -97,18 +94,27 @@ ALTER TABLE "private"."comment_like_notifications"
 
 CREATE INDEX comment_like_notifications_recipient_idx ON private.comment_like_notifications USING btree (recipient_id);
 
-CREATE TRIGGER comment_likes_notify_comment_author
-  AFTER INSERT ON private.comment_likes
-  FOR EACH ROW
-  EXECUTE FUNCTION private.notify_comment_liked();
 
 REVOKE ALL ON FUNCTION "private"."notify_comment_liked"() FROM PUBLIC, anon, authenticated;
 
 -- NOTI-011 배포 전에 이미 좋아요 10개를 넘긴 원 댓글은 발송한 것으로 기록한다.
 -- 기록이 없으면 취소로 9개가 됐다가 다시 10개가 될 때 '처음 10개' 알림이 나간다.
-INSERT INTO private.comment_like_notifications(comment_id, recipient_id)
-SELECT c.id, c.author_id
-FROM private.comments c
-WHERE c.parent_id IS NULL AND c.author_id IS NOT NULL
-  AND (SELECT count(*) FROM private.comment_likes l WHERE l.comment_id = c.id) >= 10
-ON CONFLICT DO NOTHING;
+-- 트리거 등록부터 기록까지 좋아요 변경을 막아 그 사이 9개로 줄어 기록이 빠지지 않게 한다.
+-- 마이그레이션 도구가 문장마다 따로 실행해도 잠금이 유지되도록 한 블록으로 묶는다.
+DO $$
+BEGIN
+  LOCK TABLE private.comment_likes IN SHARE ROW EXCLUSIVE MODE;
+
+  CREATE TRIGGER comment_likes_notify_comment_author
+    AFTER INSERT ON private.comment_likes
+    FOR EACH ROW
+    EXECUTE FUNCTION private.notify_comment_liked();
+
+  INSERT INTO private.comment_like_notifications(comment_id, recipient_id)
+  SELECT c.id, c.author_id
+  FROM private.comments c
+  WHERE c.parent_id IS NULL AND c.author_id IS NOT NULL
+    AND (SELECT count(*) FROM private.comment_likes l WHERE l.comment_id = c.id) >= 10
+  ON CONFLICT DO NOTHING;
+END;
+$$;
