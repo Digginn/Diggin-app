@@ -37,7 +37,7 @@ create table private.post_like_notifications (
 );
 
 -- NOTI-011 댓글 좋아요 10개 알림 발송 이력. 알림이 30일 뒤 지워져도 댓글당 한 번만 보낸다.
--- 댓글이 지워지거나 작성자가 탈퇴하면 함께 지운다(소프트 삭제는 delete_old_notifications에서 정리).
+-- 댓글이 지워지거나 작성자가 탈퇴하면 함께 지운다. 댓글·글 소프트 삭제는 delete_old_notifications에서 정리한다.
 create table private.comment_like_notifications (
   comment_id bigint primary key references private.comments(id) on delete cascade,
   recipient_id uuid not null references public.profiles(id) on delete cascade,
@@ -215,7 +215,8 @@ create or replace function private.delete_old_notifications()
 returns integer language sql security definer set search_path = '' as $$
   with deleted_history as (
     delete from private.comment_like_notifications h
-    using private.comments c where c.id = h.comment_id and c.deleted_at is not null
+    using private.comments c join private.posts p on p.id = c.post_id
+    where c.id = h.comment_id and (c.deleted_at is not null or p.deleted_at is not null)
   ), deleted as (
     delete from private.notifications where created_at < now() - interval '30 days' returning 1
   )

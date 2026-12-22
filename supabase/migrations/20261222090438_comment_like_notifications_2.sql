@@ -8,7 +8,8 @@ CREATE OR REPLACE FUNCTION private.delete_old_notifications()
   AS $function$
   with deleted_history as (
     delete from private.comment_like_notifications h
-    using private.comments c where c.id = h.comment_id and c.deleted_at is not null
+    using private.comments c join private.posts p on p.id = c.post_id
+    where c.id = h.comment_id and (c.deleted_at is not null or p.deleted_at is not null)
   ), deleted as (
     delete from private.notifications where created_at < now() - interval '30 days' returning 1
   )

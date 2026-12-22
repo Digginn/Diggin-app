@@ -88,14 +88,19 @@ select ok(not private.push_notification_allowed(
   (select id from public.push_tokens where token='ExponentPushToken[comment-like]')),
   '발송 전에 댓글이 지워지면 Push를 보내지 않는다');
 
+insert into private.comment_like_notifications(comment_id,recipient_id)
+values (pg_temp.comment_id('삭제될'),'31000000-0000-0000-0000-000000000001');
 select private.delete_old_notifications();
 select is((select count(*) from private.comment_like_notifications where comment_id=pg_temp.comment_id('투표글')),0::bigint,
   '지워진 댓글의 발송 이력은 정리 작업에서 지운다');
+select is((select count(*) from private.comment_like_notifications where comment_id=pg_temp.comment_id('삭제될')),0::bigint,
+  '지워진 글에 달린 댓글의 발송 이력도 지운다');
 select is((select count(*) from private.comment_like_notifications where comment_id=pg_temp.comment_id('일이삼')),1::bigint,
   '남아 있는 댓글의 발송 이력은 알림이 지워져도 유지한다');
 
 delete from auth.users where id='31000000-0000-0000-0000-000000000001';
-select is((select count(*) from private.comment_like_notifications),0::bigint,'작성자가 탈퇴하면 발송 이력을 지운다');
+select is((select count(*) from private.comment_like_notifications c join private.comments m on m.id=c.comment_id
+  where m.post_id in (select id from private.posts where content like '댓글 좋아요 알림%')),0::bigint,'작성자가 탈퇴하면 발송 이력을 지운다');
 
 select ok(not has_table_privilege('authenticated','private.comment_like_notifications','SELECT'),'앱은 발송 이력을 읽지 못한다');
 
