@@ -33,9 +33,10 @@ function Basket({ isOwned }: { isOwned: boolean }) {
   );
 }
 
-// Figma OwnedToggle: 미소장→소장은 바구니가 먼저 바뀌고(0.1초) 칩이 넓어진다(0.18초). 해제는 0.18초.
-const OWN_LAYOUT = LinearTransition.delay(100).duration(180).easing(Easing.out(Easing.quad));
-const UNOWN_LAYOUT = LinearTransition.duration(180).easing(Easing.out(Easing.quad));
+// Figma OwnedToggle: 미소장→소장은 바구니가 먼저 바뀌고(0.1초) 칩이 넓어진다(0.18초). 해제는 0.18초. 곡선은 Figma Ease out.
+const EASE_OUT = Easing.bezier(0, 0, 0.58, 1);
+const OWN_LAYOUT = LinearTransition.delay(100).duration(180).easing(EASE_OUT);
+const UNOWN_LAYOUT = LinearTransition.duration(180).easing(EASE_OUT);
 
 /** Figma OwnedToggle. 미소장은 바구니(+?), 소장은 체크 바구니와 '나의 소장템'. 터치 높이 48. */
 export function OwnedToggle({
@@ -100,7 +101,7 @@ export function OwnedToggle({
           >
             <Basket isOwned={isOwned} />
             {isOwned ? (
-              <Animated.View entering={FadeIn.delay(100).duration(180)}>
+              <Animated.View entering={FadeIn.delay(100).duration(180).easing(EASE_OUT)}>
                 <Text numberOfLines={1} className="text-gray-900 font-label-12-semibold">
                   나의 소장템
                 </Text>
