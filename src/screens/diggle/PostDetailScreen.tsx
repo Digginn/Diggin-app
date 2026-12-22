@@ -59,10 +59,10 @@ import { formatCommunityAuthor } from "./utils/formatCommunityAuthor";
 import { communityErrorMessage, formatCommunityTime } from "./utils/formatCommunityTime";
 
 export function PostDetailScreen({ type = "all" }: { type?: "all" | "vote" | "notice" }) {
-  const { id, returnTo, fromPush } = useLocalSearchParams<{
+  const { id, returnTo, fromNotification } = useLocalSearchParams<{
     id: string;
     returnTo?: string;
-    fromPush?: string;
+    fromNotification?: string;
   }>();
   const router = useRouter();
   const { session, isRestoring } = useAuth();
@@ -89,8 +89,9 @@ export function PostDetailScreen({ type = "all" }: { type?: "all" | "vote" | "no
       ? type !== "notice"
       : type === "notice" || post.type !== (type === "vote" ? "vote" : "post"));
   const areCommentsClosed = post?.notice?.commentsClosed === true;
-  // 삭제·숨김된 공지와 Push로 연 지워진 글(NOTI-006)은 상세를 띄우지 않고 이전 화면에서 안내한다.
-  const isPostGone = (type === "notice" || fromPush === "1") && result.isSuccess && post === null;
+  // 삭제·숨김된 공지와 알림·Push로 연 지워진 글(NOTI-006)은 상세를 띄우지 않고 이전 화면에서 안내한다.
+  const isPostGone =
+    (type === "notice" || fromNotification === "1") && result.isSuccess && post === null;
   useEffect(() => {
     if (!isPostGone) return;
     showToast(type === "vote" ? TOAST_MESSAGES.VOTE_007 : TOAST_MESSAGES.NOTI_004, "error");

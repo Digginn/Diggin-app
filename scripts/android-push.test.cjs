@@ -124,7 +124,7 @@ test("Android 종료 상태 알림과 실행 중 선택을 연결하고 같은 �
   assert.equal(h.calls.routes[0].pathname, "/posts/[id]");
   assert.equal(h.calls.routes[0].params.id, "123");
   assert.equal(
-    h.calls.routes[0].params.fromPush,
+    h.calls.routes[0].params.fromNotification,
     "1",
     "상세가 지워진 글을 NOTI-006으로 안내하도록 표시한다",
   );
