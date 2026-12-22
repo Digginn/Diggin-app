@@ -93,14 +93,14 @@ select is((select count(*) from private.notifications where post_id = (select ma
 delete from private.notifications where post_id = (select max(id) from private.posts);
 delete from private.posts where id = (select max(id) from private.posts);
 select is(private.notification_excerpt('고민 중이에요ㅋㅋㅋ', 8), '고민 중이에요ㅋ...', '한글 자모는 이모지로 보지 않는다');
--- 20자째에 이모지가 걸리면 그 이모지부터 자른다.
+-- 20자째 이모지 조합은 서비스 글자 수처럼 1자로 세어 통째로 남긴다.
 insert into private.posts(author_id, type, content)
  values ('10400000-0000-0000-0000-00000000000a', 'post', '가나다라마바사아자차카타파하가나다라마👍🏻 이거 어때요');
 insert into private.post_likes(post_id, user_id)
  select (select max(id) from private.posts), ('10400000-0000-0000-0001-00000000000' || n)::uuid from generate_series(1, 9) n
  union all select (select max(id) from private.posts), '10400000-0000-0000-0000-00000000000b';
 select is((select body from private.notifications where post_id = (select max(id) from private.posts)),
-  '''가나다라마바사아자차카타파하가나다라마...'' 게시글에 달린 좋아요를 확인해 보세요.', '경계에 걸린 이모지는 빼고 자른다');
+  '''가나다라마바사아자차카타파하가나다라마👍🏻...'' 게시글에 달린 좋아요를 확인해 보세요.', '경계에 걸린 이모지 조합은 깨지 않고 1자로 센다');
 delete from private.notifications where post_id = (select max(id) from private.posts);
 delete from private.posts where id = (select max(id) from private.posts);
 

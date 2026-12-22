@@ -104,5 +104,11 @@ select is((select count(*) from private.comment_like_notifications c join privat
 
 select ok(not has_table_privilege('authenticated','private.comment_like_notifications','SELECT'),'앱은 발송 이력을 읽지 못한다');
 
+-- 인용은 서비스 글자 수(이모지 조합 1자)로 자르고, 이모지 조합을 깨지 않는다.
+select is(private.notification_excerpt(repeat('😀',21),20),repeat('😀',20) || '...','이모지만 있는 긴 본문도 앞 20자를 남긴다');
+select is(private.notification_excerpt(repeat('👍🏻',11),20),repeat('👍🏻',11),'피부색 이모지는 1자로 세어 20자 이하면 자르지 않는다');
+select is(private.notification_excerpt(repeat('가',19) || '👨‍👩‍👧나',20),repeat('가',19) || '👨‍👩‍👧...','ZWJ 이모지 조합을 통째로 남긴다');
+select is(private.notification_excerpt('🇰🇷' || repeat('a',20),20),'🇰🇷' || repeat('a',19) || '...','국기는 1자로 센다');
+
 select * from finish();
 rollback;

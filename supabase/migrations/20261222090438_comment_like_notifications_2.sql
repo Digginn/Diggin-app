@@ -1,5 +1,20 @@
 SET local check_function_bodies = off;
 
+-- 트리거 등록부터 기존 10개 이상 댓글 기록까지 좋아요 변경을 막아, 그 사이 9개로 줄어 기록이 빠지지 않게 한다.
+LOCK TABLE private.comment_likes IN SHARE ROW EXCLUSIVE MODE;
+
+CREATE OR REPLACE FUNCTION private.notification_excerpt(value text, max_length integer)
+  RETURNS text
+  LANGUAGE sql
+  IMMUTABLE
+  SET search_path TO ''
+  AS $function$
+  select case when private.char_count(private.notification_text(value)) > max_length
+    then rtrim(substring(private.notification_text(value) from
+      '^(?:[\U0001F1E6-\U0001F1FF]{2}|.[̀-ͯ︎️⃐-⃿\U0001F3FB-\U0001F3FF\U000E0020-\U000E007F]*(?:‍.[̀-ͯ︎️⃐-⃿\U0001F3FB-\U0001F3FF\U000E0020-\U000E007F]*)*){0,' || max_length || '}')) || '...'
+    else private.notification_text(value) end;
+$function$;
+
 CREATE OR REPLACE FUNCTION private.delete_old_notifications()
   RETURNS integer
   LANGUAGE sql
@@ -88,3 +103,12 @@ CREATE TRIGGER comment_likes_notify_comment_author
   EXECUTE FUNCTION private.notify_comment_liked();
 
 REVOKE ALL ON FUNCTION "private"."notify_comment_liked"() FROM PUBLIC, anon, authenticated;
+
+-- NOTI-011 배포 전에 이미 좋아요 10개를 넘긴 원 댓글은 발송한 것으로 기록한다.
+-- 기록이 없으면 취소로 9개가 됐다가 다시 10개가 될 때 '처음 10개' 알림이 나간다.
+INSERT INTO private.comment_like_notifications(comment_id, recipient_id)
+SELECT c.id, c.author_id
+FROM private.comments c
+WHERE c.parent_id IS NULL AND c.author_id IS NOT NULL
+  AND (SELECT count(*) FROM private.comment_likes l WHERE l.comment_id = c.id) >= 10
+ON CONFLICT DO NOTHING;

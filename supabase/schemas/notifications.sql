@@ -85,12 +85,13 @@ returns text language sql immutable set search_path = '' as $$
   select regexp_replace(coalesce(value, ''), '\r\n|\r|\n', ' ', 'g');
 $$;
 
--- 알림 본문에 넣을 인용. 길면 앞부분만 남기고 ...을 붙인다. 잘린 끝에 걸린 이모지는 깨지지 않게 그 이모지부터 뺀다.
+-- 알림 본문에 넣을 인용. 서비스 글자 수(private.char_count, 이모지 조합 1자)로 길면 앞부분만 남기고 ...을 붙인다.
+-- 이모지 조합(피부색·ZWJ·국기·키캡)은 통째로 남기거나 빼서 깨진 조각이 남지 않는다.
 create or replace function private.notification_excerpt(value text, max_length integer)
 returns text language sql immutable set search_path = '' as $$
-  select case when char_length(private.notification_text(value)) > max_length
-    then rtrim(regexp_replace(left(private.notification_text(value), max_length),
-      '[\u00A9\u00AE\u203C\u2049\u2122\u2139\u2194-\u21AA\u231A-\u23FF\u24C2\u25AA-\u27BF\u2934\u2935\u2B05-\u2B55\u3030\u303D\u3297\u3299\uFE0F\u200D\U0001F000-\U0001FAFF\U000E0020-\U000E007F]+$', '')) || '...'
+  select case when private.char_count(private.notification_text(value)) > max_length
+    then rtrim(substring(private.notification_text(value) from
+      '^(?:[\U0001F1E6-\U0001F1FF]{2}|.[̀-ͯ︎️⃐-⃿\U0001F3FB-\U0001F3FF\U000E0020-\U000E007F]*(?:‍.[̀-ͯ︎️⃐-⃿\U0001F3FB-\U0001F3FF\U000E0020-\U000E007F]*)*){0,' || max_length || '}')) || '...'
     else private.notification_text(value) end;
 $$;
 
