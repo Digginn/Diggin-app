@@ -101,8 +101,11 @@ REVOKE ALL ON FUNCTION "private"."notify_comment_liked"() FROM PUBLIC, anon, aut
 -- 기록이 없으면 취소로 9개가 됐다가 다시 10개가 될 때 '처음 10개' 알림이 나간다.
 -- 트리거 등록부터 기록까지 좋아요 변경을 막아 그 사이 9개로 줄어 기록이 빠지지 않게 한다.
 -- 마이그레이션 도구가 문장마다 따로 실행해도 잠금이 유지되도록 한 블록으로 묶는다.
+-- 좋아요 요청(set_comment_like)과 같은 순서로 comments를 먼저 잠근다. 반대 순서면 요청이 잡은 댓글 행을
+-- 기록의 외래 키 확인이 기다려 교착된다. 댓글 행 FOR UPDATE까지 막아야 해서 EXCLUSIVE다(일반 조회는 됨).
 DO $$
 BEGIN
+  LOCK TABLE private.comments IN EXCLUSIVE MODE;
   LOCK TABLE private.comment_likes IN SHARE ROW EXCLUSIVE MODE;
 
   CREATE TRIGGER comment_likes_notify_comment_author
