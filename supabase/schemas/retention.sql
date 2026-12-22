@@ -76,13 +76,11 @@ returns boolean language sql stable security definer set search_path = '' as $$
 $$;
 revoke execute on function private.is_admin_action_expired(bigint) from public, anon, authenticated, service_role;
 
-create or replace function private.delete_expired_records()
-returns void language plpgsql security definer set search_path = '' as $$
-begin
-  delete from private.withdrawal_surveys where created_at < now() - interval '30 days';
-
-  -- 탈퇴 설문 월간 집계(MY-007): 끝났지만 확정하지 않은 달마다 응답 수가 기준보다 적으면 응답 수만 남기고 확정한다.
-  -- 확정한 달은 다시 보지 않아 기준값을 올려도 지워지지 않고, 작업이 빠진 달도 다음 실행에서 처리한다.
+-- 탈퇴 설문 월간 집계(MY-007): 끝났지만 확정하지 않은 달마다 응답 수가 기준보다 적으면 응답 수만 남기고 확정한다.
+-- 확정한 달은 다시 보지 않아 기준값을 올려도 지워지지 않고, 작업이 빠진 달도 다음 실행에서 처리한다.
+-- 매일 정리 작업과 최초 집계 마이그레이션이 같이 쓴다.
+create or replace function private.finalize_withdrawal_survey_months()
+returns void language sql set search_path = '' as $$
   with due as (
     select distinct c.month from private.withdrawal_survey_monthly_counts c
     where c.month < (date_trunc('month', now() at time zone 'Asia/Seoul'))::date
@@ -98,6 +96,17 @@ begin
   insert into private.withdrawal_survey_finalized_months (month)
   select month from due
   on conflict (month) do nothing;
+$$;
+
+revoke execute on function private.finalize_withdrawal_survey_months() from public, anon, authenticated, service_role;
+
+create or replace function private.delete_expired_records()
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  delete from private.withdrawal_surveys where created_at < now() - interval '30 days';
+
+  -- 탈퇴 설문 월간 집계(MY-007): 끝난 달을 확정하고, 3년 지난 달은 지운다.
+  perform private.finalize_withdrawal_survey_months();
   delete from private.withdrawal_survey_monthly_counts
   where month < (date_trunc('month', now() at time zone 'Asia/Seoul') - interval '3 years')::date;
   delete from private.withdrawal_survey_finalized_months
