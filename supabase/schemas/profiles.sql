@@ -296,7 +296,56 @@ create table private.withdrawal_surveys (
 alter table private.withdrawal_surveys enable row level security;
 revoke all on table private.withdrawal_surveys from anon, authenticated;
 
+-- MY-007 탈퇴 설문 월간 집계(ISS-144). 원본은 30일 뒤 지워지고 건수만 3년 남긴다.
+-- 사유가 바뀌어도 구조를 고치지 않도록 항목을 행으로 쌓는다. 직접 작성 내용과 일·주 단위 건수는 두지 않는다.
+create table private.withdrawal_survey_monthly_counts (
+  month date not null,
+  item text not null,
+  count integer not null check (count > 0),
+  primary key (month, item),
+  -- KST 달력 월의 1일
+  constraint withdrawal_survey_monthly_counts_month check (extract(day from month) = 1),
+  -- responses(응답 수) | selections(선택 수) | custom_text(직접 작성 수) | withdrawal_reason 값(사유별 선택 수)
+  constraint withdrawal_survey_monthly_counts_item check (item ~ '^[a-z_]{1,40}$')
+);
+
+alter table private.withdrawal_survey_monthly_counts enable row level security;
+revoke all on table private.withdrawal_survey_monthly_counts from anon, authenticated;
+
+-- 월 응답 수가 이 값보다 적은 달은 달이 끝나면 응답 수만 남긴다. 분기마다 재검토하는 설정값이다.
+create table private.withdrawal_survey_stats_settings (
+  id boolean primary key default true check (id),
+  min_monthly_responses integer not null check (min_monthly_responses > 0)
+);
+
+alter table private.withdrawal_survey_stats_settings enable row level security;
+revoke all on table private.withdrawal_survey_stats_settings from anon, authenticated;
+
+-- 끝난 달 중 기준값 판정을 마친 달. 확정한 달은 다시 판정하지 않는다.
+create table private.withdrawal_survey_finalized_months (
+  month date primary key,
+  finalized_at timestamptz not null default now()
+);
+
+alter table private.withdrawal_survey_finalized_months enable row level security;
+revoke all on table private.withdrawal_survey_finalized_months from anon, authenticated;
+
+-- 응답 1건이 해당 월에 더할 건수. 최초 집계도 같은 기준을 쓴다.
+create or replace function private.withdrawal_survey_counts(reasons public.withdrawal_reason[], custom_text text)
+returns table (item text, count integer)
+language sql
+immutable
+set search_path = ''
+as $$
+  with picked as (select distinct reason::text as reason from unnest(coalesce(reasons, '{}')) reason)
+  select 'responses', 1
+  union all select 'selections', count(*)::integer from picked having count(*) > 0
+  union all select 'custom_text', 1 where nullif(btrim(custom_text), '') is not null
+  union all select reason, 1 from picked;
+$$;
+
 -- MY-007 탈퇴 Edge Function이 계정 삭제에 성공한 뒤 부른다. 사용자와 잇지 않는다.
+-- 제출 즉시 해당 월 건수를 더해, 30일 삭제와 순서를 맞추지 않아도 빠지는 응답이 없다.
 create or replace function private.record_withdrawal_survey(reasons public.withdrawal_reason[], custom_text text)
 returns void
 language sql
@@ -305,6 +354,11 @@ set search_path = ''
 as $$
   insert into private.withdrawal_surveys (reasons, custom_text)
   values (coalesce(reasons, '{}'), nullif(btrim(custom_text), ''));
+
+  insert into private.withdrawal_survey_monthly_counts as total (month, item, count)
+  select (date_trunc('month', now() at time zone 'Asia/Seoul'))::date, c.item, c.count
+  from private.withdrawal_survey_counts(reasons, custom_text) c
+  on conflict (month, item) do update set count = total.count + excluded.count;
 $$;
 
 create or replace function public.record_withdrawal_survey(reasons public.withdrawal_reason[], custom_text text)
@@ -316,6 +370,7 @@ as $$
   select private.record_withdrawal_survey(reasons, custom_text);
 $$;
 
+revoke execute on function private.withdrawal_survey_counts(public.withdrawal_reason[], text) from public, anon, authenticated;
 revoke execute on function private.record_withdrawal_survey(public.withdrawal_reason[], text) from public, anon, authenticated;
 revoke execute on function public.record_withdrawal_survey(public.withdrawal_reason[], text) from public, anon, authenticated;
 grant execute on function private.record_withdrawal_survey(public.withdrawal_reason[], text) to service_role;
