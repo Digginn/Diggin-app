@@ -241,7 +241,6 @@ export function FolderManageSheet({
                     {isSelected ? <SelectedIcon /> : <AddIcon />}
                   </View>
                 </Pressable>
-                {!isAddItems && folder.isOwnedItems && <View className="mt-2 h-px bg-[#E6E6E6]" />}
               </View>
             );
           })}

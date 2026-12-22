@@ -283,7 +283,7 @@ test("비회원 때 연 나의 소장템은 로그인 후 실제 소장템 폴�
   assert.deepEqual(failed.calls.itemFolderIds, []);
 });
 
-test("폴더 관리는 소장템을 상단에 구분하고 다중 선택·새 폴더 선택 배경을 유지한다", async () => {
+test("폴더 관리는 소장템을 구분선 없이 첫 행에 표시하고 다중 선택·새 폴더 선택 배경을 유지한다", async () => {
   const state = [];
   const submittingRef = { current: false };
   let cursor = 0;
@@ -359,7 +359,7 @@ test("폴더 관리는 소장템을 상단에 구분하고 다중 선택·새 �
   assert.equal(
     findAll(tree, "View").filter((node) => node.props.className === "mt-2 h-px bg-[#E6E6E6]")
       .length,
-    1,
+    0,
   );
   // 폴더 수만큼 자라다 702 에서 멈추고 목록이 스크롤된다.
   assert.equal(tree.props.height, undefined);
