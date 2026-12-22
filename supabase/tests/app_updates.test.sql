@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(16);
+select plan(18);
 
 insert into public.app_update_releases (platform, version, build, title, changes, published_at)
 values
@@ -40,10 +40,20 @@ select throws_ok(
     values ('android', '1.0.11', '1.2', '잘못된 빌드', array['테스트'])$$,
   '23514', null, 'an Android build must have a single integer component'
 );
-select throws_ok(
+select lives_ok(
   $$insert into public.app_update_releases (platform, version, build, title, changes, minor_change)
     values ('ios', '1.0.12', '13', '다섯 줄', array['1','2','3','4'], '5')$$,
-  '23514', null, 'the minor change counts toward the four-line limit'
+  'four main changes can have a separate minor change'
+);
+select throws_ok(
+  $$insert into public.app_update_releases (platform, version, build, title, changes)
+    values ('ios', '1.0.13', '14', '주요 다섯 개', array['1','2','3','4','5'])$$,
+  '23514', null, 'five main changes are rejected without a minor change'
+);
+select throws_ok(
+  $$insert into public.app_update_releases (platform, version, build, title, changes, minor_change)
+    values ('ios', '1.0.13', '14', '주요 다섯 개와 요약', array['1','2','3','4','5'], '6')$$,
+  '23514', null, 'five main changes are rejected with a minor change'
 );
 
 set local role anon;

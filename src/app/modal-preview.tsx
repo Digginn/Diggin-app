@@ -19,13 +19,14 @@ const QA_VERSION_POLICY = {
   minimumSupportedVersion: QA_PREVIOUS_VERSION,
 };
 const QA_RELEASE_NOTES: ReleaseNotes = {
-  title: "12월 1차 업데이트",
+  title: "12월 2차 업데이트",
   changes: [
-    "폴더명을 최대 30자까지 입력할 수 있어요",
-    "여러 아이템을 한 번에 선택할 수 있어요",
-    "태블릿에서도 화면을 편하게 볼 수 있어요",
+    "메모 작성, 수정 및 삭제 기능 추가",
+    "나의 소장템 등록 및 해제 칩 추가",
+    "네이버 가격비교 링크 직접 입력 지원",
+    "앱 업데이트 및 변경사항 안내 기능 추가",
   ],
-  minorChange: "그 외에 UI 사용성을 개선했어요",
+  minorChange: "그 외 UI 및 기타 오류 수정과 안정성 개선",
 };
 
 function FolderNameField() {
