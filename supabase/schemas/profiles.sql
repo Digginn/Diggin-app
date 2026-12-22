@@ -321,6 +321,15 @@ create table private.withdrawal_survey_stats_settings (
 alter table private.withdrawal_survey_stats_settings enable row level security;
 revoke all on table private.withdrawal_survey_stats_settings from anon, authenticated;
 
+-- 끝난 달 중 기준값 판정을 마친 달. 확정한 달은 다시 판정하지 않는다.
+create table private.withdrawal_survey_finalized_months (
+  month date primary key,
+  finalized_at timestamptz not null default now()
+);
+
+alter table private.withdrawal_survey_finalized_months enable row level security;
+revoke all on table private.withdrawal_survey_finalized_months from anon, authenticated;
+
 -- 응답 1건이 해당 월에 더할 건수. 최초 집계도 같은 기준을 쓴다.
 create or replace function private.withdrawal_survey_counts(reasons public.withdrawal_reason[], custom_text text)
 returns table (item text, count integer)

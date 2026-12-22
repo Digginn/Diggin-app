@@ -81,15 +81,26 @@ returns void language plpgsql security definer set search_path = '' as $$
 begin
   delete from private.withdrawal_surveys where created_at < now() - interval '30 days';
 
-  -- 탈퇴 설문 월간 집계(MY-007): 막 끝난 달의 응답 수가 기준보다 적으면 응답 수만 남기고, 3년 지난 달은 지운다.
-  -- 기준값을 나중에 올려도 이미 확정한 지난 달들을 다시 지우지 않도록 직전 달만 본다.
-  delete from private.withdrawal_survey_monthly_counts c
-  where c.item <> 'responses'
-    and c.month = (date_trunc('month', now() at time zone 'Asia/Seoul') - interval '1 month')::date
-    and coalesce((select r.count from private.withdrawal_survey_monthly_counts r
-      where r.month = c.month and r.item = 'responses'), 0)
-      < (select s.min_monthly_responses from private.withdrawal_survey_stats_settings s);
+  -- 탈퇴 설문 월간 집계(MY-007): 끝났지만 확정하지 않은 달마다 응답 수가 기준보다 적으면 응답 수만 남기고 확정한다.
+  -- 확정한 달은 다시 보지 않아 기준값을 올려도 지워지지 않고, 작업이 빠진 달도 다음 실행에서 처리한다.
+  with due as (
+    select distinct c.month from private.withdrawal_survey_monthly_counts c
+    where c.month < (date_trunc('month', now() at time zone 'Asia/Seoul'))::date
+      and not exists (select 1 from private.withdrawal_survey_finalized_months f where f.month = c.month)
+  ), trimmed as (
+    delete from private.withdrawal_survey_monthly_counts c
+    using due d
+    where c.month = d.month and c.item <> 'responses'
+      and coalesce((select r.count from private.withdrawal_survey_monthly_counts r
+        where r.month = c.month and r.item = 'responses'), 0)
+        < (select s.min_monthly_responses from private.withdrawal_survey_stats_settings s)
+  )
+  insert into private.withdrawal_survey_finalized_months (month)
+  select month from due
+  on conflict (month) do nothing;
   delete from private.withdrawal_survey_monthly_counts
+  where month < (date_trunc('month', now() at time zone 'Asia/Seoul') - interval '3 years')::date;
+  delete from private.withdrawal_survey_finalized_months
   where month < (date_trunc('month', now() at time zone 'Asia/Seoul') - interval '3 years')::date;
 
   -- 신고 대상 콘텐츠 사본: 처리 완료(resolved·rejected) 후 30일. 처리 완료 뒤에는 상태가 바뀌지 않아 updated_at이 완료 시각이다.
