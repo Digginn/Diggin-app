@@ -73,9 +73,9 @@ test("그리드는 소장 여부를 카드에 전달하고, 탭을 다시 누르
   assert.equal(tree.props.ref, scrollTargets[0], "목록에 붙인 ref로 맨 위로 올린다");
 });
 
-test("소장 해제 시 ? 표시 여부와 관계없이 같은 흰 배경이 180ms 동안 줄어든다", () => {
+test("소장 해제 시 ? 표시 여부와 관계없이 같은 흰 배경이 180ms 동안 Figma Ease out으로 줄어든다", () => {
   const transition = (delay = 0) => ({
-    duration: (duration) => ({ easing: () => ({ delay, duration }) }),
+    duration: (duration) => ({ easing: (easing) => ({ delay, duration, easing }) }),
   });
   const { OwnedToggle } = load("../src/screens/item-detail/components/OwnedToggle.tsx", {
     "react-native": { View: "View", Pressable: "Pressable", Text: "Text" },
@@ -84,7 +84,7 @@ test("소장 해제 시 ? 표시 여부와 관계없이 같은 흰 배경이 180
       default: { View: "AnimatedView" },
       LinearTransition: { ...transition(), delay: transition },
       FadeIn: { delay: transition },
-      Easing: { out: (fn) => fn },
+      Easing: { bezier: (...points) => points },
     },
     "@/components/Tooltip": { Tooltip: "Tooltip" },
     "@/theme": { colors: { gray: { 0: "white" } } },
@@ -95,7 +95,11 @@ test("소장 해제 시 ? 표시 여부와 관계없이 같은 흰 배경이 180
       const background = React.Children.toArray(tree.props.children)[0];
       assert.equal(background.type, "AnimatedView");
       assert.equal(background.props.style.backgroundColor, "white");
-      assert.deepEqual(background.props.layout, { delay: isOwned ? 100 : 0, duration: 180 });
+      assert.deepEqual(background.props.layout, {
+        delay: isOwned ? 100 : 0,
+        duration: 180,
+        easing: [0, 0, 0.58, 1],
+      });
       assert.equal(background.props.style.left, !isOwned && !hasHelp ? 8 : 0);
       assert.equal(nodes(tree, "Pressable").length, !isOwned && hasHelp ? 2 : 1);
     }

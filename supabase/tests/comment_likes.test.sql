@@ -1,4 +1,4 @@
--- 댓글 좋아요(LIKE-004, #237): 댓글·답글 모두, 본인 댓글 불가, 알림 없음, 보이는 댓글만.
+-- 댓글 좋아요(LIKE-004, #237): 댓글·답글 모두, 본인 댓글 불가, 보이는 댓글만. 10개 알림은 comment_like_notifications.test.sql.
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;

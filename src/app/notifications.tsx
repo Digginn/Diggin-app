@@ -127,7 +127,8 @@ function NotificationsContent() {
               : notification.postType === "vote"
                 ? "/votes/[id]"
                 : "/posts/[id]",
-          params: { id: notification.postId },
+          // 알림함을 연 뒤 지워진 글은 상세가 NOTI-006으로 안내한다.
+          params: { id: notification.postId, fromNotification: "1" },
         });
       }}
       onBack={() => {

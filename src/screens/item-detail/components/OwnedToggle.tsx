@@ -33,9 +33,10 @@ function Basket({ isOwned }: { isOwned: boolean }) {
   );
 }
 
-// Figma OwnedToggle: 미소장→소장은 바구니가 먼저 바뀌고(0.1초) 칩이 넓어진다(0.18초). 해제는 0.18초.
-const OWN_LAYOUT = LinearTransition.delay(100).duration(180).easing(Easing.out(Easing.quad));
-const UNOWN_LAYOUT = LinearTransition.duration(180).easing(Easing.out(Easing.quad));
+// Figma OwnedToggle: 미소장→소장은 바구니가 먼저 바뀌고(0.1초) 칩이 넓어진다(0.18초). 해제는 0.18초. 곡선은 Figma Ease out.
+const EASE_OUT = Easing.bezier(0, 0, 0.58, 1);
+const OWN_LAYOUT = LinearTransition.delay(100).duration(180).easing(EASE_OUT);
+const UNOWN_LAYOUT = LinearTransition.duration(180).easing(EASE_OUT);
 
 /** Figma OwnedToggle. 미소장은 바구니(+?), 소장은 체크 바구니와 '나의 소장템'. 터치 높이 48. */
 export function OwnedToggle({
@@ -63,8 +64,9 @@ export function OwnedToggle({
           position: "absolute",
           left: basketOnly ? 8 : 0,
           right: basketOnly ? 8 : 0,
-          top: basketOnly ? 8 : 10,
-          height: basketOnly ? 32 : 28,
+          // Figma OwnedToggle 모든 상태의 칩 높이 32(REQ-039).
+          top: 8,
+          height: 32,
           borderRadius: 999,
           backgroundColor: colors.gray[0],
         }}
@@ -94,13 +96,13 @@ export function OwnedToggle({
               isOwned
                 ? "flex-row items-center gap-1 py-1 pl-2 pr-3"
                 : isHelpVisible
-                  ? "h-7 justify-center pl-2 pr-1"
+                  ? "h-8 justify-center pl-2 pr-1"
                   : "size-8 items-center justify-center"
             }
           >
             <Basket isOwned={isOwned} />
             {isOwned ? (
-              <Animated.View entering={FadeIn.delay(100).duration(180)}>
+              <Animated.View entering={FadeIn.delay(100).duration(180).easing(EASE_OUT)}>
                 <Text numberOfLines={1} className="text-gray-900 font-label-12-semibold">
                   나의 소장템
                 </Text>
@@ -117,7 +119,7 @@ export function OwnedToggle({
           onPress={onOpenTooltip}
           className="h-12 justify-center"
         >
-          <View className="h-7 justify-center pr-2">
+          <View className="h-8 justify-center pr-2">
             <View ref={helpRef} collapsable={false}>
               <TooltipIcon width={20} height={20} />
             </View>

@@ -598,7 +598,7 @@ test("운영 알림 목록은 실제 알림과 지난 확인 뒤 새 알림을 �
   props.onPressNotification(props.notifications[1]);
   props.onPressNotification(props.notifications[2]);
   assert.deepEqual(JSON.parse(JSON.stringify(pushed)), [
-    { pathname: "/votes/[id]", params: { id: "41" } },
+    { pathname: "/votes/[id]", params: { id: "41", fromNotification: "1" } },
   ]);
   assert.deepEqual(
     toasts,
