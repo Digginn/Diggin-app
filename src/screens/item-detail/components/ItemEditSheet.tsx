@@ -5,6 +5,7 @@ import { BottomSheet } from "@/components/BottomSheet";
 import { Button } from "@/components/Button";
 import { ItemInfoFields, type ItemInfoOverlay } from "@/components/ItemInfoFields";
 import { ActionModal } from "@/components/modal";
+import { TOAST_MESSAGES } from "@/constants/messages";
 import type { ItemSaveValues } from "@/types/wish-item";
 
 export const ITEM_INFO_DESCRIPTION = {
@@ -50,6 +51,7 @@ export function ItemEditSheet({
   const [hasEditedWishLevel, setHasEditedWishLevel] = useState(false);
   const [overlay, setOverlay] = useState<ItemInfoOverlay>(null);
   const [isExitOpen, setExitOpen] = useState(false);
+  const [toast, setToast] = useState<string>();
   // isSubmitting은 다시 그린 뒤에야 버튼을 막아, 그 사이 들어온 연타는 여기서 막는다.
   const isSubmittingRef = useRef(false);
 
@@ -61,6 +63,11 @@ export function ItemEditSheet({
 
   async function submit() {
     if (isSubmittingRef.current) return;
+    // Figma MSG-SAVE-006: 공유 저장도 버튼은 켜 두고 누르면 아이템명이 비었다고 알린다(BUG-166).
+    if (isNameMissing) {
+      setToast(TOAST_MESSAGES.SAVE_006);
+      return;
+    }
     isSubmittingRef.current = true;
     try {
       await onSubmit(values, hasEditedWishLevel);
@@ -92,9 +99,9 @@ export function ItemEditSheet({
       isScrimClosable={false}
       isCloseConfirmed={isDirty || isSubmitting}
       onRequestClose={requestClose}
-      toastMessage={errorMessage}
+      toastMessage={toast ?? errorMessage}
       toastVariant="error"
-      onToastDismiss={onErrorDismiss}
+      onToastDismiss={toast ? () => setToast(undefined) : onErrorDismiss}
       overlay={
         <>
           <ActionModal
@@ -163,7 +170,11 @@ export function ItemEditSheet({
               취소
             </Button>
           )}
-          <Button className="flex-1" isDisabled={isNameMissing || isSubmitting} onPress={submit}>
+          <Button
+            className="flex-1"
+            isDisabled={(isNameMissing && !submitLabel) || isSubmitting}
+            onPress={submit}
+          >
             {submitLabel ?? "저장하기"}
           </Button>
         </View>

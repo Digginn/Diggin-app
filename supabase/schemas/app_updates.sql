@@ -21,7 +21,7 @@ create table public.app_update_releases (
   constraint app_update_releases_changes_check check (
     array_ndims(changes) = 1
     and array_position(changes, null) is null
-    and cardinality(changes) between 1 and case when minor_change is null then 4 else 3 end
+    and cardinality(changes) between 1 and 4
   ),
   constraint app_update_releases_minor_change_check check (
     minor_change is null or char_length(btrim(minor_change)) > 0

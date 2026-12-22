@@ -19,6 +19,7 @@ import { trackEvent } from "@/lib/analytics";
 import { keepLoginIntent, takeLoginIntent } from "@/lib/loginIntent";
 import { discardShareLink } from "@/lib/pendingShareLink";
 import { SanctionNoticeModal } from "@/screens/diggle/components/SanctionNoticeModal";
+import { useOnboardingCompleted } from "@/screens/onboarding/hooks/useOnboardingCompleted";
 
 import { saveLoginAnalyticsConsent } from "./api/loginConsent";
 import { signIn } from "./api/signIn";
@@ -71,6 +72,7 @@ export function LoginScreen({
   isRedirectedWhenSignedIn = false,
 }: LoginScreenProps = {}) {
   const router = useRouter();
+  const isOnboardingCompleted = useOnboardingCompleted();
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [hasError, setHasError] = useState(isLoginError);
@@ -245,7 +247,10 @@ export function LoginScreen({
     <View className="flex-1 bg-gray-0">
       <StatusBar style="dark" />
       <AppBar
-        left={hasError ? "none" : "back"}
+        // 시작 화면(/)은 온보딩을 마쳤으면 다시 로그인으로 보내, 돌아갈 곳이 없으면 버튼을 숨긴다.
+        left={
+          hasError || !(router.canGoBack() || isOnboardingCompleted === false) ? "none" : "back"
+        }
         backIcon={BackIcon}
         backIconSize={24}
         onBack={() => (router.canGoBack() ? router.back() : router.replace("/"))}

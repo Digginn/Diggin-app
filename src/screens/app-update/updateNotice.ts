@@ -120,7 +120,7 @@ export function getReleaseNoteLines({ changes, minorChange }: ReleaseNotes) {
   const lines = changes
     .map(cleanChange)
     .filter(Boolean)
-    .slice(0, minor ? 3 : 4)
+    .slice(0, 4)
     .map((text) => ({ text, isMinor: false }));
   return minor ? [...lines, { text: minor, isMinor: true }] : lines;
 }

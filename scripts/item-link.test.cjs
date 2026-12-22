@@ -14,10 +14,12 @@ runInNewContext(
 );
 const { classifyItemLink, findItemLink, isItemLink } = loaded.exports;
 
-test("아이템 추가에서 한 글자씩 입력할 때 원문을 유지하고 제목과 함께 붙여넣어도 제출한다", () => {
+test("아이템 추가에서 한 글자씩 입력할 때 원문을 유지하고 제목과 함께 붙여넣어도 제출한다", async () => {
   const React = require("react");
   const state = [];
+  const refs = [];
   let cursor = 0;
+  let refCursor = 0;
   const mocks = {
     "react": {
       useState(initial) {
@@ -25,14 +27,18 @@ test("아이템 추가에서 한 글자씩 입력할 때 원문을 유지하고 
         if (!(index in state)) state[index] = initial;
         return [state[index], (next) => (state[index] = next)];
       },
+      useRef: (initial) => (refs[refCursor++] ??= { current: initial }),
     },
+    "expo-network": { getNetworkStateAsync: () => networkCheck() },
     "react-native": { ScrollView: "ScrollView", Text: "Text", View: "View" },
     "@/components/BottomSheet": { BottomSheet: "BottomSheet" },
     "@/components/Button": { Button: "Button" },
     "@/components/Field": { TextField: "TextField", HelperText: "HelperText" },
-    "@/constants/messages": { TOAST_MESSAGES: {} },
+    "@/constants/messages": { TOAST_MESSAGES: { SYS_001: "연결 확인" } },
     "@/utils/itemLink": loaded.exports,
   };
+  let network = { isConnected: true, isInternetReachable: true };
+  let networkCheck = async () => network;
   const sheet = { exports: {} };
   const code = readFileSync(
     path.join(__dirname, "../src/screens/save/components/ItemLinkSheet.tsx"),
@@ -47,15 +53,25 @@ test("아이템 추가에서 한 글자씩 입력할 때 원문을 유지하고 
   const submitted = [];
   function render() {
     cursor = 0;
+    refCursor = 0;
     const controls = {};
     function visit(node) {
       if (!React.isValidElement(node)) return;
+      if (node.type === "BottomSheet") controls.toast = node.props.toastMessage;
       if (node.type === "TextField") controls.field = node.props;
       if (node.type === "Button" && node.props.children === "불러오기")
         controls.submit = node.props.onPress;
+      if (node.type === "Button" && node.props.children === "취소")
+        controls.cancel = node.props.onPress;
       React.Children.forEach(node.props.children, visit);
     }
-    visit(sheet.exports.ItemLinkSheet({ visible: true, onSubmit: (url) => submitted.push(url) }));
+    visit(
+      sheet.exports.ItemLinkSheet({
+        visible: true,
+        onSubmit: (url) => submitted.push(url),
+        onRequestClose() {},
+      }),
+    );
     return controls;
   }
   const link = "https://www.musinsa.com/products/123";
@@ -65,15 +81,56 @@ test("아이템 추가에서 한 글자씩 입력할 때 원문을 유지하고 
     field.onChangeText(next);
     assert.equal(render().field.value, next);
   }
-  render().submit();
+  await render().submit();
   render().field.onChangeText(`좋은 상품 (${link})`);
-  render().submit();
+  await render().submit();
   render().field.onChangeText(`${link},https://shop.example.com/other`);
-  render().submit();
+  await render().submit();
   render().field.onChangeText("https://shop,.example.com/item");
-  render().submit();
+  await render().submit();
   assert.deepEqual(submitted, [link, link, link]);
   assert.equal(render().field.isError, true);
+
+  // BUG-178 오프라인이면 불러오지 않고 입력한 링크를 남긴 채 MSG-SYS-001을 띄운다.
+  network = { isConnected: false, isInternetReachable: false };
+  render().field.onChangeText(link);
+  await render().submit();
+  assert.deepEqual(submitted, [link, link, link]);
+  assert.equal(render().field.value, link);
+  assert.equal(render().toast, "연결 확인");
+
+  // 연결을 확인하는 사이 취소하거나 링크를 바꾸면 늦게 온 결과로 예전 링크를 불러오지 않는다.
+  network = { isConnected: true, isInternetReachable: true };
+  for (const interrupt of [
+    () => render().cancel(),
+    () => render().field.onChangeText("https://a.com/x"),
+  ]) {
+    let resolveCheck;
+    networkCheck = () => new Promise((resolve) => (resolveCheck = () => resolve(network)));
+    render().field.onChangeText(link);
+    const pending = render().submit();
+    interrupt();
+    resolveCheck();
+    await pending;
+  }
+  assert.deepEqual(submitted, [link, link, link]);
+
+  const nextLink = "https://shop.example.com/new";
+  const checks = [];
+  networkCheck = () => new Promise((resolve) => checks.push(resolve));
+  render().field.onChangeText(link);
+  const first = render().submit();
+  render().field.onChangeText(nextLink);
+  const second = render().submit();
+  assert.equal(checks.length, 2, "변경한 링크는 첫 확인 중에도 바로 제출할 수 있다");
+  checks[0](network);
+  await first;
+  assert.deepEqual(submitted, [link, link, link]);
+  await render().submit();
+  assert.equal(checks.length, 2, "첫 응답이 도착해도 새 링크의 중복 제출은 막는다");
+  checks[1](network);
+  await second;
+  assert.deepEqual(submitted, [link, link, link, nextLink]);
 });
 
 test("유효한 포트는 그대로 두고 잘못된 호스트와 포트는 건너뛴다", () => {

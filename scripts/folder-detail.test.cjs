@@ -283,7 +283,7 @@ test("비회원 때 연 나의 소장템은 로그인 후 실제 소장템 폴�
   assert.deepEqual(failed.calls.itemFolderIds, []);
 });
 
-test("폴더 관리는 소장템을 상단에 구분하고 다중 선택·새 폴더 선택 배경을 유지한다", async () => {
+test("폴더 관리는 소장템을 구분선 없이 첫 행에 표시하고 다중 선택·새 폴더 선택 배경을 유지한다", async () => {
   const state = [];
   const submittingRef = { current: false };
   let cursor = 0;
@@ -359,7 +359,7 @@ test("폴더 관리는 소장템을 상단에 구분하고 다중 선택·새 �
   assert.equal(
     findAll(tree, "View").filter((node) => node.props.className === "mt-2 h-px bg-[#E6E6E6]")
       .length,
-    1,
+    0,
   );
   // 폴더 수만큼 자라다 702 에서 멈추고 목록이 스크롤된다.
   assert.equal(tree.props.height, undefined);
@@ -585,6 +585,18 @@ test("폴더 상세는 3열·정렬·카드 동작을 유지하고 오류 화면
     findAll(empty, "EmptyState")[0].props.message,
     "아직 나의 폴더 폴더에\n저장된 아이템이 없습니다.",
   );
+  // BUG-194 제목이 두 줄(78)이 되면 늘어난 30만큼 아래 여백을 줘 아이콘 높이를 유지한다.
+  const emptyWrapper = (barHeight) => {
+    const appBar = React.Children.toArray(render({ items: [], isEmpty: true }).props.children).find(
+      (node) => node.props.isTitleWrapping,
+    );
+    appBar.props.onBarLayout({ nativeEvent: { layout: { height: barHeight } } });
+    return findAll(render({ items: [], isEmpty: true }), "View").find(
+      (node) => node.props.style?.paddingBottom !== undefined,
+    ).props.style.paddingBottom;
+  };
+  assert.equal(emptyWrapper(78), 30);
+  assert.equal(emptyWrapper(48), 0);
   let sortToggled = false;
   tree = render({
     onToggleSort: () => {

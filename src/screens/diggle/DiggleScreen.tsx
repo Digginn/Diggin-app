@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, RefreshControl, View } from "react-native";
 
 import { ensureCommunityWriteAllowed, restrictionMessage } from "@/api/accountAccess";
+import FabGlow from "@/assets/images/folder/image-fab-glow.svg";
 import { AppBar } from "@/components/app-bar";
 import { NotificationButton } from "@/components/app-bar/NotificationButton";
 import { Button } from "@/components/Button";
@@ -51,6 +52,13 @@ export function DiggleScreen() {
   const posts = feed.data?.pages.flat() ?? [];
   const isOpeningWriter = useRef(false);
   const isFeedLoaded = !isCheckingConnection && !isOffline && feed.isSuccess;
+  // 오프라인에서 실패한 공지는 다시 불러오지 않아, 연결이 돌아오면 피드와 함께 다시 불러온다(BUG-180).
+  const wasOffline = useRef(isOffline);
+  useEffect(() => {
+    if (wasOffline.current && !isOffline)
+      void queryClient.invalidateQueries({ queryKey: [...communityKeys.all, "featured-notice"] });
+    wasOffline.current = isOffline;
+  }, [isOffline, queryClient]);
   const navigation = useNavigation();
   const isReturning = useRef(false);
   const isViewPending = useRef(false);
@@ -214,31 +222,39 @@ export function DiggleScreen() {
           />
         </RefreshArea>
       )}
-      <View className="absolute bottom-6 right-[27px]">
-        <Fab
-          accessibilityLabel={tab === "vote" ? "투표글 작성" : "게시글 작성"}
-          isDisabled={isRestoring || isCheckingConnection}
-          onPress={() =>
-            requireLogin(() => {
-              if (isOffline) {
-                showToast(TOAST_MESSAGES.SYS_001, "error");
-                return;
-              }
-              if (isOpeningWriter.current) return;
-              isOpeningWriter.current = true;
-              void ensureCommunityWriteAllowed()
-                .then(() => router.navigate(tab === "vote" ? "/votes/write" : "/posts/write"))
-                .catch((error) => {
-                  isOpeningWriter.current = false;
-                  showToast(
-                    restrictionMessage(error) ??
-                      communityErrorMessage(error, "게시글", TOAST_MESSAGES.SYS_002),
-                    restrictionMessage(error) ? "notice" : "error",
-                  );
-                });
-            })
-          }
-        />
+      {/* Figma DGL-02 FAB: 버튼 가운데에 흰 원을 깔아 뒤 콘텐츠를 흐리게 가린다(BUG-181).
+          버튼 위치(오른쪽 27·아래 24)는 그대로 두고 원의 가운데를 버튼 가운데에 맞춘다. */}
+      <View pointerEvents="box-none" className="absolute -bottom-[49px] -right-[46px] size-[200px]">
+        {/* Figma DGL-02 FAB의 White는 지름 160 원형 그라데이션이다(ALL·FOLDER는 200). */}
+        <View pointerEvents="none" className="absolute left-5 top-5">
+          <FabGlow width={160} height={160} />
+        </View>
+        <View className="absolute left-[73px] top-[73px]">
+          <Fab
+            accessibilityLabel={tab === "vote" ? "투표글 작성" : "게시글 작성"}
+            isDisabled={isRestoring || isCheckingConnection}
+            onPress={() =>
+              requireLogin(() => {
+                if (isOffline) {
+                  showToast(TOAST_MESSAGES.SYS_001, "error");
+                  return;
+                }
+                if (isOpeningWriter.current) return;
+                isOpeningWriter.current = true;
+                void ensureCommunityWriteAllowed()
+                  .then(() => router.navigate(tab === "vote" ? "/votes/write" : "/posts/write"))
+                  .catch((error) => {
+                    isOpeningWriter.current = false;
+                    showToast(
+                      restrictionMessage(error) ??
+                        communityErrorMessage(error, "게시글", TOAST_MESSAGES.SYS_002),
+                      restrictionMessage(error) ? "notice" : "error",
+                    );
+                  });
+              })
+            }
+          />
+        </View>
       </View>
       <ReportFlow target={reportTarget} onClose={() => setReportTarget(null)} />
       {loginModal}
