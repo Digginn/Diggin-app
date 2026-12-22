@@ -2,10 +2,22 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(18);
+select plan(19);
 
 select is((select min_monthly_responses from private.withdrawal_survey_stats_settings), 3,
   'MY-007 월 응답 수 기준값은 3건으로 시작한다');
+
+-- 배포용 최초 집계 SQL을 그대로 실행해, 정리 작업 전 남아 있는 만료 응답까지 세지 않는지 확인한다.
+delete from private.withdrawal_surveys;
+delete from private.withdrawal_survey_finalized_months;
+insert into private.withdrawal_surveys (reasons, created_at) values
+  ('{rarely_used}', now() - interval '30 days' - interval '1 second'),
+  ('{rarely_used}', now() - interval '30 days'),
+  ('{rarely_used}', now() - interval '30 days' + interval '1 second');
+select unnest(statements) from supabase_migrations.schema_migrations where version = '20261222140021'
+\gexec
+select is((select sum(count) from private.withdrawal_survey_monthly_counts where item = 'responses'),
+  2::bigint, '최초 집계는 정확히 30일 전 응답을 포함하고 그보다 오래된 응답은 제외한다');
 
 delete from private.withdrawal_survey_monthly_counts;
 delete from private.withdrawal_survey_finalized_months;

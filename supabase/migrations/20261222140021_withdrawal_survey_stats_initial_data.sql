@@ -14,6 +14,7 @@ begin
   select (date_trunc('month', s.created_at at time zone 'Asia/Seoul'))::date, c.item, sum(c.count)::integer
   from private.withdrawal_surveys s
   cross join lateral private.withdrawal_survey_counts(s.reasons, s.custom_text) c
+  where s.created_at >= now() - interval '30 days'
   group by 1, 2;
   -- 끝난 달은 다음 매일 작업까지 기다리지 않고 바로 확정해, 기준 미만인 달의 사유별 건수를 남기지 않는다.
   perform private.finalize_withdrawal_survey_months();
