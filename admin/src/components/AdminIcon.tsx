@@ -88,12 +88,17 @@ export function AdminIcon({
   size?: 6 | 8 | 10 | 12 | 14 | 16 | 18 | 20 | 22 | 24;
 }) {
   const source = ASSETS[`../assets/${asset ?? `icon-${name}`}.svg`];
-  // 슬롯별 SVG의 혼합 색상도 보존한다. 색 전환이 필요한 행 화살표·이력 점만 마스크를 쓴다.
+  // 색상을 상속하는 단색 아이콘만 마스크로 렌더링하고 나머지는 원본 색상을 유지한다.
   if (
     asset &&
-    !["history-dot", "row-chevron", "button-refresh-m", "button-refresh-s", "nav-unlock"].includes(
-      asset,
-    )
+    ![
+      "history-dot",
+      "row-chevron",
+      "button-refresh-m",
+      "button-refresh-s",
+      "nav-unlock",
+      "dialog-unlock",
+    ].includes(asset)
   ) {
     return (
       <img

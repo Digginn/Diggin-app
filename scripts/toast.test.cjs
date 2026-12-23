@@ -69,7 +69,7 @@ test("토스트는 하단 160px에 표시되고 새 메시지·자동 닫힘·�
   assert.equal(timers.size, 0);
 });
 
-test("성공·에러 토스트는 아이콘을 앞에 두고 좌측 정렬, 기본 토스트는 가운데 정렬이다", () => {
+test("성공·에러 토스트는 아이콘을 첫 줄 옆에 두고, 긴 글은 기본 토스트까지 좌측 정렬이다", () => {
   const toastModule = { exports: {} };
   const source = readFileSync(path.join(__dirname, "../src/components/ToastText.tsx"), "utf8");
   runInNewContext(
@@ -108,7 +108,9 @@ test("성공·에러 토스트는 아이콘을 앞에 두고 좌측 정렬, 기�
     assert.match(toast.props.className, /items-center/);
     assert.match(toast.props.className, /bg-semantic-toast/);
     const children = React.Children.toArray(toast.props.children);
-    assert.equal(children[0].props.children.type, icon);
+    // Figma StatusIcon: 줄 높이로 늘어난 틀 위쪽 3에 아이콘을 둔다(REQ-038).
+    assert.match(children[0].props.className, /self-stretch pt-\[3px\]/);
+    assert.equal(children[0].props.children.props.children.type, icon);
     assert.match(children[1].props.className, /text-left/);
     assert.match(children[1].props.className, /text-gray-0/);
     assert.equal(children[1].props.lineBreakStrategyIOS, "hangul-word");
@@ -116,7 +118,7 @@ test("성공·에러 토스트는 아이콘을 앞에 두고 좌측 정렬, 기�
   const defaultToast = ToastText({ message: "완료 안내" });
   const children = React.Children.toArray(defaultToast.props.children);
   assert.equal(children.length, 1);
-  assert.match(children[0].props.className, /text-center/);
+  assert.match(children[0].props.className, /text-left/);
   assert.match(children[0].props.className, /text-gray-0/);
   const message = "투표를 등록했습니다. 24시간 뒤 결과를 알려드립니다. 👟";
   const text = React.Children.toArray(ToastText({ message, variant: "success" }).props.children)[1];

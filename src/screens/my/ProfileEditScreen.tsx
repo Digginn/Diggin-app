@@ -1,6 +1,5 @@
 import { Image as ExpoImage } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
-import { useRouter, type Href } from "expo-router";
 import { cssInterop } from "nativewind";
 import { useState } from "react";
 import {
@@ -54,20 +53,20 @@ export function ProfileEditScreen({
   onSaveNickname,
   onSavePhoto,
 }: ProfileEditScreenProps = {}) {
-  const router = useRouter();
   const showToast = useToast();
   const insets = useSafeAreaInsets();
   const [nickname, setNickname] = useState("");
   const [profileImageUri, setProfileImageUri] = useState<string>();
-  const [helperStatus, setHelperStatus] = useState<"default" | "error">("default");
-  // MY-002 오류 문구가 보이는 동안 저장을 막고, 닉네임을 고치면 다시 연다.
-  const isNicknameError = helperStatus === "error";
-  const [helperMessage, setHelperMessage] = useState("");
+  // 저장 뒤에도 화면에 남으므로(MSG-MY-002) 방금 저장한 값을 보여 준다. 진입 때 받은 프로필은 갱신되지 않는다.
+  const [savedNickname, setSavedNickname] = useState<string>();
+  const [savedAvatarUri, setSavedAvatarUri] = useState<string>();
+  const [nicknameError, setNicknameError] = useState<{ nickname: string; message: string }>();
+  const nicknameErrorMessage = nicknameError?.nickname === nickname ? nicknameError.message : "";
   const [isSaving, setIsSaving] = useState(false);
   // MY-02 1자는 테두리·카운터를 빨갛게 하고 MSG-MY-001 문구를 보이며 저장을 막는다(BUG-076).
   const isNicknameTooShort = textLength(nickname) === 1;
-  const isSaveDisabled =
-    isSaving || isNicknameError || isNicknameTooShort || (!nickname && !profileImageUri);
+  const isNicknameInvalid = isNicknameTooShort || Boolean(nicknameErrorMessage);
+  const isSaveDisabled = isSaving || isNicknameInvalid || (!nickname && !profileImageUri);
 
   const handlePickImage = async (source: "camera" | "library") => {
     try {
@@ -134,8 +133,7 @@ export function ProfileEditScreen({
 
     const errorMessage = validateNickname(nickname);
     if (errorMessage) {
-      setHelperStatus("error");
-      setHelperMessage(errorMessage);
+      setNicknameError({ nickname, message: errorMessage });
       return;
     }
 
@@ -149,16 +147,20 @@ export function ProfileEditScreen({
     let failureMessage: string = PROFILE_MESSAGES.nicknameFailure;
     try {
       if (nickname) {
-        const nicknameError = await onSaveNickname?.(nickname);
-        if (nicknameError) {
-          setHelperStatus("error");
-          setHelperMessage(nicknameError);
+        const message = await onSaveNickname?.(nickname);
+        if (message) {
+          setNicknameError({ nickname, message });
           return;
         }
       }
       failureMessage = PROFILE_MESSAGES.photoFailure;
       if (profileImageUri) await onSavePhoto?.(profileImageUri);
-      router.dismissTo("/(tabs)/my" as Href);
+      // Figma MSG-MY-002: 프로필 수정 화면에 머물고 입력을 비워 새 닉네임을 안내 문구로 보여 준다(BUG-175).
+      if (nickname) setSavedNickname(nickname);
+      if (profileImageUri) setSavedAvatarUri(profileImageUri);
+      // 저장하는 사이 새로 고친 값은 남기고, 이번에 보낸 값만 비운다.
+      setNickname((current) => (current === nickname ? "" : current));
+      setProfileImageUri((current) => (current === profileImageUri ? undefined : current));
       showToast(
         nickname ? PROFILE_MESSAGES.nicknameSuccess : PROFILE_MESSAGES.photoSuccess,
         "success",
@@ -199,8 +201,8 @@ export function ProfileEditScreen({
           >
             <Image
               source={
-                profileImageUri || avatarUrl
-                  ? { uri: profileImageUri ?? avatarUrl }
+                profileImageUri || savedAvatarUri || avatarUrl
+                  ? { uri: profileImageUri ?? savedAvatarUri ?? avatarUrl }
                   : ImageProfilePlaceholder
               }
               contentFit="cover"
@@ -229,16 +231,15 @@ export function ProfileEditScreen({
             <TextField
               accessibilityLabel="닉네임"
               inputClassName="pr-12"
-              isError={isNicknameError || isNicknameTooShort}
+              isError={isNicknameInvalid}
               onChangeText={(value) => {
                 setNickname(
                   Array.from(splitGraphemes(value)).slice(0, MAX_NICKNAME_LENGTH).join(""),
                 );
-                setHelperStatus("default");
-                setHelperMessage("");
+                setNicknameError(undefined);
               }}
               onSubmitEditing={handleSave}
-              placeholder={currentNickname ?? ""}
+              placeholder={savedNickname ?? currentNickname ?? ""}
               returnKeyType="done"
               value={nickname}
             />
@@ -252,8 +253,8 @@ export function ProfileEditScreen({
           </View>
           <HelperText
             className="mt-2.5 h-5"
-            message={helperMessage || (isNicknameTooShort ? NICKNAME_TOO_SHORT_MESSAGE : "")}
-            status={isNicknameTooShort ? "error" : helperStatus}
+            message={nicknameErrorMessage || (isNicknameTooShort ? NICKNAME_TOO_SHORT_MESSAGE : "")}
+            status={isNicknameInvalid ? "error" : "default"}
           />
         </View>
 

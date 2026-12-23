@@ -161,7 +161,7 @@ begin
 end;
 $$;
 
--- LIKE-004 댓글·답글 좋아요. 알림은 보내지 않고 본인 댓글은 누를 수 없다.
+-- LIKE-004 댓글·답글 좋아요. 본인 댓글은 누를 수 없다. 원 댓글 10개 알림(NOTI-011)은 comment_likes 트리거가 만든다.
 create or replace function private.set_comment_like(target_comment_id bigint, is_liked boolean)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare

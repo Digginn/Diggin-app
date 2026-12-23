@@ -70,6 +70,8 @@ export function CsvImportScreen({
   const [result, setResult] = useState<CsvImportResult | null>(null);
   const [isExcludedListOpen, setIsExcludedListOpen] = useState(false);
   const [isFolderLimitNoticeVisible, setIsFolderLimitNoticeVisible] = useState(false);
+  // 배너 X는 안내만 닫고 검증한 파일로 이어서 불러올 수 있는 상태는 남긴다(BUG-172).
+  const [isFolderLimitBannerVisible, setIsFolderLimitBannerVisible] = useState(false);
   const [isImageNoticeVisible, setIsImageNoticeVisible] = useState(false);
   const isImageNoticeOpen = useRef(false);
   const isPickerPending = useRef(false);
@@ -149,6 +151,7 @@ export function CsvImportScreen({
               folderLimitResolver.current = resolve;
               setIsImporting(false);
               setIsFolderLimitNoticeVisible(true);
+              setIsFolderLimitBannerVisible(true);
             }),
           (value) => {
             stage = value;
@@ -258,7 +261,7 @@ export function CsvImportScreen({
             className="gap-[30px] px-margin pt-4"
             style={{ paddingBottom: Math.max(MIN_BUTTON_BOTTOM_SPACING, insets.bottom + 10) }}
           >
-            {isFolderLimitNoticeVisible && (
+            {isFolderLimitNoticeVisible && isFolderLimitBannerVisible && (
               <View accessibilityRole="alert" className="rounded-lg bg-gray-100 py-4 pl-4 pr-10">
                 <Text className="text-gray-700 font-b4">
                   {
@@ -269,7 +272,7 @@ export function CsvImportScreen({
                   accessibilityRole="button"
                   accessibilityLabel="폴더 한도 안내 닫기"
                   className="absolute -right-1 -top-1 size-12 items-center justify-center"
-                  onPress={() => answerFolderLimit(false)}
+                  onPress={() => setIsFolderLimitBannerVisible(false)}
                 >
                   <FolderLimitClose />
                 </Pressable>
@@ -284,7 +287,9 @@ export function CsvImportScreen({
                 isFolderLimitNoticeVisible ? () => answerFolderLimit(true) : handleRequestCsv
               }
             >
-              {isFolderLimitNoticeVisible ? "데이터 이어서 불러오기" : "CSV 파일로 데이터 불러오기"}
+              {isFolderLimitNoticeVisible
+                ? "남은 데이터 이어서 불러오기"
+                : "CSV 파일로 데이터 불러오기"}
             </Button>
           </View>
         </>

@@ -10,6 +10,7 @@ const ts = require("typescript");
 const loginConsents = [];
 const analyticsEvents = [];
 const loginToasts = [];
+let isOnboardingCompleted = false;
 const showLoginToast = (message, variant) => loginToasts.push({ message, variant });
 const analytics = {
   trackEvent: (name, properties) => analyticsEvents.push([name, properties]),
@@ -53,6 +54,8 @@ function load(relativePath, mocks = {}) {
           getNetworkStateAsync: async () => ({ isConnected: true, isInternetReachable: true }),
         };
       if (name === "@/hooks/useToast") return { useToast: () => showLoginToast };
+      if (name === "@/screens/onboarding/hooks/useOnboardingCompleted")
+        return { useOnboardingCompleted: () => isOnboardingCompleted };
       if (name === "@/hooks/useNativeModalVisible")
         return {
           whenNativeModalIdle: (callback) => {
@@ -460,7 +463,18 @@ for (const os of ["ios", "android"]) {
     assert.ok(!tree.some((node) => node.type === "ToastText"));
     bar.props.onBack();
     assert.equal(routes.at(-1), "/");
+    // 온보딩을 마친 기기는 /가 다시 로그인으로 보내 돌아갈 곳이 없다.
+    isOnboardingCompleted = true;
+    assert.equal(
+      hooks.render(LoginScreen).find((node) => node.type === "AppBar").props.left,
+      "none",
+    );
     canGoBack = true;
+    assert.equal(
+      hooks.render(LoginScreen).find((node) => node.type === "AppBar").props.left,
+      "back",
+    );
+    isOnboardingCompleted = false;
     bar.props.onBack();
     assert.equal(routes.at(-1), "back");
     const scroll = tree.find((node) => node.type === "ScrollView");

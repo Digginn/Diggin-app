@@ -59,7 +59,11 @@ import { formatCommunityAuthor } from "./utils/formatCommunityAuthor";
 import { communityErrorMessage, formatCommunityTime } from "./utils/formatCommunityTime";
 
 export function PostDetailScreen({ type = "all" }: { type?: "all" | "vote" | "notice" }) {
-  const { id, returnTo } = useLocalSearchParams<{ id: string; returnTo?: string }>();
+  const { id, returnTo, fromNotification } = useLocalSearchParams<{
+    id: string;
+    returnTo?: string;
+    fromNotification?: string;
+  }>();
   const router = useRouter();
   const { session, isRestoring } = useAuth();
   const showToast = useToast();
@@ -85,14 +89,15 @@ export function PostDetailScreen({ type = "all" }: { type?: "all" | "vote" | "no
       ? type !== "notice"
       : type === "notice" || post.type !== (type === "vote" ? "vote" : "post"));
   const areCommentsClosed = post?.notice?.commentsClosed === true;
-  // 삭제·숨김된 공지는 상세를 띄우지 않고 이전 화면에서 안내한다.
-  const isNoticeGone = type === "notice" && result.isSuccess && post === null;
+  // 삭제·숨김된 공지와 알림·Push로 연 지워진 글(NOTI-006)은 상세를 띄우지 않고 이전 화면에서 안내한다.
+  const isPostGone =
+    (type === "notice" || fromNotification === "1") && result.isSuccess && post === null;
   useEffect(() => {
-    if (!isNoticeGone) return;
-    showToast(TOAST_MESSAGES.NOTI_004, "error");
+    if (!isPostGone) return;
+    showToast(type === "vote" ? TOAST_MESSAGES.VOTE_007 : TOAST_MESSAGES.NOTI_004, "error");
     if (router.canGoBack()) router.back();
     else router.replace("/(tabs)/diggle");
-  }, [isNoticeGone, router, showToast]);
+  }, [isPostGone, type, router, showToast]);
   const voteTiming = useCommunityVoteTiming(post, result.dataUpdatedAt);
   const vote = useCommunityVote(post, session?.user.id ?? null, voteTiming?.isClosed ?? false);
   const comments = useCommunityComments(id, !!post && !isWrongRoute && !areCommentsClosed);
@@ -303,7 +308,7 @@ export function PostDetailScreen({ type = "all" }: { type?: "all" | "vote" | "no
           ) : null
         }
       />
-      {isRestoring || result.isPending || isWrongRoute || isNoticeGone ? (
+      {isRestoring || result.isPending || isWrongRoute || isPostGone ? (
         <View
           accessibilityLabel="게시글 불러오는 중"
           className="flex-1 items-center justify-center"
@@ -449,12 +454,13 @@ export function PostDetailScreen({ type = "all" }: { type?: "all" | "vote" | "no
               }
               isReply={comment.parentId !== null}
               {...commentLikes.likeOf(comment)}
-              // Figma CMT-01·CMT-08처럼 본인 댓글·답글에는 좋아요를 두지 않는다(BUG-154).
-              hasLike={!comment.isMine}
+              // 본인 댓글·답글도 ♡와 개수는 보이고, 누르면 요청 없이 MSG-LIKE-002로 알린다(REQ-042, LIKE-004).
               onPressLike={
-                !comment.isMine && !comment.isWithdrawn
-                  ? () => void commentLikes.toggle(comment)
-                  : undefined
+                comment.isWithdrawn
+                  ? undefined
+                  : comment.isMine
+                    ? () => showToast(DIGGLE_TOAST_MESSAGES.LIKE_002, "error")
+                    : () => void commentLikes.toggle(comment)
               }
               onPressReply={
                 comment.parentId === null && !comment.isWithdrawn && !isBusy

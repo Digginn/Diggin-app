@@ -176,6 +176,7 @@ test("아이템명이 비면 바로 오류를 띄우고 저장을 막으며, 가
     "@/components/Button": { Button: "Button" },
     "@/components/Field": { TextField: "TextField" },
     "@/components/modal": { ActionModal: "ActionModal" },
+    "@/constants/messages": { TOAST_MESSAGES: { SAVE_006: "아이템명을 입력해 주세요." } },
     "@/components/Tooltip": { Tooltip: "Tooltip" },
     "@/hooks/useNativeModalVisible": { useNativeModalVisible: (visible) => visible },
     "@/components/WishLevelSelect": { WishLevelSelect: "WishLevelSelect" },
@@ -248,17 +249,31 @@ test("아이템명이 비면 바로 오류를 띄우고 저장을 막으며, 가
   assert.equal(saved.at(-1).price, "0");
 
   // DB가 거절하는 길이·범위는 입력 단계에서 막는다.
-  priceField().props.onChangeText("12345678901");
+  priceField().props.onChangeText("1,000,000,000");
   await saveButton().props.onPress();
-  assert.equal(saved.at(-1).price, "123456789", "정수 범위를 넘지 않게 9자리까지만 받는다");
+  assert.equal(saved.at(-1).price, "1000000000", "10억도 자르지 않고 저장한다");
+  priceField().props.onChangeText("2,147,483,6470");
+  assert.equal(priceField().props.value, "1,000,000,000", "정수 최댓값을 넘는 입력은 받지 않는다");
+  priceField().props.onChangeText("2147483647");
+  assert.equal(priceField().props.value, "2,147,483,647");
   const brandField = () =>
     render().find((node) => node.type === "TextField" && node.props.placeholder === "선택 입력");
   assert.equal(nameField().props.maxLength, undefined);
   assert.equal(brandField().props.maxLength, undefined);
+  const decomposed = "가".normalize("NFD");
+  brandField().props.onChangeText(decomposed.repeat(16));
+  assert.equal(brandField().props.value.normalize("NFC"), "가".repeat(16));
+  brandField().props.onChangeText(decomposed.repeat(31));
+  assert.equal(brandField().props.value.normalize("NFC"), "가".repeat(30));
+  nameField().props.onChangeText(decomposed.repeat(101));
+  assert.equal(nameField().props.value.normalize("NFC"), "가".repeat(100));
   nameField().props.onChangeText(`${"새".repeat(99)}👍🏻초과`);
   brandField().props.onChangeText(`${"브".repeat(29)}👨‍👩‍👧‍👦초과`);
-  assert.equal(nameField().props.value, `${"새".repeat(99)}👍🏻`);
-  assert.equal(brandField().props.value, `${"브".repeat(29)}👨‍👩‍👧‍👦`);
+  // DB는 코드 포인트로 세어(👍🏻 2자) 넘칠 이모지는 조합째 받지 않는다.
+  assert.equal(nameField().props.value, "새".repeat(99));
+  assert.equal(brandField().props.value, "브".repeat(29));
+  brandField().props.onChangeText(`${"브".repeat(28)}👍🏻`);
+  assert.equal(brandField().props.value, `${"브".repeat(28)}👍🏻`);
   nameField().props.onChangeText("새".repeat(100));
   nameField().props.onChangeText(`${nameField().props.value}상품`);
   assert.equal(nameField().props.value, "새".repeat(100));
@@ -319,6 +334,18 @@ test("아이템명이 비면 바로 오류를 띄우고 저장을 막으며, 가
   assert.equal(nameField().props.isError, true, "공백만 있는 아이템명은 빈 값이다");
   assert.equal(requiredCount(), 1);
   assert.equal(saveButton().props.isDisabled, true);
+
+  // BUG-166 iOS 공유 시트도 버튼은 켜 두고, 누르면 폴더 선택 대신 MSG-SAVE-006을 띄운다.
+  const sharedButton = () =>
+    render({ submitLabel: "폴더 선택하기" }).find((node) => node.type === "Button");
+  const savedBeforeShare = saved.length;
+  assert.equal(sharedButton().props.isDisabled, false);
+  await sharedButton().props.onPress();
+  assert.equal(saved.length, savedBeforeShare);
+  assert.equal(
+    render({ submitLabel: "폴더 선택하기" })[0].props.toastMessage,
+    "아이템명을 입력해 주세요.",
+  );
 });
 
 test("폴더 선택하기는 폴더 목록이 없으면 다시 불러오고, 그래도 없으면 시트 대신 안내를 띄운다", async () => {
@@ -358,7 +385,9 @@ test("폴더 선택하기는 폴더 목록이 없으면 다시 불러오고, 그
     "@/components/Button": { Button: "Button" },
     "@/components/modal": { ActionModal: "ActionModal" },
     "@/components/ToastText": { ToastText: "ToastText" },
-    "@/constants/messages": { TOAST_MESSAGES: { SYS_001: "연결 확인" } },
+    "@/constants/messages": {
+      TOAST_MESSAGES: { SYS_001: "연결 확인", SAVE_006: "아이템명을 입력해 주세요." },
+    },
     "@/hooks/useCreateFolder": { useCreateFolder: () => ({}) },
     "@/hooks/useFolders": {
       useFolders: () => ({ data: folders, refetch: async () => refetchResult }),
@@ -369,13 +398,14 @@ test("폴더 선택하기는 폴더 목록이 없으면 다시 불러오고, 그
     "@/screens/item-detail/components/ItemEditSheet": { ITEM_INFO_DESCRIPTION: {} },
     "@/components/ItemInfoFields": { ItemInfoFields: "ItemInfoFields" },
   });
+  let name = "아이템";
   const render = () => {
     cursor = 0;
     return nodes(
       ItemSavePage({
         visible: true,
         initialValues: {
-          name: "아이템",
+          name,
           brand: "",
           price: "",
           sourceUrl: "https://shop.com/p/1",
@@ -395,6 +425,26 @@ test("폴더 선택하기는 폴더 목록이 없으면 다시 불러오고, 그
     render()
       .find((node) => node.type === "Button" && node.props.children === "폴더 선택하기")
       .props.onPress();
+
+  // BUG-166 아이템명이 비어도 버튼은 켜져 있고, 누르면 시트 대신 MSG-SAVE-006을 띄운다.
+  name = " ";
+  folders = [{ id: "1", name: "바지" }];
+  const button = render().find(
+    (node) => node.type === "Button" && node.props.children === "폴더 선택하기",
+  );
+  assert.equal(button.props.isDisabled, false);
+  await openSheet();
+  const blank = render();
+  assert.equal(
+    blank.find((node) => node.type === "FolderManageSheet"),
+    undefined,
+  );
+  assert.equal(
+    blank.find((node) => node.type === "ToastText").props.message,
+    "아이템명을 입력해 주세요.",
+  );
+  state.length = 0;
+  name = "아이템";
 
   folders = undefined;
   refetchResult = { data: undefined };
@@ -916,7 +966,7 @@ test("폴더 일괄 추가는 없는 아이템만 조회해 반환하고 나머�
   assert.deepEqual(successes, [1]);
 });
 
-test("비회원 ALL은 개인 목록을 조회하지 않고 빈 상태를 보이며, 아이템 추가는 로그인 후 이어 연다", () => {
+test("비회원 ALL은 개인 목록을 조회하지 않고 빈 상태를 보이며 아이템 추가 FAB를 두지 않는다", () => {
   const state = [];
   let cursor = 0;
   const enabled = [];
@@ -996,14 +1046,9 @@ test("비회원 ALL은 개인 목록을 조회하지 않고 빈 상태를 보이
   assert.equal(tree.find((node) => node.type === "EmptyState").props.message, "빈 ALL");
   assert.ok(!tree.some((node) => node.type === "ErrorState"));
 
-  tree.find((node) => node.props.accessibilityLabel === "아이템 추가").props.onPress();
-  const sheet = () => render().find((node) => node.type === "ItemLinkSheet");
-  const modal = () => render().find((node) => node.type === "LoginRequiredModal");
-  assert.equal(sheet().props.visible, false, "비회원은 링크 시트를 열지 않는다");
-  assert.equal(modal().props.visible, true);
-  modal().props.onLogin();
-  assert.deepEqual(routes, ["/login"]);
-  assert.equal(modal().props.visible, false);
-  loginIntent.takeLoginIntent()();
-  assert.equal(sheet().props.visible, true, "로그인하면 아이템 추가를 이어 연다");
+  // BUG-168 비회원은 저장할 계정이 없어 Figma ALL-03 Empty처럼 아이템 추가 FAB를 두지 않는다.
+  assert.equal(
+    tree.find((node) => node.props.accessibilityLabel === "아이템 추가"),
+    undefined,
+  );
 });

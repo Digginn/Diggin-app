@@ -22,10 +22,24 @@ export const WISH_LEVEL_HINT =
 export const WISH_LEVEL_HINT_WIDE =
   "얼마나 사고 싶은지를 3단계로 기록해두어\nALL 탭에서 빠르게 분류할 수 있습니다.";
 
-// DB가 거절하는 길이·범위를 입력 단계에서 막는다. 가격은 정수 범위(약 21억) 안의 9자리까지.
+// SAVE-010 상한 이후 추가 입력은 막는다. 가격은 DB 정수 최댓값까지 받는다.
 const NAME_MAX_LENGTH = 100;
 const BRAND_MAX_LENGTH = 30;
-const PRICE_MAX_DIGITS = 9;
+const PRICE_MAX = 2147483647;
+
+/** DB는 코드 포인트로 세어(👍🏻은 2자), 이모지 조합을 자르지 않는 선에서 그 수까지만 받는다. */
+function clampText(text: string, max: number) {
+  let result = "";
+  let remaining = max;
+  for (const grapheme of splitGraphemes(text)) {
+    // 입력 중인 조합은 그대로 두고 길이만 저장 시점과 같은 NFC 기준으로 센다.
+    const length = [...grapheme.normalize("NFC")].length;
+    if (length > remaining) break;
+    remaining -= length;
+    result += grapheme;
+  }
+  return result;
+}
 
 const HINT_GAP = 10;
 const HINT_TOP_OFFSET = 4;
@@ -92,9 +106,7 @@ export function ItemInfoFields({
             isError={isNameMissing}
             placeholder="아이템명을 입력해 주세요."
             value={values.name}
-            onChangeText={(text) =>
-              update("name")(Array.from(splitGraphemes(text)).slice(0, NAME_MAX_LENGTH).join(""))
-            }
+            onChangeText={(text) => update("name")(clampText(text, NAME_MAX_LENGTH))}
           />
         </View>
 
@@ -104,11 +116,7 @@ export function ItemInfoFields({
             <TextField
               placeholder="선택 입력"
               value={values.brand}
-              onChangeText={(text) =>
-                update("brand")(
-                  Array.from(splitGraphemes(text)).slice(0, BRAND_MAX_LENGTH).join(""),
-                )
-              }
+              onChangeText={(text) => update("brand")(clampText(text, BRAND_MAX_LENGTH))}
             />
           </View>
           <View className="flex-1 gap-2">
@@ -118,9 +126,11 @@ export function ItemInfoFields({
               keyboardType="number-pad"
               placeholder="가격 입력"
               value={formatPriceInput(values.price)}
-              onChangeText={(text) =>
-                update("price")(text.replace(/\D/g, "").slice(0, PRICE_MAX_DIGITS))
-              }
+              onChangeText={(text) => {
+                const digits = text.replace(/\D/g, "");
+                // 자릿수로 자르면 10억이 1억이 되어, 넘는 입력만 받지 않는다.
+                if (Number(digits) <= PRICE_MAX) update("price")(digits);
+              }}
             />
           </View>
         </View>

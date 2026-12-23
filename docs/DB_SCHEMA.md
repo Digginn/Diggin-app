@@ -11,7 +11,7 @@
 
 | 영역           | 테이블                                                                                                                         | 상태                                                                        |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| 계정·MY        | profiles, nickname_banned_words, nickname_allowed_words, withdrawal_surveys, legal_policies, user_policy_consents, push_tokens | 구현 (#71)                                                                  |
+| 계정·MY        | profiles, nickname_banned_words, nickname_allowed_words, withdrawal_surveys, withdrawal_survey_monthly_counts, withdrawal_survey_stats_settings, withdrawal_survey_finalized_months, legal_policies, user_policy_consents, push_tokens | 구현 (#71)                                                                  |
 | 폴더           | folders                                                                                                                        | 구현 (#71). 가입 시 나의 소장템을 만들어야 해서 먼저 넣었다                 |
 | 아이템·CSV     | products, product_folders, import_jobs, import_failures                                                                        | products, product_folders 구현 (#78). import_*와 CSV 저장 구현 (#69)        |
 | 커뮤니티       | posts, post_products, vote_responses, post_likes, comments, comment_likes, post_anon_numbers                                   | DB·조회 (#94), 작성·삭제 (#95), 투표 (#96), 댓글·좋아요 (#97)               |
@@ -84,7 +84,7 @@ report_target       post | comment
 report_reason       abuse | spam | inappropriate | other | underage
 report_status       received | reviewing | resolved | rejected
 account_status      active | warning | community_restricted | suspended   (구현)
-notification_type   vote_ended | post_commented | post_liked
+notification_type   vote_ended | post_commented | post_liked | comment_liked
 import_status       processing | completed | failed                     (구현)
 import_fail_reason  EMPTY_PRODUCT_NAME | EMPTY_PRODUCT_URL | INVALID_PRODUCT_URL | CSV_ROW_PARSE_ERROR | INVALID_PRODUCT_DATA | RESTRICTED_PRODUCT | FOLDER_LIMIT_EXCEEDED | FOLDER_SAVE_FAILED (구현)
 withdrawal_reason   rarely_used | missing_feature | other_service | hard_to_use | frequent_error   (구현)
@@ -107,6 +107,7 @@ report_reason의 앞 4개는 `src/components/modal/ReportModal.tsx`의 사유 �
 - 로그인 약관(#249): `account-restriction`의 `operation: login-consent`는 소셜 ID token 서명·issuer·audience·만료 검증 후 서비스 전용 `lookup_login_policy_status(provider, subject)`로 현재 시행 약관과 동의 필요 여부만 반환한다. 클라이언트가 준 UUID·이메일로 조회하지 않는다. 소셜 계정 선택 → 동의 필요 시에만 시트 → 필수 3개 확인 → Supabase 가입·인증 → 본인 전용 `complete_login_consent(terms_policy_id, privacy_policy_id, age_confirmed)` 순서다. 이 RPC는 현재 버전 ID를 재검사하고 프로필 행 잠금 안에서 필수 두 약관 이력과 `profiles.age_confirmed_at`을 저장한다. 기존 동의자는 이력을 덧쓰지 않고 확인만 한다. 재동의가 필요한 버전 변경·만 14세 이상 확인 누락·저장 실패를 건너뛰지 않는다. 동의 중 버전이 바뀌거나 저장이 실패하면 중간 세션을 로그아웃한다. 기존 계정의 동의를 추정하여 보정하지 않으므로 기록이 없던 회원은 한 번 동의해야 한다. 앱 전문과 일치하는 v1.1(2026.11.25) 정책을 등록하며 `document_url`은 해당 원문이 있는 불변 Git 커밋을 가리킨다. 재동의가 불필요한 새 버전은 과거 같은 종류의 동의를 인정하고, 재동의 대상인데 앱에 해당 전문이 없으면 업데이트를 안내한다.
 - push_tokens: 등록은 `register_push_token(token, platform)`만(같은 토큰은 마지막 로그인 계정으로 옮김), 앱은 본인 토큰 select·delete.
 - withdrawal_surveys(private, user_id 없음): 탈퇴 Edge Function이 service_role 전용 `record_withdrawal_survey(reasons, custom_text)`로만 쓴다. 직접 작성은 앱 화면처럼 조합 이모지를 1자로 세(`private.char_count`, Edge는 grapheme) 100자까지 받는다.
+- withdrawal_survey_monthly_counts(private, #305, MY-007·ISS-144): 탈퇴 설문 월간 집계. `(month, item, count)` 행으로 쌓는다. month는 KST 달력 월의 1일, item은 `responses`(응답 수)·`selections`(선택 수)·`custom_text`(직접 작성 수)·withdrawal_reason 값(사유별 선택 수)이다. `record_withdrawal_survey`가 원본을 저장하면서 해당 월 건수를 바로 더해, 30일 원본 삭제와 순서를 맞출 필요가 없다. 직접 작성 내용과 일·주 단위 건수는 남기지 않는다. 기준값은 `withdrawal_survey_stats_settings.min_monthly_responses`(처음 3, 분기마다 재검토)이고, 진행 중인 달은 건수를 모두 쌓았다가 달이 끝난 뒤 응답 수가 기준보다 적으면 응답 수만 남긴다. 판정을 마친 달은 `withdrawal_survey_finalized_months`에 기록하고, 매일 작업은 끝났지만 기록이 없는 달만 판정한다. 기준값을 나중에 올려도 확정한 달은 지우지 않고, 작업이 빠진 달은 다음 실행에서 처리한다. 확정은 `finalize_withdrawal_survey_months()`가 한다. 배포 시점에 남아 있던 원본은 마이그레이션에서 원본 저장을 잠근 채 최초 1회 집계하고, 끝난 달도 그때 바로 확정했다. 조회는 Supabase SQL Editor에서 직접 한다.
 - Storage avatars 버킷: 비공개, WebP, 512KB 이하, 경로 `{user_id}/파일명`, 본인 폴더만 select·insert·update·delete.
 - 카카오 프로필 이미지(AUTH-006)는 URL로 두지 않고 신규 가입 때 앱이 받아 avatars에 512 WebP로 복사한다(`set_avatar`). 카카오에서 사진을 바꾸거나 지워도 앱 사진이 깨지지 않는다.
 
@@ -332,20 +333,22 @@ private.notifications
 
 private.like_notification_log  (post_id, actor_id) PK, created_at
 private.post_like_notifications  post_id PK, created_at  — NOTI-005 좋아요 10개 알림 발송 이력
+private.comment_like_notifications  comment_id PK FK comments cascade, recipient_id FK profiles cascade, created_at  — NOTI-011 댓글 좋아요 10개 알림 발송 이력
 private.notification_checks    user_id PK FK profiles cascade, checked_at
 private.notification_settings  user_id PK FK profiles cascade, push_enabled default true, updated_at
 ```
 
 처음엔 notifications를 public에 두고 select만 열 생각이었는데, 알림을 눌렀을 때 글이 지워졌는지(NOTI-006)를 앱이 알아야 해서 private.posts를 같이 봐야 했다. 그래서 커뮤니티처럼 원본은 private에 두고 `get_notifications(after_created_at, after_id)`로만 읽는다.
 
-- 알림은 쓰기 RPC를 고치지 않고 트리거로 만든다. 댓글은 `comments` insert, 좋아요는 `post_likes` insert 때 돈다. 댓글 재시도는 기존 댓글을 돌려줘 insert가 없고, 좋아요는 on conflict do nothing이라 이미 누른 상태면 트리거가 돌지 않는다.
+- 알림은 쓰기 RPC를 고치지 않고 트리거로 만든다. 댓글은 `comments` insert, 좋아요는 `post_likes`·`comment_likes` insert 때 돈다. 댓글 재시도는 기존 댓글을 돌려줘 insert가 없고, 좋아요는 on conflict do nothing이라 이미 누른 상태면 트리거가 돌지 않는다.
 - 일반 게시글만 알린다(NOTI-004·005). 본인 댓글·본인 좋아요, 받는 사람이 차단·신고한 사용자의 행동, 지워지거나 숨겨진 글은 알리지 않는다.
 - 답글(NOTI-010, #237)은 원 댓글 작성자에게 같은 `post_commented` 유형으로 "내 댓글에 답글이 달렸어요."를 보낸다. 본문은 댓글 알림과 같은 `{닉네임}: {내용}`이고 Push 조건도 댓글 알림과 같다. 게시글 작성자에게 가는 댓글 알림(NOTI-004)은 원 댓글에만 보내고, 다른 사람 댓글에 달린 답글은 글쓴이에게 알리지 않는다(2026-11-24 확정). 답글 알림은 투표글에도 보낸다. 자기 댓글에 단 답글은 알리지 않는다. 새 enum 값을 만들지 않아 앱과 Push 제목 처리는 그대로다.
 - 알림을 받은 뒤 그 사람을 차단·신고하면 목록과 새 알림 점에서 뺀다. 커뮤니티 조회는 신고한 콘텐츠만 빼지만(#112), 알림은 신고한 사람의 알림을 모두 뺀다. 그래서 댓글·좋아요 알림에 행동한 사람(actor_id)을 남긴다. 투표 마감은 행동한 사람이 없어 항상 보인다. 명세(RPT-004)는 Feed·상세만 정하고 있어 알림함도 같은 기준으로 맞췄다.
-- 좋아요는 한 건씩 알리지 않고 일반 게시글의 좋아요가 처음 10개가 될 때 "내 게시글에 10개 이상의 좋아요가 달렸어요."를 한 번 보낸다(2026-11-24 확정, #237). 행동한 사람은 남기지 않는다. 본문은 `'{글 앞 20자}' 게시글에 달린 좋아요를 확인해 보세요.`이고 20자를 넘으면 `...`을 붙인다(NOTI-05·NOTI-07 시안). 잘린 끝에 이모지가 걸리면 그 이모지부터 뺀다. Push도 같은 본문을 쓴다. 보낸 글은 `post_like_notifications`에 남겨, 취소 후 다시 10개가 되거나 알림이 30일 뒤 지워져도 다시 보내지 않는다(게시글당 1회). `like_notification_log`는 더 이상 쓰지 않는다.
+- 좋아요는 한 건씩 알리지 않고 일반 게시글의 좋아요가 처음 10개가 될 때 "내 게시글에 10개 이상의 좋아요가 달렸어요."를 한 번 보낸다(2026-11-24 확정, #237). 행동한 사람은 남기지 않는다. 본문은 `'{글 앞 20자}' 게시글에 달린 좋아요를 확인해 보세요.`이고 20자를 넘으면 `...`을 붙인다(NOTI-05·NOTI-07 시안). 글자 수는 서비스 기준(`private.char_count`, 이모지 조합 1자)으로 세고, 이모지 조합은 깨지 않게 통째로 남기거나 뺀다. Push도 같은 본문을 쓴다. 보낸 글은 `post_like_notifications`에 남겨, 취소 후 다시 10개가 되거나 알림이 30일 뒤 지워져도 다시 보내지 않는다(게시글당 1회). `like_notification_log`는 더 이상 쓰지 않는다.
+- 댓글 좋아요(NOTI-011, #310)는 원 댓글의 좋아요가 처음 10개가 될 때 댓글 작성자에게 `comment_liked` 유형으로 "내 댓글에 10개 이상의 좋아요가 달렸어요."를 한 번 보낸다. 일반 게시글·투표글·공지 댓글 모두 해당하고 답글 좋아요는 알리지 않는다. 본문은 `'{댓글 앞 20자}' 댓글에 달린 좋아요를 확인해 보세요.`로 게시글 좋아요와 같은 방식으로 자르고 Push도 같은 문구를 쓴다. 10개가 되는 시점에 댓글이나 글이 지워졌거나 숨겨졌으면 만들지 않는다. 행동한 사람은 남기지 않는다. 보낸 댓글은 `comment_like_notifications`에 남겨 댓글당 1회만 보낸다. 이 이력은 댓글이나 그 글이 지워지면(소프트 삭제는 `notifications-cleanup` 작업에서) 또는 작성자가 탈퇴하면 함께 지운다. 배포 전에 이미 10개를 넘긴 원 댓글은 마이그레이션에서 발송한 것으로 기록해, 취소 후 다시 10개가 되어도 보내지 않는다. 트리거 등록과 이 기록은 같은 트랜잭션에서 `comment_likes`를 잠그고 처리해 그 사이 좋아요 변경으로 기록이 빠지지 않게 했다. 공지 댓글 알림의 `post_type`은 `post`이고, 앱 상세 화면이 공지임을 알아보고 공지 화면으로 바꿔 연다.
 - 투표 마감은 pg_cron `notifications-vote-ended`가 1분마다 `ends_at`이 지난 투표를 찾아 작성자에게 만든다(NOTI-003). 알림을 만들 때 지워졌거나 숨겨진 투표는 건너뛴다(NOTI-003). 삭제 시 투표 응답도 지워져(VOTE-012) 보여 줄 결과가 없다. 알림을 받은 뒤 지워지면 누를 때 NOTI-006 안내를 띄운다. 작업이 밀려도 놓치지 않게 시각 범위가 아니라 event_key로 중복을 막는다.
-- event_key는 `comment:{comment_id}`, `reply:{comment_id}`(원 댓글 작성자에게 가는 답글 알림), `like10:{post_id}`(이전 `like:{post_id}:{actor_id}`), `vote_ended:{post_id}`. Push는 두 댓글 키 모두 댓글이 지워지지 않았을 때만 보낸다. 앱에는 주지 않는다.
-- 제목·본문은 만들 때 정해 저장한다. 줄바꿈은 공백으로 바꾸고 좋아요 알림의 글 인용(20자)만 자른다(`private.notification_excerpt`). 답글 Push는 발송할 때 `{닉네임}: ` 뒤 본문을 42자로 줄인다(NOTI-010). 댓글 Push는 명세(NOTI-004)대로 자르지 않고 OS에 맡긴다. 댓글·답글 Push는 보내기 직전에 그 댓글과 원 댓글이 지워지거나 숨겨졌는지 다시 확인한다. 댓글 좋아요는 알리지 않는다(2026-11-24 확정).
+- event_key는 `comment:{comment_id}`, `reply:{comment_id}`(원 댓글 작성자에게 가는 답글 알림), `like10:{post_id}`(이전 `like:{post_id}:{actor_id}`), `comment_like10:{comment_id}`, `vote_ended:{post_id}`. Push는 댓글·답글·댓글 좋아요 키 모두 댓글이 지워지지 않았을 때만 보낸다. 앱에는 주지 않는다.
+- 제목·본문은 만들 때 정해 저장한다. 줄바꿈은 공백으로 바꾸고 좋아요 알림의 글·댓글 인용(20자)만 자른다(`private.notification_excerpt`). 답글 Push는 발송할 때 `{닉네임}: ` 뒤 본문을 42자로 줄인다(NOTI-010). 댓글 Push는 명세(NOTI-004)대로 자르지 않고 OS에 맡긴다. 댓글·답글 Push는 보내기 직전에 그 댓글과 원 댓글이 지워지거나 숨겨졌는지 다시 확인한다.
 - 목록은 최근 30일, 최신순 20개씩. 알림은 항상 받는 사람 자신의 글이라 `is_post_available`은 삭제·숨김만 본다.
 - 읽음은 알림마다 두지 않고 알림함을 마지막으로 연 시각(notification_checks) 하나로 본다. 명세(NOTI-007)는 개발 검토로 남겨 뒀고, 시안의 종 아이콘 점(Dot=On), 목록 주석 "읽지 않은 알림은 배경(Gray50)으로 구분", 개인정보처리방침의 "알림함 마지막 확인 시각"에 맞췄다.
   - `has_unread_notifications()`: 확인 시각 뒤에 온 최근 30일 알림이 있으면 true. 종 아이콘 점.
@@ -399,7 +402,7 @@ private.notification_settings  user_id PK FK profiles cascade, push_enabled defa
 
 ### 6-8. 앱 업데이트 안내 (#281, SYS-015~017)
 
-- `public.app_update_releases`는 플랫폼과 버전명·빌드 번호 조합별로 제목, 변경 목록, 선택 요약, 공개 시각을 저장한다. 목록은 선택 요약을 포함해 최대 4줄이다. 스토어에서 설치 가능함을 확인한 버전만 공개 시각을 설정한다.
+- `public.app_update_releases`는 플랫폼과 버전명·빌드 번호 조합별로 제목, 변경 목록, 선택 요약, 공개 시각을 저장한다. 주요 변경사항은 1~4개이며, 선택 요약은 마지막에 한 줄 더 표시할 수 있다. 스토어에서 설치 가능함을 확인한 버전만 공개 시각을 설정한다.
 - `public.app_update_policies`는 iOS·Android별 최신 버전과 선택적인 최소 지원 버전을 지정한다. 같은 플랫폼의 릴리스만 가리키며 버전명, 빌드 번호 순서로 비교해 최소 지원 버전이 최신 버전을 넘을 수 없다. 일반 출시는 최신 값만 갱신한다. 치명적 오류 때문에 강제가 필요한 경우 스토어 제공을 확인하고 최소 지원 값도 올린다.
 - 공개 시각이 지난 릴리스와 그 릴리스만 참조하는 정책을 기존 Supabase Data API로 조회한다. `anon`·`authenticated`는 RLS를 적용한 읽기 전용이며, 설정 쓰기는 운영 권한으로 관리한다. 마이그레이션에는 초기 버전 정책 행을 넣지 않는다.
 - 앱은 설치된 버전이 최소 지원 버전보다 낮으면 앱 진입 전 강제 업데이트 화면을 표시하고, 스토어에서 돌아올 때 정책을 다시 읽는다. 조회 실패·시간 초과·잘못된 값은 앱 진입을 허용한다.
@@ -411,7 +414,9 @@ private.notification_settings  user_id PK FK profiles cascade, push_enabled defa
 - community_restricted: restricted_until = 제재 시각 + 7×24시간(UTC). 커뮤니티 읽기 전용. 모든 쓰기 RPC(본인 게시글 삭제 포함)는 공통 가드 `private.assert_can_write_community()`를 먼저 부른다. 프로필 행을 잠가 운영자 제재와 변경 요청의 경합을 보호한다. 신고·차단·조회는 허용. 만료는 매 요청 시 확인하고 해제 배치는 없다. 제한 중에 경고를 주면 경고는 기록만 남기고 계정은 제한 상태와 종료일을 유지한다(#235).
 - suspended: profiles.status 변경과 함께 Supabase Auth 계정 정지(ban)와 전체 세션 무효화를 한다. status만으로는 상품·폴더 접근을 못 막기 때문이다. 해제할 때 둘 다 푼다.
 - 만 14세 미만(AUTH-002~004, #164): 운영자가 `underage` 사유로 suspended 처리한다. 앱은 MSG-AUTH-007 이용 중단 안내를 띄운다. 이용 중단일부터 30일 안에 해제(release)되지 않으면 pg_cron `underage-account-cleanup`(매일 03:30 KST)이 대상이 있을 때만 Vault의 `underage_cleanup_url`/`underage_cleanup_secret`으로 `underage-cleanup` Edge Function을 부른다. 함수는 `due_underage_deletions()`(service_role 전용, 50건씩)로 대상을 받아 MY-007 탈퇴와 같은 순서(애플 연결 해제 → 프로필 사진 → auth.users 삭제)로 지운다. 각 계정은 지우기 직전에 `claim_underage_deletion`으로 프로필 행을 잠그고 아직 대상인지, 진행 중인 제재·해제 요청이 없는지 다시 확인한다. 확인되면 `private.underage_deletion_claims`에 표시하고, 이후 한 시간 동안 운영자 해제(release)는 `account_deletion_in_progress`로 거부한다. 목록을 받은 뒤 복구된 계정은 건너뛴다. 애플 해제가 실패한 계정은 지우지 않고 다음 날 다시 시도한다. 저장된 애플 토큰이 없는 계정은 연결 해제 없이 지운다. 함수 secret `UNDERAGE_CLEANUP_SECRET`과 Vault 값이 없으면 호출하지 않는다.
-- 보관기간 경과 기록 삭제(#164, 개인정보 처리방침 제3조): pg_cron `expired-records-cleanup`(매일 03:20 KST)이 `private.delete_expired_records()`를 실행한다. 탈퇴 설문은 30일, 처리 완료(resolved·rejected, 이후 상태가 바뀌지 않아 updated_at이 완료 시각) 신고의 `reported_content` 사본은 30일, 제재 이력은 경고 적용일·7일 제한 종료일·영구 제한 해제일부터 6개월, 운영자 조치 기록(`admin_actions`)과 완료된 `moderation_requests`는 1년 뒤 지운다. 해제되지 않은 영구 제한과 그 조치 기록, `private.retention_holds`로 보관 유지 중인 신고·제재(운영 API `retention_hold`)는 남긴다. `admin_actions`는 append-only 트리거를 유지하고 이 함수의 트랜잭션 설정으로만 삭제를 허용한다. 운영자의 개인정보 "조회" 기록은 아직 따로 저장하지 않는다.
+- 관리자 신고 상세의 기록 보관(#299)은 대표 신고 ID와 `hold_type='report_group'`을 받아 같은 게시글 또는 같은 댓글의 기존 신고에 각각 `report_group` 보관을 기록한다. 기존·개별 보관은 `report`로 유지한다. 각 해제는 같은 유형만 지우며 어느 쪽이든 남아 있으면 자동 삭제를 막는다. 제재 보관은 독립적이다.
+- 신고 상세의 `held_count`는 하나 이상의 보관이 있는 신고 수, `group_held_count`는 묶음 보관된 신고 수다. `is_held`는 기존대로 모든 신고가 보관 중일 때 true다. 이후 접수된 신고는 자동으로 보관되지 않으며 일부에만 묶음 보관이 있을 때는 추가 보관과 묶음 해제를 모두 제공한다.
+- 보관기간 경과 기록 삭제(#164, 개인정보 처리방침 제3조): pg_cron `expired-records-cleanup`(매일 03:20 KST)이 `private.delete_expired_records()`를 실행한다. 탈퇴 설문은 30일(월간 집계는 3년, 끝난 달의 응답 수가 기준보다 적으면 응답 수만 남김), 처리 완료(resolved·rejected, 이후 상태가 바뀌지 않아 updated_at이 완료 시각) 신고의 `reported_content` 사본은 30일, 제재 이력은 경고 적용일·7일 제한 종료일·영구 제한 해제일부터 6개월, 운영자 조치 기록(`admin_actions`)과 완료된 `moderation_requests`는 1년 뒤 지운다. 해제되지 않은 영구 제한과 그 조치 기록, `private.retention_holds`로 보관 유지 중인 신고·제재(운영 API `retention_hold`)는 남긴다. `admin_actions`는 append-only 트리거를 유지하고 이 함수의 트랜잭션 설정으로만 삭제를 허용한다. 운영자의 개인정보 "조회" 기록은 아직 따로 저장하지 않는다.
 - 애플 refresh token(#164): 앱이 애플 로그인 직후 받은 인증 코드를 `apple-token` Edge Function에 보낸다. 함수는 JWT 사용자의 애플 계정과 코드의 계정이 같을 때만 토큰을 받아 `store_apple_refresh_token`으로 Vault에 저장한다. `private.apple_refresh_tokens`에는 Vault secret ID만 두고 앱·service_role 모두 테이블을 직접 읽지 못한다. 계정을 지우면 FK cascade와 트리거로 Vault 토큰도 지운다.
 
 ## 8. 탈퇴 (MY-007, Edge Function)
@@ -421,7 +426,7 @@ private.notification_settings  user_id PK FK profiles cascade, push_enabled defa
 0. 애플 가입자는 앱이 탈퇴 직전 다시 받은 애플 인증 코드(`apple_authorization_code`)로 애플 토큰을 받아 해지한다(#159, Apple 계정 삭제 가이드). 코드가 없으면 400, 재인증한 애플 계정이 가입 계정과 다르면 403, 토큰 발급·해지가 실패하면 503으로 계정을 지우지 않는다. 재시도는 새 코드로 다시 해지한다. 로그인 때 저장한 애플 토큰(7장)은 탈퇴에 쓰지 않고 계정 삭제와 함께 지운다. Edge secret `APPLE_PRIVATE_KEY`(Sign in with Apple .p8), `APPLE_KEY_ID`, `APPLE_TEAM_ID`가 필요하고, client_id는 앱 번들 ID다.
 1. Storage avatars/{user_id}/ 파일을 지운다. 실패하면 계정을 지우지 않는다.
 2. auth.users를 지운다. 세션·리프레시 토큰이 함께 지워지고, 나머지는 FK가 처리한다. 이미 발급된 access token은 만료 전까지 남지만 프로필이 없어 쓸 데이터가 없다.
-   - cascade: profiles, products, folders, product_folders, import_*, posts(와 그 글의 하위 데이터), notifications, push_tokens, user_policy_consents, user_blocks, like_notification_log
+   - cascade: profiles, products, folders, product_folders, import_*, posts(와 그 글의 하위 데이터), notifications, push_tokens, user_policy_consents, user_blocks, like_notification_log, comment_like_notifications
    - set null: comments.author_id, vote_responses.user_id, post_likes.user_id, comment_likes.user_id, reports.reporter_id
    - profiles 삭제 전 트리거(`profiles_clear_withdrawn_comments`)가 같은 트랜잭션에서 사용자 글을 먼저 지우고(그 글의 댓글도 함께 지워짐), 남은 사용자 댓글 content를 null로 바꾼다. 글을 FK 연쇄에 맡기면 본인 글에 단 본인 댓글이 먼저 수정된 뒤 글이 지워져 comments_post_id_fkey 위반으로 탈퇴가 실패했다.
 3. 계정이 지워진 뒤 설문을 private.withdrawal_surveys에 저장한다(user_id 없음). 재시도로 중복되지 않게 마지막에 두고, 실패해도 탈퇴는 성공으로 본다. 설문은 선택 응답이라(#159) 사유와 직접 작성이 모두 비어 있으면 저장하지 않는다. 직접 작성만 고른 경우는 앱이 내용 입력 전까지 탈퇴하기를 막는다.

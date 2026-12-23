@@ -1,10 +1,12 @@
 import type { RefObject } from "react";
 import { Pressable, Text, View } from "react-native";
+import Animated, { Easing, FadeIn, LinearTransition } from "react-native-reanimated";
 
 import BasketCheckedIcon from "@/assets/images/icon-basket-checked.svg";
 import BasketIcon from "@/assets/images/icon-basket.svg";
 import TooltipIcon from "@/assets/images/icon-tooltip.svg";
 import { Tooltip } from "@/components/Tooltip";
+import { colors } from "@/theme";
 
 export const OWNED_TOOLTIP_MESSAGE =
   "나의 소장템에 추가하여 이미 가진 아이템으로 기록할 수 있습니다.";
@@ -15,20 +17,26 @@ type OwnedToggleProps = {
   hasHelp: boolean;
   isTooltipOpen: boolean;
   isDisabled?: boolean;
-  /** TUT-03 나의 소장템 안내가 바구니 아이콘 위치를 잰다(PDT-012). */
-  basketRef?: RefObject<View | null>;
+  /** TUT-03 나의 소장템 안내가 칩 위치(Spotlight)와 ? 위치(포인터 점)를 잰다(PDT-012). */
+  chipRef?: RefObject<View | null>;
+  helpRef?: RefObject<View | null>;
   onToggle: () => void;
   onOpenTooltip: () => void;
   onCloseTooltip: () => void;
 };
 
-function Basket({ isOwned, basketRef }: { isOwned: boolean; basketRef?: RefObject<View | null> }) {
+function Basket({ isOwned }: { isOwned: boolean }) {
   return (
-    <View ref={basketRef} collapsable={false} className="size-6 items-center justify-center">
+    <View className="size-6 items-center justify-center">
       {isOwned ? <BasketCheckedIcon /> : <BasketIcon />}
     </View>
   );
 }
+
+// Figma OwnedToggle: 미소장→소장은 바구니가 먼저 바뀌고(0.1초) 칩이 넓어진다(0.18초). 해제는 0.18초. 곡선은 Figma Ease out.
+const EASE_OUT = Easing.bezier(0, 0, 0.58, 1);
+const OWN_LAYOUT = LinearTransition.delay(100).duration(180).easing(EASE_OUT);
+const UNOWN_LAYOUT = LinearTransition.duration(180).easing(EASE_OUT);
 
 /** Figma OwnedToggle. 미소장은 바구니(+?), 소장은 체크 바구니와 '나의 소장템'. 터치 높이 48. */
 export function OwnedToggle({
@@ -36,56 +44,91 @@ export function OwnedToggle({
   hasHelp,
   isTooltipOpen,
   isDisabled = false,
-  basketRef,
+  chipRef,
+  helpRef,
   onToggle,
   onOpenTooltip,
   onCloseTooltip,
 }: OwnedToggleProps) {
-  const toggle = (
-    <Pressable
-      accessibilityRole="switch"
-      accessibilityLabel="나의 소장템"
-      accessibilityState={{ checked: isOwned, disabled: isDisabled }}
-      disabled={isDisabled}
-      onPress={onToggle}
-      className={isOwned || hasHelp ? "h-12 justify-center" : "size-12 items-center justify-center"}
-    >
-      {isOwned ? (
-        <View className="flex-row items-center gap-1 rounded-full bg-gray-0 py-1 pl-2 pr-3">
-          <Basket isOwned basketRef={basketRef} />
-          <Text className="text-gray-900 font-label-12-semibold">나의 소장템</Text>
-        </View>
-      ) : hasHelp ? (
-        <View className="h-7 justify-center rounded-l-full bg-gray-0 pl-2 pr-1">
-          <Basket isOwned={false} basketRef={basketRef} />
-        </View>
-      ) : (
-        <View className="size-8 items-center justify-center rounded-full bg-gray-0">
-          <Basket isOwned={false} basketRef={basketRef} />
-        </View>
-      )}
-    </Pressable>
-  );
-
-  if (isOwned || !hasHelp) return toggle;
-
+  const isHelpVisible = !isOwned && hasHelp;
+  const basketOnly = !isOwned && !hasHelp;
+  const layout = isOwned ? OWN_LAYOUT : UNOWN_LAYOUT;
   return (
     // Figma ChipRow gap 8. 미소장(바구니만)은 48 터치 영역의 안쪽 여백이 같은 8을 만든다.
-    <View className="ml-2 h-12 flex-row items-center">
-      {toggle}
+    <View className={`h-12 flex-row items-center ${isHelpVisible ? "ml-2" : ""}`}>
+      {/* 바구니와 ?가 바탕 하나를 같이 써야 둘 사이에 이음선이 생기지 않는다(BUG-207). */}
+      <Animated.View
+        pointerEvents="none"
+        layout={layout}
+        style={{
+          position: "absolute",
+          left: basketOnly ? 8 : 0,
+          right: basketOnly ? 8 : 0,
+          // Figma OwnedToggle 모든 상태의 칩 높이 32(REQ-039).
+          top: 8,
+          height: 32,
+          borderRadius: 999,
+          backgroundColor: colors.gray[0],
+        }}
+      />
       <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="나의 소장템 안내"
+        accessibilityRole="switch"
+        accessibilityLabel="나의 소장템"
+        accessibilityState={{ checked: isOwned, disabled: isDisabled }}
         disabled={isDisabled}
-        onPress={onOpenTooltip}
-        className="h-12 justify-center"
+        onPress={onToggle}
+        className={
+          isOwned || isHelpVisible ? "h-12 justify-center" : "size-12 items-center justify-center"
+        }
       >
-        <View className="h-7 justify-center rounded-r-full bg-gray-0 pr-2">
-          <TooltipIcon width={20} height={20} />
-        </View>
+        {/* 상태마다 같은 칩을 다시 그려야 넓어지고 좁아지는 움직임이 이어진다. */}
+        <Animated.View
+          layout={layout}
+          style={{
+            borderRadius: 999,
+            overflow: "hidden",
+          }}
+        >
+          <View
+            ref={chipRef}
+            collapsable={false}
+            className={
+              isOwned
+                ? "flex-row items-center gap-1 py-1 pl-2 pr-3"
+                : isHelpVisible
+                  ? "h-8 justify-center pl-2 pr-1"
+                  : "size-8 items-center justify-center"
+            }
+          >
+            <Basket isOwned={isOwned} />
+            {isOwned ? (
+              <Animated.View entering={FadeIn.delay(100).duration(180).easing(EASE_OUT)}>
+                <Text numberOfLines={1} className="text-gray-900 font-label-12-semibold">
+                  나의 소장템
+                </Text>
+              </Animated.View>
+            ) : null}
+          </View>
+        </Animated.View>
       </Pressable>
-      {isTooltipOpen ? (
-        <View className="absolute bottom-[59px] left-[13px]">
+      {isHelpVisible ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="나의 소장템 안내"
+          disabled={isDisabled}
+          onPress={onOpenTooltip}
+          className="h-12 justify-center"
+        >
+          <View className="h-8 justify-center pr-2">
+            <View ref={helpRef} collapsable={false}>
+              <TooltipIcon width={20} height={20} />
+            </View>
+          </View>
+        </Pressable>
+      ) : null}
+      {/* 말풍선 꼬리 중앙(14+6.9)이 칩 중앙(32)에 오도록 둔다. */}
+      {isHelpVisible && isTooltipOpen ? (
+        <View className="absolute bottom-[59px] left-[14px]">
           <Tooltip
             arrowPosition="bottom"
             message={OWNED_TOOLTIP_MESSAGE}
