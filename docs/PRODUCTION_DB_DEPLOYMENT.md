@@ -1,4 +1,4 @@
-# 운영 DB 승인 배포
+# 운영 DB 배포
 
 개발 배포는 `develop → shared-development → Diggin-dev`, 운영 배포는 `main → production → Diggin-pro`로 분리한다. 운영 DB와 서버 함수의 자동 배포만 다루며 앱 바이너리 업로드·스토어 공개는 별도다.
 
@@ -6,10 +6,9 @@
 
 1. 기능 PR을 develop에 승인·병합하고 기존 개발 배포와 테스트를 확인한다.
 2. develop에서 main으로 PR을 만들고 팀원 승인을 받아 병합한다. main 보호 규칙은 승인 1개를 요구하고 새 커밋이 추가되면 기존 승인을 해제한다.
-3. `Deploy production database`는 해당 main push의 정확한 병합 커밋과 PR 승인 상태를 확인한다. 직접 push, 미승인 PR, 다른 브랜치의 병합 커밋은 배포하지 않는다. 개발 배포의 특정 PR 승인 예외는 운영에 적용하지 않는다.
+3. `Deploy production database`는 push된 커밋 SHA가 이 저장소의 `main`에 병합된 PR의 병합 SHA와 일치하는지 확인한다. 병합 전 승인은 브랜치 보호 규칙이 담당한다. 직접 push하거나 다른 브랜치에 병합한 커밋은 이 검사를 통과하지 못한다.
 4. 운영 비밀값 없이 임시 DB의 전체 마이그레이션·pgTAP·lint·Advisors·CSV DB 테스트·기존 순서 복구 테스트와 Edge Function 검사를 수행한다. 개발·운영 모두 `.github/actions/validate-database`와 `validate-functions`를 사용한다.
-5. 검증 성공 후 `production` 환경 승인 단계에서 `Sonseongoh`·`jizerozz` 중 해당 배포 실행자 외 1명이 GitHub Actions의 **Review deployments**로 운영 배포를 승인한다. 이 승인은 PR 승인과 별개이며 워크플로를 실행한 사람은 본인 배포를 승인할 수 없다.
-6. 승인 후에만 운영 비밀값을 사용한다. IPv4 Session pooler(5432, TLS)로 이력·dry-run을 확인하고, 미적용 마이그레이션만 적용한 뒤 동일 커밋의 서버 함수 7개를 배포한다.
+5. 두 검증이 성공하면 `production` 환경에서 자동으로 배포한다. 이 단계에서 운영 비밀값을 사용한다. IPv4 Session pooler(5432, TLS)로 이력·dry-run을 확인하고, 미적용 마이그레이션만 적용한 뒤 동일 커밋의 서버 함수 7개를 배포한다.
 
 워크플로는 `.github/workflows/deploy-production-db.yml`이다. DB·배포 스크립트·공통 검증 액션·워크플로가 바뀐 main PR/push에서 실행한다. 함수는 DB 적용 성공 후 배포하며 `admin-moderation`, `account-restriction`, `account-withdrawal`, `notification-push`, `csv-import`, `apple-token`, `underage-cleanup`이 대상이다.
 
@@ -17,14 +16,9 @@
 
 ## GitHub 설정
 
-Repository Settings → Environments → `production`:
+`main` 브랜치 보호 규칙은 PR 승인 1개를 요구하고 새 커밋이 추가되면 기존 승인을 해제한다. 관리자에게도 같은 규칙을 적용한다.
 
-- Required reviewers: `Sonseongoh`, `jizerozz` (배포 실행자 외 1명 승인)
-- Prevent self-review: 활성화 (본인이 실행한 배포는 승인할 수 없음)
-- 관리자 보호 규칙 우회: 허용하지 않음
-- Deployment branches and tags: main 브랜치만 허용
-
-main에는 PR 승인 1개, 새 커밋 시 승인 해제, 관리자 포함 보호를 설정한다. 환경 승인자가 지정되지 않은 채 워크플로만 병합하면 의도한 승인 대기가 생기지 않으므로 먼저 환경을 설정한다.
+`production` 환경의 배포 대상은 `main` 브랜치로 제한한다. 별도 환경 승인자(Required reviewers)는 설정하지 않는다. 관리자가 승인 예외로 PR을 병합한 경우에도 동일한 커밋 확인과 DB·함수 검증을 거쳐 자동 배포한다.
 
 | 구분 | production 환경의 이름 | 설정 |
 | --- | --- | --- |
