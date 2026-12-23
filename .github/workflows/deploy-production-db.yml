@@ -49,6 +49,7 @@ jobs:
         env:
           PR230_AUTHORIZED_HEAD: ${{ vars.PR230_AUTHORIZED_HEAD }}
           PR272_AUTHORIZED_RECOVERY: ${{ vars.PR272_AUTHORIZED_RECOVERY }}
+          PR316_AUTHORIZED_RECOVERY: ${{ vars.PR316_AUTHORIZED_RECOVERY }}
         with:
           script: |
             const pullRequests = await github.paginate(
@@ -79,18 +80,27 @@ jobs:
               core.info("PR #231: user authorized this exact PR #230 production recovery without a teammate approval.");
               return;
             }
-            // PR #272 배포 복구에만 허용한다. 실행 후 임시 변수를 제거한다.
-            const authorizedRecovery = process.env.PR272_AUTHORIZED_RECOVERY ?? "";
+            // 지정된 릴리스의 복구 브랜치에서만 임시 승인 값을 사용한다.
+            const recoveries = new Map([
+              ["fix/270-pr272-production-deploy", {
+                base: "39401a214eadab934e8bad8f7a0fff4777846c88",
+                authorization: process.env.PR272_AUTHORIZED_RECOVERY,
+              }],
+              ["fix/316-production-deploy", {
+                base: "adfa7e7284b2adbf5ed12ff8fddad5b4712def4c",
+                authorization: process.env.PR316_AUTHORIZED_RECOVERY,
+              }],
+            ]);
+            const recovery = recoveries.get(mergedPr.head?.ref);
             if (
               context.repo.owner === "Digginn" && context.repo.repo === "Diggin-app" &&
               context.ref === "refs/heads/main" && context.actor === "Sonseongoh" &&
-              mergedPr.base.sha === "39401a214eadab934e8bad8f7a0fff4777846c88" &&
-              mergedPr.head?.ref === "fix/270-pr272-production-deploy" &&
+              recovery && mergedPr.base.sha === recovery.base &&
               mergedPr.head?.repo?.full_name === "Digginn/Diggin-app" &&
-              /^[1-9]\d*:[a-f0-9]{40}$/.test(authorizedRecovery) &&
-              authorizedRecovery === `${mergedPr.number}:${mergedPr.head.sha}`
+              /^[1-9]\d*:[a-f0-9]{40}$/.test(recovery.authorization ?? "") &&
+              recovery.authorization === `${mergedPr.number}:${mergedPr.head.sha}`
             ) {
-              core.info("User authorized this exact PR #272 production recovery without a teammate approval.");
+              core.info(`Authorized production recovery for PR #${mergedPr.number} at ${mergedPr.head.sha}.`);
               return;
             }
             const { repository } = await github.graphql(`
