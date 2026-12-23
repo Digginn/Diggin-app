@@ -121,9 +121,8 @@ test("PR 230 배포 복구 예외는 지정 PR·기준 커밋·브랜치·실행
   }
 });
 
-test("PR 272 운영 복구 예외는 등록된 PR·head와 병합 기준이 모두 일치할 때만 허용한다", async () => {
-  const original = process.env.PR272_AUTHORIZED_RECOVERY;
-  const base = "39401a214eadab934e8bad8f7a0fff4777846c88";
+async function checkRecoveryGuard(variable, base, branch, otherBranch) {
+  const original = process.env[variable];
   const head = "a".repeat(40);
   const authorization = `1000:${head}`;
   try {
@@ -135,12 +134,13 @@ test("PR 272 운영 복구 예외는 등록된 PR·head와 병합 기준이 모�
       { head: "b".repeat(40) },
       { baseSha: "other-base" },
       { branch: "other-branch" },
+      { branch: otherBranch },
       { headRepo: "other/repo" },
       { actor: "other-user" },
       { ref: "refs/heads/develop" },
       { mergeSha: "other-merge" },
     ]) {
-      process.env.PR272_AUTHORIZED_RECOVERY = scenario.variable ?? authorization;
+      process.env[variable] = scenario.variable ?? authorization;
       const failures = [];
       const pr = {
         number: scenario.number ?? 1000,
@@ -152,7 +152,7 @@ test("PR 272 운영 복구 예외는 등록된 PR·head와 병합 기준이 모�
           repo: { full_name: "Digginn/Diggin-app" },
         },
         head: {
-          ref: scenario.branch ?? "fix/270-pr272-production-deploy",
+          ref: scenario.branch ?? branch,
           sha: scenario.head ?? head,
           repo: { full_name: scenario.headRepo ?? "Digginn/Diggin-app" },
         },
@@ -176,9 +176,19 @@ test("PR 272 운영 복구 예외는 등록된 PR·head와 병합 기준이 모�
       assert.equal(failures.length === 0, scenario.allowed === true, JSON.stringify(scenario));
     }
   } finally {
-    if (original === undefined) delete process.env.PR272_AUTHORIZED_RECOVERY;
-    else process.env.PR272_AUTHORIZED_RECOVERY = original;
+    if (original === undefined) delete process.env[variable];
+    else process.env[variable] = original;
   }
+}
+
+test("PR 272 운영 복구 예외는 등록된 PR·head와 병합 기준이 모두 일치할 때만 허용한다", async () => {
+  await checkRecoveryGuard("PR272_AUTHORIZED_RECOVERY", "39401a214eadab934e8bad8f7a0fff4777846c88",
+    "fix/270-pr272-production-deploy", "fix/316-production-deploy");
+});
+
+test("PR 316 운영 복구는 지정한 커밋·실행자와 일치하고 임시 값이 있을 때만 허용한다", async () => {
+  await checkRecoveryGuard("PR316_AUTHORIZED_RECOVERY", "adfa7e7284b2adbf5ed12ff8fddad5b4712def4c",
+    "fix/316-production-deploy", "fix/270-pr272-production-deploy");
 });
 
 test("운영 접속 정보는 Diggin-pro만 허용하고 비밀번호를 URL 인코딩한다", () => {
