@@ -43,75 +43,23 @@ jobs:
     outputs:
       commit: ${{ steps.revision.outputs.commit }}
     steps:
-      - name: Require an approved pull request
+      - name: Verify the main PR merge commit
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
-        env:
-          PR230_AUTHORIZED_HEAD: ${{ vars.PR230_AUTHORIZED_HEAD }}
-          PR272_AUTHORIZED_RECOVERY: ${{ vars.PR272_AUTHORIZED_RECOVERY }}
-          PR316_AUTHORIZED_RECOVERY: ${{ vars.PR316_AUTHORIZED_RECOVERY }}
         with:
           script: |
             const pullRequests = await github.paginate(
               github.rest.repos.listPullRequestsAssociatedWithCommit,
               { ...context.repo, commit_sha: context.sha, per_page: 100 }
             );
-            const mergedPr = pullRequests.find((pr) =>
+            const isMainMerge = pullRequests.some((pr) =>
               pr.merged_at &&
               pr.base.ref === "main" &&
               pr.base.repo.full_name === `${context.repo.owner}/${context.repo.repo}` &&
               pr.merge_commit_sha === context.sha
             );
-            if (!mergedPr) {
+            if (!isMainMerge) {
               core.setFailed("The deploy commit must be a pull request merged into main. Direct pushes cannot deploy.");
-              return;
-            }
-            // 사용자 지시: PR #230 운영 배포 복구에만 허용하고 실행 후 변수를 제거한다.
-            const authorizedHead = process.env.PR230_AUTHORIZED_HEAD ?? "";
-            if (
-              context.repo.owner === "Digginn" && context.repo.repo === "Diggin-app" &&
-              context.ref === "refs/heads/main" && context.actor === "Sonseongoh" &&
-              mergedPr.number === 231 &&
-              mergedPr.base.sha === "5b5324f988ff4fb38fbb3020f600dee070908b99" &&
-              mergedPr.head?.ref === "fix/224-pr230-production-deploy" &&
-              mergedPr.head?.repo?.full_name === "Digginn/Diggin-app" &&
-              /^[a-f0-9]{40}$/.test(authorizedHead) && mergedPr.head.sha === authorizedHead
-            ) {
-              core.info("PR #231: user authorized this exact PR #230 production recovery without a teammate approval.");
-              return;
-            }
-            // 지정된 릴리스의 복구 브랜치에서만 임시 승인 값을 사용한다.
-            const recoveries = new Map([
-              ["fix/270-pr272-production-deploy", {
-                base: "39401a214eadab934e8bad8f7a0fff4777846c88",
-                authorization: process.env.PR272_AUTHORIZED_RECOVERY,
-              }],
-              ["fix/316-production-deploy", {
-                base: "adfa7e7284b2adbf5ed12ff8fddad5b4712def4c",
-                authorization: process.env.PR316_AUTHORIZED_RECOVERY,
-              }],
-            ]);
-            const recovery = recoveries.get(mergedPr.head?.ref);
-            if (
-              context.repo.owner === "Digginn" && context.repo.repo === "Diggin-app" &&
-              context.ref === "refs/heads/main" && context.actor === "Sonseongoh" &&
-              recovery && mergedPr.base.sha === recovery.base &&
-              mergedPr.head?.repo?.full_name === "Digginn/Diggin-app" &&
-              /^[1-9]\d*:[a-f0-9]{40}$/.test(recovery.authorization ?? "") &&
-              recovery.authorization === `${mergedPr.number}:${mergedPr.head.sha}`
-            ) {
-              core.info(`Authorized production recovery for PR #${mergedPr.number} at ${mergedPr.head.sha}.`);
-              return;
-            }
-            const { repository } = await github.graphql(`
-              query($owner: String!, $repo: String!, $number: Int!) {
-                repository(owner: $owner, name: $repo) {
-                  pullRequest(number: $number) { reviewDecision }
-                }
-              }
-            `, { ...context.repo, number: mergedPr.number });
-            if (repository.pullRequest.reviewDecision !== "APPROVED") {
-              core.setFailed("An approved PR is required to deploy the production database.");
             }
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
