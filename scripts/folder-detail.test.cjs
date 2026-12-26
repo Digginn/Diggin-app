@@ -283,7 +283,7 @@ test("비회원 때 연 나의 소장템은 로그인 후 실제 소장템 폴�
   assert.deepEqual(failed.calls.itemFolderIds, []);
 });
 
-test("폴더 관리는 소장템을 구분선 없이 첫 행에 표시하고 다중 선택·새 폴더 선택 배경을 유지한다", async () => {
+test("폴더 관리는 소장템 행 없이 일반 폴더만 표시하고 다중 선택·새 폴더 선택 배경을 유지한다", async () => {
   const state = [];
   const submittingRef = { current: false };
   let cursor = 0;
@@ -355,18 +355,15 @@ test("폴더 관리는 소장템을 구분선 없이 첫 행에 표시하고 다
     findAll(tree, "Pressable").find((node) => node.props.accessibilityLabel === name);
   let tree = render();
   const listRows = () => findAll(findAll(tree, "ScrollView")[0], "Pressable");
-  assert.equal(listRows()[0].props.accessibilityLabel, "나의 소장템");
-  assert.equal(
-    findAll(tree, "View").filter((node) => node.props.className === "mt-2 h-px bg-[#E6E6E6]")
-      .length,
-    0,
+  assert.deepEqual(
+    listRows().map((node) => node.props.accessibilityLabel),
+    ["선물 리스트", "바지"],
   );
   // 폴더 수만큼 자라다 702 에서 멈추고 목록이 스크롤된다.
   assert.equal(tree.props.height, undefined);
   assert.equal(tree.props.maxHeight, 702);
   assert.equal(findAll(tree, "ScrollView")[0].props.className, "grow-0");
   assert.equal(row(tree, "선물 리스트").props.accessibilityState.checked, false);
-  assert.equal(row(tree, "나의 소장템").props.accessibilityState.checked, false);
   row(tree, "선물 리스트").props.onPress();
   tree = render();
   assert.ok(row(tree, "선물 리스트").props.className.includes("bg-gray-100"));
@@ -379,15 +376,14 @@ test("폴더 관리는 소장템을 구분선 없이 첫 행에 표시하고 다
   tree = render();
   assert.equal(tree.props.overlay.type, "FolderNameModal");
   tree.props.overlay.props.onClose();
-  assert.equal(render().props.overlay.props.visible, false);
+  assert.equal(render().props.overlay, undefined);
   row(render(), "새 폴더 만들기").props.onPress();
   const modal = render().props.overlay;
   assert.equal(await modal.props.onSubmit("캠핑"), true);
   modal.props.onClose();
   tree = render();
-  assert.equal(tree.props.overlay.props.visible, false);
-  assert.equal(listRows()[0].props.accessibilityLabel, "나의 소장템");
-  assert.equal(listRows()[1].props.accessibilityLabel, "캠핑");
+  assert.equal(tree.props.overlay, undefined);
+  assert.equal(listRows()[0].props.accessibilityLabel, "캠핑");
   assert.equal(row(tree, "캠핑").props.accessibilityState.checked, true);
   assert.ok(row(tree, "캠핑").props.className.includes("bg-gray-100"));
   assert.equal(scrollPosition, 0);
