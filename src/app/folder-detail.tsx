@@ -31,6 +31,8 @@ import { useFolderCounts } from "@/screens/folder/queries/useFolderCounts";
 import { useFolderItems } from "@/screens/folder/queries/useFolderItems";
 import type { WishLevelKey } from "@/types/wish-item";
 
+const isOffline = (error: unknown) => (error as Error | null)?.message === "network_offline";
+
 function FolderDetailContent({ folderId }: { folderId: string }) {
   const params = useLocalSearchParams<{ name?: string; owned?: string }>();
   const router = useRouter();
@@ -63,11 +65,14 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
   }, [selectedIds, selectionId]);
   const remove = useMutation({
     mutationFn: (ids: string[]) => removeProductsFromFolder(ids, folderId),
-    onSettled: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: productKeys.all }),
-        queryClient.invalidateQueries({ queryKey: folderKeys.all }),
-      ]),
+    // 오프라인 실패는 바뀐 게 없고, 다시 불러와도 실패해 MSG-SYS-001이 한 번 더 뜬다(ISS-181).
+    onSettled: (_, error) =>
+      isOffline(error)
+        ? undefined
+        : Promise.all([
+            queryClient.invalidateQueries({ queryKey: productKeys.all }),
+            queryClient.invalidateQueries({ queryKey: folderKeys.all }),
+          ]),
   });
   const deleteEverywhere = useDeleteProducts();
   const isDeleting = remove.isPending || deleteEverywhere.isPending;
@@ -102,8 +107,14 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
     const forSelection = selectionId;
     const callbacks = {
       // FLD-014 서버는 전부 처리하거나 전부 되돌린다. 실패하면 선택 모드를 끝내고 MSG-FOLDER-015를 띄운다.
-      onError: () => {
+      // ISS-181 오프라인이면 확인 Modal만 닫고 선택은 유지한 채 MSG-SYS-001 하나만 띄운다.
+      onError: (error: unknown) => {
         if (latest.current.selectionId !== forSelection) return;
+        if (isOffline(error)) {
+          setConfirming(null);
+          showToast(TOAST_MESSAGES.SYS_001, "error");
+          return;
+        }
         exitSelectMode();
         showToast(TOAST_MESSAGES.SELECT_DELETE_FAILED, "error");
       },

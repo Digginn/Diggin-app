@@ -283,7 +283,7 @@ test("비회원 때 연 나의 소장템은 로그인 후 실제 소장템 폴�
   assert.deepEqual(failed.calls.itemFolderIds, []);
 });
 
-test("폴더 관리는 소장템을 구분선 없이 첫 행에 표시하고 다중 선택·새 폴더 선택 배경을 유지한다", async () => {
+test("폴더 관리는 소장템 행 없이 일반 폴더만 표시하고 다중 선택·새 폴더 선택 배경을 유지한다", async () => {
   const state = [];
   const submittingRef = { current: false };
   let cursor = 0;
@@ -355,18 +355,15 @@ test("폴더 관리는 소장템을 구분선 없이 첫 행에 표시하고 다
     findAll(tree, "Pressable").find((node) => node.props.accessibilityLabel === name);
   let tree = render();
   const listRows = () => findAll(findAll(tree, "ScrollView")[0], "Pressable");
-  assert.equal(listRows()[0].props.accessibilityLabel, "나의 소장템");
-  assert.equal(
-    findAll(tree, "View").filter((node) => node.props.className === "mt-2 h-px bg-[#E6E6E6]")
-      .length,
-    0,
+  assert.deepEqual(
+    listRows().map((node) => node.props.accessibilityLabel),
+    ["선물 리스트", "바지"],
   );
   // 폴더 수만큼 자라다 702 에서 멈추고 목록이 스크롤된다.
   assert.equal(tree.props.height, undefined);
   assert.equal(tree.props.maxHeight, 702);
   assert.equal(findAll(tree, "ScrollView")[0].props.className, "grow-0");
   assert.equal(row(tree, "선물 리스트").props.accessibilityState.checked, false);
-  assert.equal(row(tree, "나의 소장템").props.accessibilityState.checked, false);
   row(tree, "선물 리스트").props.onPress();
   tree = render();
   assert.ok(row(tree, "선물 리스트").props.className.includes("bg-gray-100"));
@@ -379,15 +376,14 @@ test("폴더 관리는 소장템을 구분선 없이 첫 행에 표시하고 다
   tree = render();
   assert.equal(tree.props.overlay.type, "FolderNameModal");
   tree.props.overlay.props.onClose();
-  assert.equal(render().props.overlay.props.visible, false);
+  assert.equal(render().props.overlay, undefined);
   row(render(), "새 폴더 만들기").props.onPress();
   const modal = render().props.overlay;
   assert.equal(await modal.props.onSubmit("캠핑"), true);
   modal.props.onClose();
   tree = render();
-  assert.equal(tree.props.overlay.props.visible, false);
-  assert.equal(listRows()[0].props.accessibilityLabel, "나의 소장템");
-  assert.equal(listRows()[1].props.accessibilityLabel, "캠핑");
+  assert.equal(tree.props.overlay, undefined);
+  assert.equal(listRows()[0].props.accessibilityLabel, "캠핑");
   assert.equal(row(tree, "캠핑").props.accessibilityState.checked, true);
   assert.ok(row(tree, "캠핑").props.className.includes("bg-gray-100"));
   assert.equal(scrollPosition, 0);
@@ -545,9 +541,13 @@ test("폴더 상세는 3열·정렬·카드 동작을 유지하고 오류 화면
   idleList.props.renderItem({ item: items[1] }).props.onLongPress();
   assert.deepEqual(longPressed, ["1"]);
   const toggled = [];
+  let sortToggled = false;
   const selecting = render({
     selectedIds: new Set(["1"]),
     onStartSelect: () => {},
+    onToggleSort: () => {
+      sortToggled = true;
+    },
     onToggleItem: (item) => toggled.push(item.id),
     footer: "Footer",
   });
@@ -571,11 +571,24 @@ test("폴더 상세는 3열·정렬·카드 동작을 유지하고 오류 화면
   selectingList.props.renderItem({ item: items[0] }).props.onPress();
   assert.deepEqual(toggled, ["0"]);
   assert.equal(selected, undefined, "선택 중에는 아이템 상세로 가지 않는다");
-  assert.equal(
-    findAll(selecting, "View").find((node) => node.props.pointerEvents === "none") !== undefined,
-    true,
-    "선택 중에는 위시레벨·정렬을 막는다",
+  // REQ-036 선택 중 ChipStack은 Type=Selecting이라 위시레벨 없이 개수와 정렬이 한 줄에 있다.
+  assert.equal(findAll(selecting, "WishLevel").length, 0);
+  const selectingRow = findAll(selecting, "View").find((node) =>
+    node.props.className?.startsWith("h-12 flex-row"),
   );
+  assert.ok(
+    findAll(selectingRow, "Text").some((text) =>
+      String(text.props.children).startsWith("저장한 아이템"),
+    ),
+  );
+  assert.equal(
+    findAll(selecting, "View").some((node) => node.props.pointerEvents === "none"),
+    false,
+    "ISS-179 선택 중에도 정렬은 막지 않는다",
+  );
+  sortToggled = false;
+  findAll(selectingRow, "Pressable")[0].props.onPress();
+  assert.equal(sortToggled, true);
   assert.equal(findAll(selecting, "SafeAreaView")[0].props.edges.length, 0);
   // BUG-056 빈 폴더는 목록·개수 대신 폴더명을 넣은 Empty State를 보여 준다.
   const empty = render({ items: [], isEmpty: true });
@@ -597,7 +610,7 @@ test("폴더 상세는 3열·정렬·카드 동작을 유지하고 오류 화면
   };
   assert.equal(emptyWrapper(78), 30);
   assert.equal(emptyWrapper(48), 0);
-  let sortToggled = false;
+  sortToggled = false;
   tree = render({
     onToggleSort: () => {
       sortToggled = true;
@@ -792,12 +805,13 @@ test("공용 Card는 가격 없음과 0원을 구분하고 로컬 썸네일을 �
   assert.equal(texts[2].props.children, "원");
 });
 
-test("폴더 상세 삭제는 일부만 실패해도 선택 모드를 끝내고 실패를 알린다(ISS-151·152)", async () => {
+test("폴더 상세 삭제는 일부만 실패해도 선택 모드를 끝내고 실패를 알리며, 오프라인이면 선택을 유지한다(ISS-151·152·181)", async () => {
   const state = [];
   const refs = [];
   let cursor = 0;
   let refCursor = 0;
   let removeCallbacks;
+  let removeOptions;
   let everywhereCallbacks;
   const toasts = [];
   const route = load("../src/app/folder-detail.tsx", {
@@ -817,10 +831,10 @@ test("폴더 상세 삭제는 일부만 실패해도 선택 모드를 끝내고 
     },
     "react-native": { View: "View" },
     "@tanstack/react-query": {
-      useMutation: () => ({
-        isPending: false,
-        mutate: (_ids, callbacks) => (removeCallbacks = callbacks),
-      }),
+      useMutation: (options) => {
+        removeOptions = options;
+        return { isPending: false, mutate: (_ids, callbacks) => (removeCallbacks = callbacks) };
+      },
       useQueryClient: () => ({}),
     },
     "@/api/folders": { folderKeys: { all: ["folders"] }, removeProductsFromFolder: () => {} },
@@ -853,6 +867,7 @@ test("폴더 상세 삭제는 일부만 실패해도 선택 모드를 끝내고 
         SELECT_ITEMS_UNAVAILABLE: "볼 수 없는 아이템",
         SELECT_DELETE_FAILED: "삭제 실패",
         SELECT_LIMIT: "100개까지",
+        SYS_001: "연결 확인",
       },
     },
     "@/screens/folder/components/FolderNameModal": { FolderNameModal: "FolderNameModal" },
@@ -927,6 +942,22 @@ test("폴더 상세 삭제는 일부만 실패해도 선택 모드를 끝내고 
   screen().footer.props.onDelete();
   deleteModal().onCancel();
   assert.equal(screen().selectedIds, undefined);
+
+  // ISS-181 오프라인 실패는 MSG-SYS-001 하나만 띄우고 선택을 유지하며, 목록을 다시 불러오지 않는다.
+  screen().onStartSelect("J");
+  for (const isEverywhere of [false, true]) {
+    const toastCount = toasts.length;
+    openRemove(isEverywhere);
+    const callbacks = isEverywhere ? everywhereCallbacks : removeCallbacks;
+    callbacks.onError(new Error("network_offline"));
+    callbacks.onSettled();
+    assert.deepEqual([...screen().selectedIds], ["J"]);
+    assert.equal(deleteModal().visible, false);
+    assert.deepEqual(toasts.slice(toastCount), ["연결 확인"]);
+  }
+  assert.equal(removeOptions.onSettled(undefined, new Error("network_offline")), undefined);
+  screen().footer.props.onDelete();
+  deleteModal().onCancel();
 
   // 체크하면 ALL·모든 폴더에서 지우고 완료 문구를 바꾼다.
   // 요청 중 연타·취소·Android 뒤로가기는 받지 않는다.

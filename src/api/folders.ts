@@ -209,10 +209,14 @@ export async function removeProductsFromFolder(
   productIds: readonly string[],
   folderId: string,
 ): Promise<number> {
-  const { data, error } = await supabase.rpc("remove_products_from_folder", {
+  const { data, error, status } = await supabase.rpc("remove_products_from_folder", {
     target_product_ids: productIds.map(Number),
     folder_id: Number(folderId),
   });
-  if (error) throw error;
+  if (error) {
+    // SDK는 응답을 못 받은 fetch 실패를 status 0으로 반환한다.
+    if (status === 0) throw new Error("network_offline", { cause: error });
+    throw error;
+  }
   return data;
 }

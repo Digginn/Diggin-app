@@ -195,33 +195,41 @@ export function AllScreen() {
       ) : (
         <>
           {/* FOLDER 상세처럼 개수·위시레벨·정렬은 고정하고 목록만 스크롤한다. */}
-          <View className="gap-2 px-[15.75px] pt-4">
-            <View className="h-[21px] flex-row items-center justify-between">
-              <Text className="text-gray-1000 font-label-12-semibold">
-                저장한 아이템 {shownCount}개
-              </Text>
-              {/* 선택 모드에서는 상단 바가 취소를 맡으므로 숨긴다. */}
-              {!isSelectMode && items.length > 0 ? (
-                <Pressable
-                  accessibilityRole="button"
-                  className="active:opacity-75"
-                  hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-                  onPress={() => startSelect()}
-                >
-                  <Text className="text-gray-900 font-label-14">선택</Text>
-                </Pressable>
-              ) : null}
-            </View>
-            <View className="h-12 flex-row items-center justify-between">
-              <View>
-                <WishLevel
-                  hasScrim
-                  levels={counts.data?.levels ?? EMPTY_LEVELS}
-                  hint={WISH_LEVEL_HINT}
-                  selected={wishLevel}
-                  onSelect={(level) => setWishLevel((prev) => (prev === level ? null : level))}
-                />
+          {/* ALL-01 선택 중에는 ChipStack Type=Selecting으로 위시레벨 없이 개수와 정렬만 둔다. */}
+          <View className={isSelectMode ? "px-[15.75px] pt-4" : "gap-2 px-[15.75px] pt-4"}>
+            {isSelectMode ? null : (
+              <View className="h-[21px] flex-row items-center justify-between">
+                <Text className="text-gray-1000 font-label-12-semibold">
+                  저장한 아이템 {shownCount}개
+                </Text>
+                {items.length > 0 ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    className="active:opacity-75"
+                    hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
+                    onPress={() => startSelect()}
+                  >
+                    <Text className="text-gray-900 font-label-14">선택</Text>
+                  </Pressable>
+                ) : null}
               </View>
+            )}
+            <View className="h-12 flex-row items-center justify-between gap-1">
+              {isSelectMode ? (
+                <Text className="flex-1 text-gray-1000 font-label-12-semibold">
+                  저장한 아이템 {shownCount}개
+                </Text>
+              ) : (
+                <View>
+                  <WishLevel
+                    hasScrim
+                    levels={counts.data?.levels ?? EMPTY_LEVELS}
+                    hint={WISH_LEVEL_HINT}
+                    selected={wishLevel}
+                    onSelect={(level) => setWishLevel((prev) => (prev === level ? null : level))}
+                  />
+                </View>
+              )}
               <SortLabel value={sortOrder} onChange={setSortOrder} />
             </View>
           </View>
