@@ -135,6 +135,7 @@ export function FolderDetailScreen({
     }, SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
   }, [searchQuery, onSubmitSearch]);
+  const itemCountLabel = `${hasSearchResults ? "검색된 아이템" : "저장한 아이템"} ${(hasSearchResults ? items.length : savedItemCount).toLocaleString("ko-KR")}개`;
   const fillerCount = (3 - (items.length % 3)) % 3;
   const rows: (FolderDetailItem | null)[] = [
     ...items,
@@ -221,39 +222,45 @@ export function FolderDetailScreen({
         </View>
       ) : (
         <>
-          <View className="gap-2 px-4 pt-4">
-            <View className="h-[21px] flex-row items-center justify-between">
-              <Text className="text-gray-1000 font-label-12-semibold">
-                {hasSearchResults ? "검색된 아이템" : "저장한 아이템"}{" "}
-                {(hasSearchResults ? items.length : savedItemCount).toLocaleString("ko-KR")}개
-              </Text>
-              {/* ALL과 같이 아이템이 있을 때만 두고, 선택 중에는 상단 바가 취소를 맡는다. */}
-              {onStartSelect && !isSelectMode && items.length > 0 ? (
-                <Pressable
-                  accessibilityRole="button"
-                  className="active:opacity-75"
-                  hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-                  onPress={() => onStartSelect()}
-                >
-                  <Text className="text-gray-900 font-label-14">선택</Text>
-                </Pressable>
-              ) : null}
-            </View>
-            {/* FLD-012 선택 중에는 위시레벨 필터와 정렬을 막는다. */}
+          {/* FLD-08 선택 중에는 ChipStack Type=Selecting으로 위시레벨 없이 개수와 정렬만 둔다. */}
+          <View className={isSelectMode ? "px-4 pt-4" : "gap-2 px-4 pt-4"}>
+            {isSelectMode ? null : (
+              <View className="h-[21px] flex-row items-center justify-between">
+                <Text className="text-gray-1000 font-label-12-semibold">{itemCountLabel}</Text>
+                {/* ALL과 같이 아이템이 있을 때만 두고, 선택 중에는 상단 바가 취소를 맡는다. */}
+                {onStartSelect && items.length > 0 ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    className="active:opacity-75"
+                    hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
+                    onPress={() => onStartSelect()}
+                  >
+                    <Text className="text-gray-900 font-label-14">선택</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            )}
+            {/* FLD-012 선택 중에는 정렬을 막는다. */}
             <View
-              className="h-12 flex-row items-center justify-between"
+              className="h-12 flex-row items-center justify-between gap-1"
               pointerEvents={isSelectMode ? "none" : "auto"}
             >
-              <View className="h-12 justify-center">
-                {isOwnedFolder ? null : (
-                  <WishLevel
-                    levels={levels}
-                    label="위시레벨"
-                    selected={wishLevel}
-                    onSelect={onSelectWishLevel}
-                  />
-                )}
-              </View>
+              {isSelectMode ? (
+                <Text className="flex-1 text-gray-1000 font-label-12-semibold">
+                  {itemCountLabel}
+                </Text>
+              ) : (
+                <View className="h-12 justify-center">
+                  {isOwnedFolder ? null : (
+                    <WishLevel
+                      levels={levels}
+                      label="위시레벨"
+                      selected={wishLevel}
+                      onSelect={onSelectWishLevel}
+                    />
+                  )}
+                </View>
+              )}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`${isOldestFirst ? "오래된 순" : "최신 순"}, 정렬 변경`}

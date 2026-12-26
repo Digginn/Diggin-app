@@ -570,7 +570,17 @@ test("폴더 상세는 3열·정렬·카드 동작을 유지하고 오류 화면
   assert.equal(
     findAll(selecting, "View").find((node) => node.props.pointerEvents === "none") !== undefined,
     true,
-    "선택 중에는 위시레벨·정렬을 막는다",
+    "선택 중에는 정렬을 막는다",
+  );
+  // REQ-036 선택 중 ChipStack은 Type=Selecting이라 위시레벨 없이 개수와 정렬이 한 줄에 있다.
+  assert.equal(findAll(selecting, "WishLevel").length, 0);
+  const selectingRow = findAll(selecting, "View").find(
+    (node) => node.props.pointerEvents === "none",
+  );
+  assert.ok(
+    findAll(selectingRow, "Text").some((text) =>
+      String(text.props.children).startsWith("저장한 아이템"),
+    ),
   );
   assert.equal(findAll(selecting, "SafeAreaView")[0].props.edges.length, 0);
   // BUG-056 빈 폴더는 목록·개수 대신 폴더명을 넣은 Empty State를 보여 준다.
