@@ -240,11 +240,8 @@ export function FolderDetailScreen({
                 ) : null}
               </View>
             )}
-            {/* FLD-012 선택 중에는 정렬을 막는다. */}
-            <View
-              className="h-12 flex-row items-center justify-between gap-1"
-              pointerEvents={isSelectMode ? "none" : "auto"}
-            >
+            {/* ISS-179 선택 중에도 정렬은 아이템을 가리지 않아 그대로 쓴다. */}
+            <View className="h-12 flex-row items-center justify-between gap-1">
               {isSelectMode ? (
                 <Text className="flex-1 text-gray-1000 font-label-12-semibold">
                   {itemCountLabel}
