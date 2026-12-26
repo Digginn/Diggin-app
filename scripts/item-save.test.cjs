@@ -623,6 +623,9 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
     idleGrid.props.onItemLongPress(items[1]);
     const selectingGrid = render();
     assert.deepEqual([...selectingGrid.props.selectedIds], ["2"]);
+    // ALL-01 선택 중 ChipStack Type=Selecting은 위시레벨 없이 개수와 정렬만 둔다.
+    assert.equal(header(selectingGrid, "WishLevel"), undefined);
+    assert.ok(header(selectingGrid, "SortLabel"));
     assert.equal(typeof selectingGrid.props.onItemLongPress, "function");
     selectingGrid.props.onItemPress(items[0]);
     assert.deepEqual([...render().props.selectedIds], ["2", "1"]);
