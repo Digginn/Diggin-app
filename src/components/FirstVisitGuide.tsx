@@ -6,7 +6,6 @@ import Svg, { Defs, Mask, Rect } from "react-native-svg";
 
 import LinkIcon from "@/assets/images/first-visit/icon-link.svg";
 import ShareIcon from "@/assets/images/first-visit/icon-share.svg";
-import PointerDot from "@/assets/images/first-visit/image-pointer-dot.svg";
 import type { FirstVisitGuideKind } from "@/hooks/useFirstVisitGuide";
 import { useNativeModalVisible } from "@/hooks/useNativeModalVisible";
 import { colors } from "@/theme";
@@ -63,9 +62,19 @@ function CoachPointer({
               "linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,1))",
           }}
         />
-        <View style={{ position: "absolute", left: -11, top: length - 21 }}>
-          <PointerDot />
-        </View>
+        {/* SVG 필터 그림자는 앱에서 그려지지 않아 View 그림자로 둔다(Figma Dot #FFFFFF 60%, Blur 10, Spread 3). */}
+        <View
+          style={{
+            position: "absolute",
+            left: 2,
+            top: length - 8,
+            width: 8,
+            height: 8,
+            borderRadius: 4,
+            backgroundColor: colors.gray[0],
+            boxShadow: "0px 0px 10px 3px rgba(255, 255, 255, 0.6)",
+          }}
+        />
       </View>
     </View>
   );
@@ -190,13 +199,14 @@ export function FirstVisitGuide({
       };
     }
     if (target === "wish") {
+      // Figma TUT-03 칩(32)보다 위아래 4 큰 40, 모서리 Full(REQ-094).
       return {
         ...rect,
         x: rect.x - 4,
-        y: rect.y + 6,
+        y: rect.y + 4,
         width: rect.width + 8,
-        height: 36,
-        radius: 18,
+        height: 40,
+        radius: 20,
       };
     }
     return {

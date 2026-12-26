@@ -295,8 +295,12 @@ for (const os of ["android", "ios"]) {
             ),
           ];
     const holes = find(tree, "Rect").filter((node) => node.props.fill === "black");
-    assert.equal(holes[0].props.y, 416);
-    assert.equal(holes[0].props.height, 36);
+    // REQ-094 위시레벨 구멍은 Figma처럼 칩(32)보다 위아래 4 큰 40, 모서리 Full이다.
+    assert.deepEqual(
+      [holes[0].props.x, holes[0].props.y, holes[0].props.width, holes[0].props.height],
+      [13, 414, 92, 40],
+    );
+    assert.equal(holes[0].props.rx, 20);
     assert.equal(holes[1].props.y, 620);
     assert.equal(holes[1].props.width, 375);
     assert.equal(holes[1].props.height, 42);
