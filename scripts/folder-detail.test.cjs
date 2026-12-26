@@ -798,12 +798,13 @@ test("공용 Card는 가격 없음과 0원을 구분하고 로컬 썸네일을 �
   assert.equal(texts[2].props.children, "원");
 });
 
-test("폴더 상세 삭제는 일부만 실패해도 선택 모드를 끝내고 실패를 알린다(ISS-151·152)", async () => {
+test("폴더 상세 삭제는 일부만 실패해도 선택 모드를 끝내고 실패를 알리며, 오프라인이면 선택을 유지한다(ISS-151·152·181)", async () => {
   const state = [];
   const refs = [];
   let cursor = 0;
   let refCursor = 0;
   let removeCallbacks;
+  let removeOptions;
   let everywhereCallbacks;
   const toasts = [];
   const route = load("../src/app/folder-detail.tsx", {
@@ -823,10 +824,10 @@ test("폴더 상세 삭제는 일부만 실패해도 선택 모드를 끝내고 
     },
     "react-native": { View: "View" },
     "@tanstack/react-query": {
-      useMutation: () => ({
-        isPending: false,
-        mutate: (_ids, callbacks) => (removeCallbacks = callbacks),
-      }),
+      useMutation: (options) => {
+        removeOptions = options;
+        return { isPending: false, mutate: (_ids, callbacks) => (removeCallbacks = callbacks) };
+      },
       useQueryClient: () => ({}),
     },
     "@/api/folders": { folderKeys: { all: ["folders"] }, removeProductsFromFolder: () => {} },
@@ -859,6 +860,7 @@ test("폴더 상세 삭제는 일부만 실패해도 선택 모드를 끝내고 
         SELECT_ITEMS_UNAVAILABLE: "볼 수 없는 아이템",
         SELECT_DELETE_FAILED: "삭제 실패",
         SELECT_LIMIT: "100개까지",
+        SYS_001: "연결 확인",
       },
     },
     "@/screens/folder/components/FolderNameModal": { FolderNameModal: "FolderNameModal" },
@@ -933,6 +935,22 @@ test("폴더 상세 삭제는 일부만 실패해도 선택 모드를 끝내고 
   screen().footer.props.onDelete();
   deleteModal().onCancel();
   assert.equal(screen().selectedIds, undefined);
+
+  // ISS-181 오프라인 실패는 MSG-SYS-001 하나만 띄우고 선택을 유지하며, 목록을 다시 불러오지 않는다.
+  screen().onStartSelect("J");
+  for (const isEverywhere of [false, true]) {
+    const toastCount = toasts.length;
+    openRemove(isEverywhere);
+    const callbacks = isEverywhere ? everywhereCallbacks : removeCallbacks;
+    callbacks.onError(new Error("network_offline"));
+    callbacks.onSettled();
+    assert.deepEqual([...screen().selectedIds], ["J"]);
+    assert.equal(deleteModal().visible, false);
+    assert.deepEqual(toasts.slice(toastCount), ["연결 확인"]);
+  }
+  assert.equal(removeOptions.onSettled(undefined, new Error("network_offline")), undefined);
+  screen().footer.props.onDelete();
+  deleteModal().onCancel();
 
   // 체크하면 ALL·모든 폴더에서 지우고 완료 문구를 바꾼다.
   // 요청 중 연타·취소·Android 뒤로가기는 받지 않는다.
