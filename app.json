@@ -77,7 +77,6 @@
       ],
       "expo-secure-store",
       "@react-native-google-signin/google-signin",
-      "./plugins/withModalNavigationBarContrast",
       "./plugins/withShareExtensionBuild",
       [
         "expo-share-extension",
