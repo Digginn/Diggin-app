@@ -949,6 +949,71 @@ test("인증 만료 안내는 확인 버튼 하나만 두고 확인하면 앱 �
   assert.deepEqual(routes, ["/"]);
 });
 
+test("오프라인에서 만료 토큰을 갱신하지 못해도 저장된 세션으로 로그인 상태를 유지하고 SIGNED_OUT만 지운다", async () => {
+  const stored = { access_token: "a", refresh_token: "r", user: { id: "u1" } };
+  const offline = { name: "AuthRetryableFetchError" };
+  let emit;
+  const state = [];
+  const refs = [];
+  let cursor = 0;
+  let refCursor = 0;
+  const { AuthProvider } = load("contexts/AuthContext.tsx", {
+    "@supabase/supabase-js": { isAuthRetryableFetchError: (error) => error === offline },
+    "@react-native-google-signin/google-signin": {
+      GoogleSignin: { configure() {}, signOut: async () => {} },
+    },
+    "react": {
+      ...React,
+      createContext: () => ({ Provider: "Provider" }),
+      useCallback: (callback) => callback,
+      useEffect: (effect) => effect(),
+      useRef: (initial) => {
+        const index = refCursor++;
+        if (!(index in refs)) refs[index] = { current: initial };
+        return refs[index];
+      },
+      useState: (initial) => {
+        const index = cursor++;
+        if (!(index in state)) state[index] = initial;
+        return [state[index], (next) => (state[index] = next)];
+      },
+    },
+    // 실제 SDK도 이 상황에서 세션을 저장소에 둔 채 null과 재시도 가능 오류를 돌려준다.
+    "@/lib/supabase": {
+      readStoredSession: async () => stored,
+      supabase: {
+        auth: {
+          getSession: async () => ({ data: { session: null }, error: offline }),
+          onAuthStateChange: (listener) => {
+            emit = listener;
+            return { data: { subscription: { unsubscribe() {} } } };
+          },
+        },
+      },
+    },
+    "@/lib/queryClient": { queryClient: { clear() {} } },
+    "@/lib/sessionCheck": { checkSession() {} },
+    "@/lib/analytics": { syncAnalyticsConsent: async () => {} },
+    "@/api/accountAccess": { fetchAccountAccess: () => new Promise(() => {}) },
+    "react-native": { AppState: { addEventListener: () => ({ remove() {} }) } },
+    "@/lib/pushNotifications": { unregisterDevicePush: async () => {}, finishDeviceSignOut() {} },
+  });
+  const render = () => {
+    cursor = 0;
+    refCursor = 0;
+    return AuthProvider({ children: null }).props.value;
+  };
+  render();
+  emit("INITIAL_SESSION", null);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(render().session, stored, "비회원 화면으로 바뀌지 않는다");
+  assert.equal(render().isRestoring, false);
+  emit("INITIAL_SESSION", null);
+  assert.equal(render().session, stored, "쓰는 중에 세션 없이 온 알림도 로그아웃으로 보지 않는다");
+  emit("SIGNED_OUT", null);
+  assert.equal(render().session, null);
+});
+
 test("직접 로그아웃은 만료로 보지 않고, 그 외 SIGNED_OUT만 인증 만료로 안내한다", async () => {
   const state = [];
   let cursor = 0;

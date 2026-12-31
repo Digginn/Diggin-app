@@ -1,7 +1,7 @@
 import "react-native-get-random-values";
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type Session } from "@supabase/supabase-js";
 import * as aesjs from "aes-js";
 import { File, Paths } from "expo-file-system";
 import * as SecureStore from "expo-secure-store";
@@ -170,12 +170,28 @@ class LargeSecureStore {
   }
 }
 
+// 웹은 SecureStore가 없어 기본 저장소를 쓴다.
+const authStorage = Platform.OS === "web" ? undefined : new LargeSecureStore();
+// supabase-js 기본 키와 같다. 바꾸면 저장된 세션을 못 찾아 모두 로그아웃된다.
+const AUTH_STORAGE_KEY = `sb-${supabaseUrl.replace(/^\w+:\/\//, "").split(/[.:/]/)[0]}-auth-token`;
+
+/** 갱신하지 못한 만료 세션도 그대로 읽는다. 오프라인에서 로그인 상태를 유지할 때만 쓴다. */
+export async function readStoredSession(): Promise<Session | null> {
+  const value = await authStorage?.getItem(AUTH_STORAGE_KEY).catch(() => null);
+  if (!value) return null;
+  try {
+    const session = JSON.parse(value) as Session;
+    return session.access_token && session.refresh_token && session.user ? session : null;
+  } catch {
+    return null;
+  }
+}
+
 export const supabase = createClient<Database>(supabaseUrl, supabasePublishableKey, {
   // 클라이언트 자체 재시도(1·2·4초)가 TanStack Query 재시도와 겹쳐 실패 화면이 17초 걸렸다. 재시도는 queryClient에서만 한다.
   db: { retry: false },
   auth: {
-    // 웹은 SecureStore가 없어 기본 저장소를 쓴다.
-    storage: Platform.OS === "web" ? undefined : new LargeSecureStore(),
+    storage: authStorage,
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false,
