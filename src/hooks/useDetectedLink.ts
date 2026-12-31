@@ -1,7 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Clipboard from "expo-clipboard";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, type AppStateStatus } from "react-native";
+import { AppState, Platform, type AppStateStatus } from "react-native";
 
 import { isLinkDetectionPaused, onLinkDetectionResume } from "@/hooks/useLinkDetectionPause";
 import { isNativeModalBusy, whenNativeModalIdle } from "@/hooks/useNativeModalVisible";
@@ -201,17 +201,23 @@ export function useDetectedLink() {
   useEffect(() => {
     // 붙여넣기 허용 경고는 inactive 라 복귀로 세면 모달이 두 번 뜸
     let wasBackground = AppState.currentState !== "active";
+    const checkReturn = () => {
+      if (!wasBackground) return;
+      wasBackground = false;
+      deniedRef.current = false;
+      void check();
+    };
+    // Android 10부터 화면에 포커스가 와야 클립보드를 읽을 수 있다. active는 포커스보다 먼저 와서 복귀 때 못 읽었다(BUG-225).
+    const isAndroid = Platform.OS === "android";
 
     const subscription = AppState.addEventListener("change", (state: AppStateStatus) => {
       if (state === "background") {
         wasBackground = true;
         return;
       }
-      if (state !== "active" || !wasBackground) return;
-      wasBackground = false;
-      deniedRef.current = false;
-      void check();
+      if (state === "active" && !isAndroid) checkReturn();
     });
+    const focusSubscription = isAndroid ? AppState.addEventListener("focus", checkReturn) : null;
 
     void Promise.resolve().then(() => check());
 
@@ -224,6 +230,7 @@ export function useDetectedLink() {
 
     return () => {
       subscription.remove();
+      focusSubscription?.remove();
       stopResume();
       cancelIdle();
     };

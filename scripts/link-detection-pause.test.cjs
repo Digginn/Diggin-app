@@ -384,3 +384,27 @@ test("Android에서 감지 모달을 취소한 링크는 앱을 다시 켜도 �
   assert.equal(await another.check(), "https://zigzag.kr/catalog/products/22");
 });
 
+test("Android는 앱으로 돌아와 화면에 포커스가 온 뒤에 클립보드를 읽는다(BUG-225)", async () => {
+  const pause = load("../src/hooks/useLinkDetectionPause.ts", { react: { useEffect: () => {} } });
+  const reads = [];
+  const listeners = {};
+  const detector = loadDetectedLink(pause, "https://zigzag.kr/catalog/products/23", {
+    os: "android",
+    reads,
+    appStateListeners: listeners,
+  });
+  await detector.check();
+  detector.render().close();
+  reads.length = 0;
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+  listeners.change("background");
+  listeners.change("active");
+  await settle();
+  assert.deepEqual(reads, [], "포커스 전에는 읽어도 빈 값이라 읽지 않는다");
+  listeners.focus();
+  await settle();
+  assert.equal(reads.length, 1);
+  assert.equal(detector.isDetected(), true);
+});
