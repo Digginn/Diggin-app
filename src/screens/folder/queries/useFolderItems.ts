@@ -17,7 +17,7 @@ export function useFolderItems(
     initialPageParam: 0,
     getNextPageParam: (lastPage, pages) =>
       lastPage.length < PRODUCT_PAGE_SIZE ? undefined : pages.length,
-    // 검색어를 칠 때마다 빈 화면이 깜빡이지 않게 결과가 올 때까지 이전 결과를 둔다.
-    placeholderData: query ? keepPreviousData : undefined,
+    // 검색어·정렬·필터를 바꿀 때 결과가 올 때까지 이전 목록을 둔다. 오프라인이면 목록이 비지 않는다(BUG-233).
+    placeholderData: keepPreviousData,
   });
 }

@@ -110,6 +110,7 @@ function loadFolderDetailRoute({
   folders = { data: undefined, isError: false },
   items,
   counts,
+  hooks,
 }) {
   const calls = { destination: undefined, itemFolderIds: [], foldersEnabled: [], toasts: [] };
   const route = load("../src/app/folder-detail.tsx", {
@@ -119,6 +120,7 @@ function loadFolderDetailRoute({
       useEffect: (effect) => effect(),
       useCallback: (callback) => callback,
       useRef: (initial) => ({ current: initial }),
+      ...hooks,
     },
     "react-native": { View: "View" },
     "@tanstack/react-query": {
@@ -163,9 +165,11 @@ function loadFolderDetailRoute({
     },
     "@/screens/folder/mutations/useRenameFolder": { useRenameFolder: () => ({}) },
     "@/screens/folder/queries/useFolderItems": {
-      useFolderItems: (folderId) => {
+      useFolderItems: (folderId, sort, wishLevel) => {
         calls.itemFolderIds.push(folderId);
-        return items ?? { data: undefined, isError: false };
+        calls.itemFilters = [...(calls.itemFilters ?? []), [sort, wishLevel]];
+        const result = typeof items === "function" ? items(sort, wishLevel) : items;
+        return result ?? { data: undefined, isError: false };
       },
     },
     "@/screens/folder/queries/useFolderCounts": {
@@ -183,15 +187,19 @@ function loadFolderDetailRoute({
     "@/assets/images/folder/image-item-preview.png": 123,
     "@/components/MemberOnly": { MemberOnly: "MemberOnly" },
   });
-  const entry = route.default().props.children;
-  const rendered = entry.type(entry.props);
-  const screen =
-    typeof rendered.type === "function"
-      ? React.Children.toArray(rendered.type(rendered.props).props.children).find(
-          (node) => node.type === "FolderDetailScreen",
-        )
-      : undefined;
-  return { calls, rendered, screen };
+  const render = () => {
+    hooks?.beforeRender?.();
+    const entry = route.default().props.children;
+    const rendered = entry.type(entry.props);
+    const screen =
+      typeof rendered.type === "function"
+        ? React.Children.toArray(rendered.type(rendered.props).props.children).find(
+            (node) => node.type === "FolderDetailScreen",
+          )
+        : undefined;
+    return { rendered, screen };
+  };
+  return { calls, render, ...render() };
 }
 
 test("폴더 상세 경로는 누른 아이템 ID로 기존 상세 화면을 연다", () => {
@@ -203,6 +211,50 @@ test("폴더 상세 경로는 누른 아이템 ID로 기존 상세 화면을 연
   assert.equal(calls.destination.pathname, "/items/[id]");
   assert.equal(calls.destination.params.id, "selected-item");
   assert.equal(calls.destination.params.from, "folder");
+});
+
+test("정렬·필터를 바꾼 조회가 실패하면 마지막으로 불러온 조건으로 되돌려 기존 목록을 다시 보여 준다", () => {
+  // 화면 하나를 다시 그릴 수 있는 최소 상태. 같은 순서의 훅이 같은 칸을 쓴다.
+  const cells = [];
+  let cursor = 0;
+  const hooks = {
+    beforeRender: () => {
+      cursor = 0;
+    },
+    useState: (initial) => {
+      const index = cursor++;
+      if (!(index in cells)) cells[index] = initial;
+      return [
+        cells[index],
+        (next) => {
+          cells[index] = typeof next === "function" ? next(cells[index]) : next;
+        },
+      ];
+    },
+    useRef: (initial) => {
+      const index = cursor++;
+      if (!(index in cells)) cells[index] = { current: initial };
+      return cells[index];
+    },
+  };
+  const loaded = { pages: [[{ id: "1", name: "저장한 상품", price: 10000 }]] };
+  const h = loadFolderDetailRoute({
+    params: { id: "12", name: "내 폴더" },
+    hooks,
+    // 최신 순은 불러와 있고, 오래된 순은 오프라인이라 불러오지 못한다.
+    items: (sort) =>
+      sort === "latest"
+        ? { isSuccess: true, isPlaceholderData: false, data: loaded, errorUpdatedAt: 0 }
+        : { isSuccess: false, isError: true, data: undefined, errorUpdatedAt: 1 },
+    counts: { data: { total: 1, levels: { high: 0, medium: 0, low: 0 } } },
+  });
+  h.screen.props.onToggleSort();
+  h.render();
+  const { screen } = h.render();
+  assert.deepEqual(h.calls.itemFilters.at(-1), ["latest", null], "BUG-233 정렬을 되돌린다");
+  assert.equal(screen.props.isOldestFirst, false);
+  assert.equal(screen.props.items.length, 1, "연결이 돌아오지 않아도 기존 목록이 보인다");
+  assert.ok(h.calls.toasts.includes("연결 상태를 확인한 후 다시 시도해 주세요."));
 });
 
 test("폴더 상세 조회 실패는 기존 데이터를 유지하고 연결 확인 토스트만 표시한다", () => {

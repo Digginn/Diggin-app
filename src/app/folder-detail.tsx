@@ -42,6 +42,17 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const showToast = useToast();
   const items = useFolderItems(folderId, isOldestFirst ? "oldest" : "latest", wishLevel, query);
+  // FLD-004 정렬·필터를 바꾼 조회가 실패하면 마지막으로 불러온 조건으로 되돌려 기존 목록을 다시 보여 준다(BUG-233).
+  const loadedFilter = useRef({ isOldestFirst, wishLevel });
+  useEffect(() => {
+    if (items.isSuccess && !items.isPlaceholderData)
+      loadedFilter.current = { isOldestFirst, wishLevel };
+  }, [items.isSuccess, items.isPlaceholderData, isOldestFirst, wishLevel]);
+  useEffect(() => {
+    if (!items.isError || items.data) return;
+    setIsOldestFirst(loadedFilter.current.isOldestFirst);
+    setWishLevel(loadedFilter.current.wishLevel);
+  }, [items.isError, items.data]);
   // 아이템 변경 뒤 다시 불러올 때는 표시하지 않고 직접 당긴 새로고침에만 표시한다.
   const [isRefreshing, setIsRefreshing] = useState(false);
   const counts = useFolderCounts(folderId);
