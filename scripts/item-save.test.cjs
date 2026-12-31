@@ -476,6 +476,9 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
   const deletedIds = [];
   const toasts = [];
   const deletingRef = { current: false };
+  const refs = [];
+  let refCursor = 0;
+  const listErrors = {};
   let pendingDelete;
   const items = [
     { id: "1", name: "첫 아이템", price: 0 },
@@ -487,7 +490,13 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
       useCallback: (callback) => callback,
       useEffect: (effect) => void effect(),
       useLayoutEffect: () => {},
-      useRef: () => deletingRef,
+      // 삭제 중 표시(false로 시작)는 테스트가 직접 본다. 나머지는 다시 그려도 같은 ref를 돌려준다.
+      useRef: (initial) => {
+        if (initial === false) return deletingRef;
+        const index = refCursor++;
+        if (!(index in refs)) refs[index] = { current: initial };
+        return refs[index];
+      },
       useState: (initial) => {
         const index = cursor++;
         if (!(index in state)) state[index] = initial;
@@ -536,9 +545,13 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
     "@/hooks/useProductList": {
       useProductList: (sortOrder, wishLevel) => {
         listArgs.push([sortOrder, wishLevel]);
+        // 오프라인으로 처음 불러오지 못한 정렬·필터 조합이다.
+        if (listErrors[`${sortOrder}:${wishLevel}`])
+          return { isPending: false, isError: true, isSuccess: false, data: undefined };
         return {
           isPending: isListPending,
           isError: isListError,
+          isSuccess: !isListPending && !isListError,
           data: isListPending || !hasListData ? undefined : { pages: [items] },
         };
       },
@@ -575,6 +588,7 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
   let tree;
   const render = () => {
     cursor = 0;
+    refCursor = 0;
     tree = AllScreen();
     return nodes(tree).find((node) => node.type === "WishItemGrid");
   };
@@ -617,6 +631,13 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
   isListPending = false;
   render();
   assert.ok(fab(), "개수와 목록 조회가 모두 완료되면 FAB를 복원한다");
+  listErrors["oldest:low"] = true;
+  header(render(), "WishLevel").props.onSelect("low");
+  render();
+  render();
+  assert.deepEqual(listArgs.at(-1), ["oldest", null], "불러오지 못한 필터는 되돌린다(ALL-001)");
+  assert.ok(render(), "필터를 바꾼 조회가 실패해도 기존 목록이 보인다");
+
   isListError = true;
   toasts.length = 0;
   assert.ok(render(), "목록이 보이는 중에 다시 불러오지 못하면 목록을 둔다(BUG-227)");

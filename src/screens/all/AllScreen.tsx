@@ -55,6 +55,16 @@ export function AllScreen() {
 
   const { requireLogin, loginModal, isGuest } = useLoginGate();
   const list = useProductList(sortOrder, wishLevel, "", !isGuest);
+  // ALL-001 정렬·필터를 바꾼 조회가 실패하면 마지막으로 불러온 조건으로 되돌려 기존 목록을 다시 보여 준다.
+  const loadedFilter = useRef({ sortOrder, wishLevel });
+  useEffect(() => {
+    if (list.isSuccess && !list.isPlaceholderData) loadedFilter.current = { sortOrder, wishLevel };
+  }, [list.isSuccess, list.isPlaceholderData, sortOrder, wishLevel]);
+  useEffect(() => {
+    if (!list.isError || list.data) return;
+    setSortOrder(loadedFilter.current.sortOrder);
+    setWishLevel(loadedFilter.current.wishLevel);
+  }, [list.isError, list.data]);
   const counts = useProductCounts("", !isGuest);
   const deleteProducts = useDeleteProducts();
   const isDeletingRef = useRef(false);
