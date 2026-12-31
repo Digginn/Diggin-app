@@ -61,8 +61,10 @@ function loadDetectedLink(
     "expo-clipboard": {
       hasStringAsync: async () => true,
       getStringAsync: async () => {
-        reads.push(clipboardText);
-        return clipboardText;
+        // 함수면 읽을 때마다 다른 값을 돌려준다(포커스 전 빈 값 등).
+        const text = typeof clipboardText === "function" ? clipboardText() : clipboardText;
+        reads.push(text);
+        return text;
       },
       getUrlAsync: async () => clipboardUrl,
     },
@@ -407,4 +409,21 @@ test("Android는 앱으로 돌아와 화면에 포커스가 온 뒤에 클립보
   await settle();
   assert.equal(reads.length, 1);
   assert.equal(detector.isDetected(), true);
+});
+
+test("Android는 앱을 켤 때 포커스 전에 읽어 빈 값이면 첫 포커스 때 다시 읽어 감지한다", async () => {
+  const pause = load("../src/hooks/useLinkDetectionPause.ts", { react: { useEffect: () => {} } });
+  const url = "https://zigzag.kr/catalog/products/24";
+  let hasFocus = false;
+  const listeners = {};
+  const detector = loadDetectedLink(pause, () => (hasFocus ? url : ""), {
+    os: "android",
+    appStateListeners: listeners,
+  });
+  await detector.check();
+  assert.equal(detector.isDetected(), false);
+  hasFocus = true;
+  listeners.focus();
+  for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(detector.isDetected(), true, "빈 값을 붙여넣기 거부로 보고 멈추지 않는다");
 });

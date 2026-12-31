@@ -199,16 +199,17 @@ export function useDetectedLink() {
   );
 
   useEffect(() => {
+    // Android 10부터 화면에 포커스가 와야 클립보드를 읽을 수 있다. active는 포커스보다 먼저 와서 복귀 때 못 읽었다(BUG-225).
+    const isAndroid = Platform.OS === "android";
     // 붙여넣기 허용 경고는 inactive 라 복귀로 세면 모달이 두 번 뜸
-    let wasBackground = AppState.currentState !== "active";
+    // Android는 앱을 켤 때도 포커스 전에 읽어 빈 값일 수 있어 첫 포커스 때 한 번 더 본다.
+    let wasBackground = AppState.currentState !== "active" || isAndroid;
     const checkReturn = () => {
       if (!wasBackground) return;
       wasBackground = false;
       deniedRef.current = false;
       void check();
     };
-    // Android 10부터 화면에 포커스가 와야 클립보드를 읽을 수 있다. active는 포커스보다 먼저 와서 복귀 때 못 읽었다(BUG-225).
-    const isAndroid = Platform.OS === "android";
 
     const subscription = AppState.addEventListener("change", (state: AppStateStatus) => {
       if (state === "background") {
