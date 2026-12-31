@@ -178,11 +178,14 @@ export async function fetchProductFolderIds(productId: string): Promise<string[]
  * 이전 상태와의 차이는 서버가 계산해서, 중간에 실패해도 일부만 바뀌지 않는다.
  */
 export async function saveProductFolders(productId: string, folderIds: readonly string[]) {
-  const { error } = await supabase.rpc("set_product_folders", {
+  const { error, status } = await supabase.rpc("set_product_folders", {
     target_product_id: Number(productId),
     folder_ids: folderIds.map(Number),
   });
-  if (error) throw error;
+  if (error) {
+    if (status === 0) throw new Error("network_offline", { cause: error });
+    throw error;
+  }
 }
 
 /** PDT-008 상품 상세 바구니. 다른 폴더는 유지하고, 해제하면 서버가 소장 직전 위시레벨로 되돌린다. */

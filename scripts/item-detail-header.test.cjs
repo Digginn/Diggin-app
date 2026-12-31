@@ -39,7 +39,7 @@ function setup(params = { id: "1" }, bottomInset = 0) {
   const events = [];
   const refs = [];
   let refCursor = 0;
-  const product = { isSuccess: true, source: "share" };
+  const product = { isSuccess: true, source: "share", isError: false, hasData: true };
   const ownedRequests = [];
   const productPatches = [];
   const toasts = [];
@@ -118,10 +118,10 @@ function setup(params = { id: "1" }, bottomInset = 0) {
     "./queries/useProduct": {
       useProduct: () => ({
         isSuccess: product.isSuccess,
-        data: {
-          values: { thumbnailUrl: state.thumbnailUrl, brand: "" },
-          source: product.source,
-        },
+        isError: product.isError,
+        data: product.hasData
+          ? { values: { thumbnailUrl: state.thumbnailUrl, brand: "" }, source: product.source }
+          : undefined,
       }),
     },
     "./queries/useProductFolderIds": {
@@ -403,6 +403,15 @@ test("소장 후 상품을 다시 불러오지 못해도 바구니는 바뀐 소
   assert.equal(cached.values.wishLevel, null);
   assert.deepEqual(requests, [["7", true]]);
   unsubscribe();
+});
+
+test("이미 보이는 상세는 다시 불러오지 못해도 그대로 두고, 처음 불러오기 실패만 오류 화면으로 바꾼다", () => {
+  const { ItemDetailScreen, product } = setup({ id: "7" });
+  const hasErrorState = () => nodes(ItemDetailScreen()).some((node) => node.type === "ErrorState");
+  product.isError = true;
+  assert.equal(hasErrorState(), false, "폴더 관리 시트와 선택 상태가 사라지면 안 된다(BUG-237)");
+  product.hasData = false;
+  assert.equal(hasErrorState(), true);
 });
 
 test("공유·딥링크로 바로 연 상세에서 뒤로 가면 ALL로 이동하고, 이전 화면이 있으면 그대로 돌아간다", () => {
