@@ -989,3 +989,57 @@ test("폴더 상세 삭제는 일부만 실패해도 선택 모드를 끝내고 
   screen().onToggleItem({ id: "L100" });
   assert.equal(screen().selectedIds.has("L100"), true);
 });
+
+test("삭제 확인 Modal은 다시 열 때마다 전체 삭제 체크를 해제한다", () => {
+  let cells = [];
+  let cursor = 0;
+  let rerender = false;
+  const { FolderItemsDeleteModal } = load(
+    "../src/screens/folder/components/FolderItemsDeleteModal.tsx",
+    {
+      "react": {
+        useState(initial) {
+          const index = cursor++;
+          if (!(index in cells)) cells[index] = initial;
+          return [
+            cells[index],
+            (value) => {
+              cells[index] = typeof value === "function" ? value(cells[index]) : value;
+              rerender = true;
+            },
+          ];
+        },
+      },
+      "react-native": { Pressable: "Pressable", Text: "Text", View: "View" },
+      "@/components/modal/Modal": { Modal: "Modal" },
+      "@/components/modal/ModalButton": { ModalButton: "ModalButton" },
+    },
+  );
+  const deleted = [];
+  const render = (visible) => {
+    let tree;
+    do {
+      rerender = false;
+      cursor = 0;
+      tree = FolderItemsDeleteModal({
+        visible,
+        count: 1,
+        isDeleting: false,
+        onDelete: (isEverywhere) => deleted.push(isEverywhere),
+        onCancel: () => {},
+      });
+    } while (rerender);
+    return tree;
+  };
+  const checkbox = (tree) =>
+    findAll(tree, "Pressable").find((node) => node.props.accessibilityRole === "checkbox");
+
+  checkbox(render(true)).props.onPress();
+  assert.equal(checkbox(render(true)).props.accessibilityState.checked, true);
+  // ISS-181 오프라인 실패는 선택을 유지한 채 Modal만 닫는다. 다른 상품으로 바꿔 다시 연다.
+  render(false);
+  const reopened = render(true);
+  assert.equal(checkbox(reopened).props.accessibilityState.checked, false);
+  findAll(reopened, "ModalButton")[0].props.action.onPress();
+  assert.deepEqual(deleted, [false]);
+});
