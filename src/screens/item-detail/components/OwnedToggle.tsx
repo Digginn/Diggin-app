@@ -8,8 +8,9 @@ import TooltipIcon from "@/assets/images/icon-tooltip.svg";
 import { Tooltip } from "@/components/Tooltip";
 import { colors } from "@/theme";
 
+// MSG-PDT-020. 줄바꿈은 Figma 그대로 둔다(BUG-271).
 export const OWNED_TOOLTIP_MESSAGE =
-  "나의 소장템에 추가하여 이미 가진 아이템으로 기록할 수 있습니다.";
+  "이미 구매한 아이템은\n나의 소장템에 추가하여\n기록할 수 있습니다.";
 
 type OwnedToggleProps = {
   isOwned: boolean;
@@ -128,11 +129,12 @@ export function OwnedToggle({
           </View>
         </Pressable>
       ) : null}
-      {/* 말풍선 꼬리 중앙(14+6.9)이 칩 중앙(32)에 오도록 둔다. */}
+      {/* Figma QA-UI-BUG 204:1753: 말풍선은 칩 왼쪽 13, 터치 영역 위 10. 꼬리 끝이 터치 영역 위에 닿는다(BUG-271). */}
       {isHelpVisible && isTooltipOpen ? (
-        <View className="absolute bottom-[59px] left-[14px]">
+        <View className="absolute bottom-[58px] left-[13px]">
           <Tooltip
             arrowPosition="bottom"
+            maxWidthClassName="max-w-[340px]"
             message={OWNED_TOOLTIP_MESSAGE}
             onClose={onCloseTooltip}
           />

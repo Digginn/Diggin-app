@@ -311,7 +311,7 @@ export function ItemDetailScreen() {
           </View>
 
           {/* PDT-001 나의 소장템 상품은 위시레벨이 없어 표시하지 않는다. PDT-008 오른쪽에 바구니를 둔다. */}
-          <View className="absolute bottom-3 left-[17px] h-12 flex-row items-center">
+          <View className="absolute bottom-3 left-4 h-12 flex-row items-center">
             <View ref={wishGuideRef} collapsable={false} className="h-12 justify-center">
               {isOwned ? null : (
                 <WishLevel
