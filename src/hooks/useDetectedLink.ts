@@ -11,6 +11,23 @@ import { DigginPasteboard } from "../../modules/diggin-pasteboard";
 
 // 불러오기를 시작했거나 감지 모달에서 답한 링크. 같은 앱 실행 동안 다시 묻지 않는다.
 const handledLinks = new Set<string>();
+// Android는 복사 횟수가 없어 마지막으로 답한 링크를 기기에 둔다. 취소한 링크는 재실행해도 다시 묻지 않는다(SAVE-017, BUG-266).
+const HANDLED_LINK_KEY = "link-detection-handled-link";
+let handledLinkLoad: Promise<void> | null = null;
+
+function loadHandledLink() {
+  handledLinkLoad ??= AsyncStorage.getItem(HANDLED_LINK_KEY)
+    .then((value) => {
+      if (value) handledLinks.add(value);
+    })
+    .catch(() => {});
+  return handledLinkLoad;
+}
+
+function rememberLink(url: string) {
+  handledLinks.add(url);
+  if (!DigginPasteboard) void AsyncStorage.setItem(HANDLED_LINK_KEY, url).catch(() => {});
+}
 // '허용'이면 수십 ms 안에 읽힌다. 사람이 팝업에 답하려면 이보다 오래 걸린다.
 const PASTE_PROMPT_MIN_MS = 300;
 // iOS는 복사 횟수로 같은 복사를 가린다. 답한 복사는 다시 읽지 않아 팝업도 다시 띄우지 않는다.
@@ -76,7 +93,7 @@ async function readPasteboardText() {
 }
 
 export function markLinkHandled(url: string) {
-  handledLinks.add(url);
+  rememberLink(url);
   if (DigginPasteboard) saveHandledChangeCount(DigginPasteboard.getChangeCount());
 }
 
@@ -127,6 +144,7 @@ export function useDetectedLink() {
         return;
       }
 
+      await loadHandledLink();
       if (!(await Clipboard.hasStringAsync())) return;
       const text = await Clipboard.getStringAsync();
       if (!text) {
@@ -171,7 +189,9 @@ export function useDetectedLink() {
 
   const handle = useCallback(
     (url: string | null) => {
-      if (url) handledLinks.add(url);
+      // 취소는 url 없이 온다. 이미 읽은 링크(Android)는 취소한 것도 기록한다.
+      const answered = url ?? detected?.url;
+      if (answered) rememberLink(answered);
       if (detected?.changeCount != null) saveHandledChangeCount(detected.changeCount);
       setDetected(null);
     },

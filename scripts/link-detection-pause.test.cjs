@@ -30,6 +30,8 @@ function loadDetectedLink(
     pasteboard = null,
     clipboardUrl = null,
     storage = {},
+    os = "ios",
+    appStateListeners = {},
   } = {},
 ) {
   const state = [];
@@ -47,7 +49,14 @@ function loadDetectedLink(
       useEffect: (callback) => effects.push(callback),
     },
     "react-native": {
-      AppState: { currentState: "active", addEventListener: () => ({ remove() {} }) },
+      Platform: { OS: os },
+      AppState: {
+        currentState: "active",
+        addEventListener: (event, listener) => {
+          appStateListeners[event] = listener;
+          return { remove() {} };
+        },
+      },
     },
     "expo-clipboard": {
       hasStringAsync: async () => true,
@@ -351,3 +360,27 @@ test("BUG-103 붙여넣기 허용으로 확인된 기기는 모달 전에 읽어
   await unknown.check();
   assert.equal(unknown.isDetected(), true, "허용인지 모르면 읽지 않고 모달부터 띄운다");
 });
+
+test("Android에서 감지 모달을 취소한 링크는 앱을 다시 켜도 묻지 않고, 새 링크는 묻는다(BUG-266)", async () => {
+  const pause = load("../src/hooks/useLinkDetectionPause.ts", { react: { useEffect: () => {} } });
+  const url = "https://zigzag.kr/catalog/products/21";
+  const storage = {};
+  const first = loadDetectedLink(pause, url, { os: "android", storage });
+  assert.equal(await first.check(), url);
+  first.render().handle(null);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  const relaunched = loadDetectedLink(pause, url, { os: "android", storage });
+  await relaunched.check();
+  assert.equal(
+    relaunched.isDetected(),
+    false,
+    "SAVE-017 취소한 링크는 재실행해도 다시 감지하지 않는다",
+  );
+  const another = loadDetectedLink(pause, "https://zigzag.kr/catalog/products/22", {
+    os: "android",
+    storage,
+  });
+  assert.equal(await another.check(), "https://zigzag.kr/catalog/products/22");
+});
+
