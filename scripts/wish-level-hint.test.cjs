@@ -139,3 +139,40 @@ test("ALL·검색은 공간이 없어 위로 열려도 상세용 툴팁 배치�
     all.restore();
   }
 });
+
+test("상세에서 위로 펼치면 Figma PDT-02·03처럼 목록은 칩과 8, ?는 첫 칩 바로 위, 말풍선은 ?와 10 떨어진다", async () => {
+  const screenHeight = 812;
+  const detail = loadWishLevel({}, screenHeight);
+  // Figma PDT-03: 보이는 칩 위 468, 레벨 칩 3개 133 + 목록 위아래 여백 20.
+  const chipTop = 468;
+  const listHeight = 153;
+  React.useRef = () => ({
+    current: { measureInWindow: (callback) => callback(16, chipTop, 84, 32) },
+  });
+  try {
+    const props = { openDirection: "up", selected: null };
+    findChip(detail.render("설명", props)).props.onPress();
+    await new Promise((resolve) => setImmediate(resolve));
+    const all = (element) =>
+      React.isValidElement(element)
+        ? [element, ...React.Children.toArray(element.props.children).flatMap(all)]
+        : [];
+    const findList = (tree) => all(tree).find((node) => node.props?.children?.props?.onLayout);
+    findList(detail.render("설명", props)).props.children.props.onLayout(listHeight);
+    const nodes = all(detail.render("설명", props));
+    const list = findList(detail.render("설명", props));
+    assert.equal(
+      screenHeight - list.props.style.bottom,
+      470,
+      "목록 여백 10을 빼면 마지막 레벨 칩 아래가 460(칩과 8)",
+    );
+    const hint = nodes.find((node) => node.props?.accessibilityLabel === "위시 레벨 설명");
+    assert.equal(hint.props.style.top, 279);
+    assert.equal(hint.props.style.left, 11);
+    const bubble = nodes.find((node) => node.props?.children?.props?.arrowPosition === "bottom");
+    assert.equal(screenHeight - bubble.props.style.bottom, 269);
+    assert.equal(bubble.props.style.left, 16);
+  } finally {
+    detail.restore();
+  }
+});
