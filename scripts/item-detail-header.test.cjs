@@ -43,6 +43,7 @@ function setup(params = { id: "1" }, bottomInset = 0) {
   const ownedRequests = [];
   const productPatches = [];
   const toasts = [];
+  const ownedHelp = { isVisible: false, dismissed: 0 };
   const folderRefetches = [];
   const foldersQuery = {
     data: [],
@@ -107,7 +108,12 @@ function setup(params = { id: "1" }, bottomInset = 0) {
       IconKebab: ({ className, ...props }) =>
         moreSvg({ ...props, color: className === "text-gray-0" ? "#FFFFFF" : "#1E1E1E" }),
     },
-    "@/hooks/useFirstVisitGuide": { useFirstVisitGuide: () => ({ isVisible: false }) },
+    "@/hooks/useFirstVisitGuide": {
+      useFirstVisitGuide: (kind) =>
+        kind === "owned-tooltip"
+          ? { isVisible: ownedHelp.isVisible, dismiss: () => ownedHelp.dismissed++ }
+          : { isVisible: false },
+    },
     "@/hooks/useToast": { useToast: () => (message) => toasts.push(message) },
     "@/hooks/useFolders": { useFolders: () => foldersQuery },
     "@/hooks/useCreateFolder": { useCreateFolder: () => ({}) },
@@ -184,6 +190,7 @@ function setup(params = { id: "1" }, bottomInset = 0) {
     events,
     product,
     ownedRequests,
+    ownedHelp,
     productPatches,
     toasts,
     folderRefetches,
@@ -403,6 +410,62 @@ test("소장 후 상품을 다시 불러오지 못해도 바구니는 바뀐 소
   assert.equal(cached.values.wishLevel, null);
   assert.deepEqual(requests, [["7", true]]);
   unsubscribe();
+});
+
+test("소장 해제는 되살아난 위시레벨과 함께 반영해 미선택 상태를 거치지 않고, 다시 불러오지 못하면 해제만 반영한다", async () => {
+  const { MutationObserver, QueryClient, QueryObserver } = require("@tanstack/react-query");
+  const productKeys = { all: ["products"], detail: (id) => ["products", "detail", id] };
+  for (const isOnline of [true, false]) {
+    let isServerOwned = true;
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { useSetOwned } = load("src/screens/item-detail/mutations/useSetOwned.ts", {
+      "@tanstack/react-query": {
+        useMutation: (options) => new MutationObserver(queryClient, options),
+        useQueryClient: () => queryClient,
+      },
+      "@/api/folders": {
+        folderKeys: { all: ["folders"] },
+        setOwned: async (_, isOwned) => {
+          isServerOwned = isOwned;
+        },
+      },
+      "@/api/products": { productKeys },
+    });
+    const detail = new QueryObserver(queryClient, {
+      queryKey: productKeys.detail("7"),
+      queryFn: async () => {
+        if (!isOnline) throw new Error("offline");
+        return isServerOwned
+          ? { isOwned: true, values: { wishLevel: null } }
+          : { isOwned: false, values: { wishLevel: "high" } };
+      },
+      enabled: false,
+    });
+    const unsubscribe = detail.subscribe(() => {});
+    queryClient.setQueryData(productKeys.detail("7"), {
+      isOwned: true,
+      values: { wishLevel: null },
+    });
+    detail.setOptions({ ...detail.options, enabled: true });
+    // 화면 알림은 묶여서 오므로 캐시에 쓰인 값을 모두 기록한다.
+    const seen = [];
+    const query = queryClient.getQueryCache().find({ queryKey: productKeys.detail("7") });
+    const setData = query.setData.bind(query);
+    query.setData = (data, options) => (seen.push(data), setData(data, options));
+
+    await useSetOwned("7").mutate(false);
+    const unowned = seen.filter((data) => !data.isOwned);
+    if (isOnline) {
+      assert.ok(unowned.length > 0);
+      assert.ok(
+        unowned.every((data) => data.values.wishLevel === "high"),
+        "해제된 순간부터 소장 전 위시레벨이 보여야 한다(BUG-205)",
+      );
+    } else {
+      assert.equal(queryClient.getQueryData(productKeys.detail("7")).isOwned, false);
+    }
+    unsubscribe();
+  }
 });
 
 test("공유·딥링크로 바로 연 상세에서 뒤로 가면 ALL로 이동하고, 이전 화면이 있으면 그대로 돌아간다", () => {
