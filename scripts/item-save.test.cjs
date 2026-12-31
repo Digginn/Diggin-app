@@ -468,6 +468,7 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
   let cursor = 0;
   let params = {};
   let isListError = false;
+  let hasListData = true;
   let isListPending = false;
   let isGuideVisible = false;
   let isCountsPending = false;
@@ -484,6 +485,7 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
   const { AllScreen } = load("../src/screens/all/AllScreen.tsx", {
     "react": {
       useCallback: (callback) => callback,
+      useEffect: (effect) => void effect(),
       useLayoutEffect: () => {},
       useRef: () => deletingRef,
       useState: (initial) => {
@@ -516,7 +518,10 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
     "@/components/WishLevel": { WishLevel: "WishLevel" },
     "@/constants/messages": {
       STATE_MESSAGES: {},
-      TOAST_MESSAGES: { SELECT_ITEMS_UNAVAILABLE: "아이템을 찾을 수 없습니다." },
+      TOAST_MESSAGES: {
+        SELECT_ITEMS_UNAVAILABLE: "아이템을 찾을 수 없습니다.",
+        SYS_001: "연결 상태를 확인한 후 다시 시도해 주세요.",
+      },
       selectFolderSavedMessage: (count) => `폴더 ${count}개에 추가했습니다.`,
     },
     "@/hooks/useFirstVisitGuide": { useFirstVisitGuide: () => ({ isVisible: isGuideVisible }) },
@@ -534,7 +539,7 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
         return {
           isPending: isListPending,
           isError: isListError,
-          data: isListPending ? undefined : { pages: [items] },
+          data: isListPending || !hasListData ? undefined : { pages: [items] },
         };
       },
     },
@@ -613,9 +618,21 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
   render();
   assert.ok(fab(), "개수와 목록 조회가 모두 완료되면 FAB를 복원한다");
   isListError = true;
+  toasts.length = 0;
+  assert.ok(render(), "목록이 보이는 중에 다시 불러오지 못하면 목록을 둔다(BUG-227)");
+  assert.equal(
+    nodes(tree).some((node) => node.type === "ErrorState"),
+    false,
+  );
+  assert.deepEqual(toasts, [["연결 상태를 확인한 후 다시 시도해 주세요.", "error"]]);
+  hasListData = false;
   render();
-  assert.ok(nodes(tree).some((node) => node.type === "ErrorState"));
+  assert.ok(
+    nodes(tree).some((node) => node.type === "ErrorState"),
+    "처음 불러오기 실패는 전체 화면 오류",
+  );
   assert.equal(fab(), undefined, "오프라인 오류 화면에서는 아이템 추가 FAB를 숨긴다");
+  hasListData = true;
 
   await t.test("아이템을 길게 누르면 첫 선택으로 넣고 카드를 계속 고를 수 있다", () => {
     isListError = false;
@@ -975,6 +992,7 @@ test("비회원 ALL은 개인 목록을 조회하지 않고 빈 상태를 보이
   const { AllScreen } = load("../src/screens/all/AllScreen.tsx", {
     "react": {
       useCallback: (callback) => callback,
+      useEffect: () => {},
       useLayoutEffect: () => {},
       useRef: (initial) => ({ current: initial }),
       useState: (initial) => {

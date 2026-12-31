@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 
 import { IconSearch } from "@/assets/images/appbar";
@@ -64,7 +64,14 @@ export function AllScreen() {
   // 빈 화면 시안에는 상단 영역이 없다. 개수로 먼저 판단해야 상단이 잠깐 보였다 사라지지 않는다.
   // 필터 결과가 비었을 때는 필터를 풀 수 있게 상단을 남긴다.
   const isEmpty = isGuest || (wishLevel === null && totalCount === 0);
-  const isError = list.isError || counts.isError;
+  // ALL-001 목록이 보이는 중에 다시 불러오지 못하면 전체 화면 오류 대신 목록을 두고 MSG-SYS-001만 띄운다(BUG-227).
+  const hasList = list.data !== undefined && counts.data !== undefined;
+  const isLoadFailed = list.isError || counts.isError;
+  const isError = !hasList && isLoadFailed;
+  const isRefetchFailed = hasList && isLoadFailed;
+  useEffect(() => {
+    if (isRefetchFailed) showToast(TOAST_MESSAGES.SYS_001, "error");
+  }, [isRefetchFailed, list.errorUpdatedAt, counts.errorUpdatedAt, showToast]);
   const isLoading = !isGuest && (counts.isPending || list.isPending);
 
   const [isSelectMode, setSelectMode] = useState(false);
