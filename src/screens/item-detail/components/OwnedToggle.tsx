@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import { Pressable, Text, View } from "react-native";
 import Animated, { Easing, FadeIn, LinearTransition } from "react-native-reanimated";
 
@@ -38,6 +38,8 @@ function Basket({ isOwned }: { isOwned: boolean }) {
 const EASE_OUT = Easing.bezier(0, 0, 0.58, 1);
 const OWN_LAYOUT = LinearTransition.delay(100).duration(180).easing(EASE_OUT);
 const UNOWN_LAYOUT = LinearTransition.duration(180).easing(EASE_OUT);
+// 두 전환 중 긴 쪽(0.28초)이 끝날 때까지 움직임을 켜 둔다.
+const LAYOUT_ANIMATION_MS = 300;
 
 /** Figma OwnedToggle. 미소장은 바구니(+?), 소장은 체크 바구니와 '나의 소장템'. 터치 높이 48. */
 export function OwnedToggle({
@@ -53,7 +55,15 @@ export function OwnedToggle({
 }: OwnedToggleProps) {
   const isHelpVisible = !isOwned && hasHelp;
   const basketOnly = !isOwned && !hasHelp;
-  const layout = isOwned ? OWN_LAYOUT : UNOWN_LAYOUT;
+  // 소장·해제할 때만 움직인다. ? 표시 여부를 늦게 받아 칩이 늘어날 때는 바로 그린다(BUG-273).
+  const [shownOwned, setShownOwned] = useState(isOwned);
+  const isTransitioning = shownOwned !== isOwned;
+  useEffect(() => {
+    if (!isTransitioning) return;
+    const timer = setTimeout(() => setShownOwned(isOwned), LAYOUT_ANIMATION_MS);
+    return () => clearTimeout(timer);
+  }, [isOwned, isTransitioning]);
+  const layout = isTransitioning ? (isOwned ? OWN_LAYOUT : UNOWN_LAYOUT) : undefined;
   return (
     // Figma 위시레벨 칩과 소장 칩 사이 12(BUG-213). 바구니만 있으면 48 터치 영역 안쪽 8에 4를 더한다.
     <View

@@ -73,11 +73,13 @@ test("그리드는 소장 여부를 카드에 전달하고, 탭을 다시 누르
   assert.equal(tree.props.ref, scrollTargets[0], "목록에 붙인 ref로 맨 위로 올린다");
 });
 
-test("소장 해제 시 ? 표시 여부와 관계없이 같은 흰 배경이 180ms 동안 Figma Ease out으로 줄어든다", () => {
+test("소장·해제할 때만 흰 배경이 Figma Ease out으로 움직이고, ? 표시가 늦게 바뀔 때는 움직이지 않는다", () => {
   const transition = (delay = 0) => ({
     duration: (duration) => ({ easing: (easing) => ({ delay, duration, easing }) }),
   });
+  let shownOwned;
   const { OwnedToggle } = load("../src/screens/item-detail/components/OwnedToggle.tsx", {
+    "react": { useState: () => [shownOwned, () => {}], useEffect: () => {} },
     "react-native": { View: "View", Pressable: "Pressable", Text: "Text" },
     "react-native-reanimated": {
       __esModule: true,
@@ -91,6 +93,8 @@ test("소장 해제 시 ? 표시 여부와 관계없이 같은 흰 배경이 180
   });
   for (const hasHelp of [true, false]) {
     for (const isOwned of [true, false]) {
+      // 직전에 그린 소장 상태와 다르면 소장·해제 중이다.
+      shownOwned = !isOwned;
       const tree = OwnedToggle({ isOwned, hasHelp });
       const background = React.Children.toArray(tree.props.children)[0];
       assert.equal(background.type, "AnimatedView");
@@ -102,6 +106,10 @@ test("소장 해제 시 ? 표시 여부와 관계없이 같은 흰 배경이 180
       });
       assert.equal(background.props.style.left, !isOwned && !hasHelp ? 8 : 0);
       assert.equal(nodes(tree, "Pressable").length, !isOwned && hasHelp ? 2 : 1);
+
+      shownOwned = isOwned;
+      const settled = React.Children.toArray(OwnedToggle({ isOwned, hasHelp }).props.children)[0];
+      assert.equal(settled.props.layout, undefined, "? 표시 여부만 바뀌면 바로 그린다(BUG-273)");
     }
   }
 });
