@@ -42,8 +42,8 @@ export function AccountWithdrawalSurvey({
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(() => Keyboard.isVisible());
   const hasCustomReason = reasons.includes("직접 작성");
   const count = Array.from(splitGraphemes(detail)).length;
-  // 설문은 선택 응답이다. 직접 작성만 골랐다면 내용을 채워야 한다.
-  const canSubmit = !hasCustomReason || reasons.length > 1 || detail.trim().length > 0;
+  // MY-006 사유를 1개 이상 골라야 탈퇴할 수 있다. 직접 작성을 골랐다면 공백 말고 1자 이상 써야 한다(BUG-257).
+  const canSubmit = reasons.length > 0 && (!hasCustomReason || detail.trim().length > 0);
 
   useEffect(() => {
     const show = Keyboard.addListener(

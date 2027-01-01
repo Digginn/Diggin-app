@@ -809,7 +809,7 @@ test("미연결 탈퇴는 성공 처리하지 않고, 설문 취소·요청 연�
   assert.equal(closes, 2, "완료 창은 뒤로 가기로 닫아도 확인과 같다");
 });
 
-test("탈퇴 설문은 복수 선택·해제, 직접 작성 30자 제한, 빈 입력 방지와 payload를 처리한다", () => {
+test("탈퇴 설문은 사유가 있어야 제출하고, 복수 선택·해제, 직접 작성 30자 제한, 빈 입력 방지와 payload를 처리한다", () => {
   const { Screen } = setup("components/AccountWithdrawalSurvey");
   const submitted = [];
   const props = { isSubmitting: false, onClose() {}, onSubmit: (value) => submitted.push(value) };
@@ -817,9 +817,13 @@ test("탈퇴 설문은 복수 선택·해제, 직접 작성 30자 제한, 빈 �
   const nodes = () => descendants(tree());
   const row = (label) => nodes().find((node) => node.props.accessibilityLabel === label);
   const submit = () => nodes().filter((node) => node.type === "Button")[1];
-  assert.equal(submit().props.isDisabled, false, "사유를 고르지 않아도 탈퇴할 수 있다.");
+  assert.equal(
+    submit().props.isDisabled,
+    true,
+    "MY-006 사유를 고르지 않으면 탈퇴할 수 없다(BUG-257).",
+  );
   submit().props.onPress();
-  assert.deepEqual(Array.from(submitted.shift().reasons), []);
+  assert.equal(submitted.length, 0);
   row("자주 사용하지 않아요.").props.onPress();
   row("원하는 기능이 없어요.").props.onPress();
   assert.equal(row("자주 사용하지 않아요.").props.accessibilityState.checked, true);
@@ -834,8 +838,8 @@ test("탈퇴 설문은 복수 선택·해제, 직접 작성 30자 제한, 빈 �
   row("직접 작성").props.onPress();
   assert.equal(
     submit().props.isDisabled,
-    false,
-    "기본 사유가 있으면 직접 작성이 비어 있어도 제출할 수 있다.",
+    true,
+    "직접 작성을 골랐다면 다른 사유가 있어도 1자 이상 써야 한다.",
   );
   row("원하는 기능이 없어요.").props.onPress();
   assert.equal(submit().props.isDisabled, true);
