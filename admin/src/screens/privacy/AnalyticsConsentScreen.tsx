@@ -211,7 +211,9 @@ export function AnalyticsConsentScreen({
                       <div>
                         <dt>이메일</dt>
                         <dd className={member.email ? undefined : "analytics-consent-muted"}>
-                          {member.email ?? "Apple 계정은 확인 불가"}
+                          {/* Apple은 이메일을 가리고, 카카오는 이메일을 받지 않는다(BUG-203). */}
+                          {member.email ??
+                            `${member.provider === "kakao" ? "카카오" : "Apple"} 계정은 확인 불가`}
                         </dd>
                       </div>
                     </dl>
