@@ -171,7 +171,7 @@ begin
       and private.community_content_visible('post',p.id)) as data
     from private.notifications n join private.posts p on p.id=n.post_id
     where n.recipient_id=viewer_id and n.created_at>now()-interval '30 days'
-      and (n.actor_id is null or private.notification_actor_visible(viewer_id,n.actor_id))
+      and private.notification_listed(viewer_id,n.actor_id,n.event_key)
     union all
     select 'notice:'||p.id::text,p.created_at,jsonb_build_object(
       'id','notice:'||p.id::text,'title',p.notice_title,

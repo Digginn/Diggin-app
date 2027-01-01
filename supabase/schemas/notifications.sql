@@ -69,13 +69,22 @@ revoke all on table private.notifications, private.like_notification_log, privat
   private.comment_like_notifications, private.notification_checks, private.notification_settings from public, anon, authenticated;
 revoke all on sequence private.notifications_id_seq from public, anon, authenticated;
 
--- 받는 사람이 차단했거나 신고한 사람의 행동은 알리지 않는다. 트리거는 행동한 사람 권한으로 돌아 auth.uid()를 쓸 수 없다.
+-- 받는 사람이 차단한 사람의 행동은 알리지 않는다. 트리거는 행동한 사람 권한으로 돌아 auth.uid()를 쓸 수 없다.
+-- RPT-002 신고는 그 콘텐츠만 숨겨, 신고만 한 작성자의 다른 알림은 그대로 보낸다(BUG-265).
 create or replace function private.notification_actor_visible(recipient uuid, actor uuid)
 returns boolean language sql stable set search_path = '' as $$
   select not exists (
     select 1 from private.user_blocks b where b.blocker_id = recipient and b.blocked_id = actor
-  ) and not exists (
-    select 1 from private.reports r where r.reporter_id = recipient and r.reported_user_id = actor
+  );
+$$;
+
+-- 알림함에 보이는 알림. 차단한 사람의 알림과, 받는 사람이 신고해 숨겨진 댓글·답글에서 온 알림을 뺀다.
+create or replace function private.notification_listed(recipient uuid, actor uuid, key text)
+returns boolean language sql stable set search_path = '' as $$
+  select (actor is null or private.notification_actor_visible(recipient, actor)) and not exists (
+    select 1 from private.reports r
+    where r.reporter_id = recipient and r.target_type = 'comment'
+      and key in ('comment:' || r.comment_id, 'reply:' || r.comment_id)
   );
 $$;
 
@@ -259,7 +268,7 @@ begin
     from (
       select * from private.notifications n
       where n.recipient_id = viewer_id and n.created_at > now() - interval '30 days'
-        and (n.actor_id is null or private.notification_actor_visible(viewer_id, n.actor_id))
+        and private.notification_listed(viewer_id, n.actor_id, n.event_key)
         and (after_created_at is null or (n.created_at, n.id) < (after_created_at, after_id))
       order by created_at desc, id desc limit 20
     ) n
@@ -284,7 +293,7 @@ begin
   return exists (
     select 1 from private.notifications n
     where n.recipient_id = viewer_id and n.created_at > now() - interval '30 days'
-      and (n.actor_id is null or private.notification_actor_visible(viewer_id, n.actor_id))
+      and private.notification_listed(viewer_id, n.actor_id, n.event_key)
       and n.created_at > coalesce(
         (select c.checked_at from private.notification_checks c where c.user_id = viewer_id), '-infinity')
   );
@@ -348,7 +357,8 @@ returns timestamptz language sql security invoker set search_path = '' as $$
   select private.mark_notifications_checked();
 $$;
 
-revoke execute on function private.notification_actor_visible(uuid, uuid), private.notification_text(text),
+revoke execute on function private.notification_actor_visible(uuid, uuid),
+  private.notification_listed(uuid, uuid, text), private.notification_text(text),
   private.notification_excerpt(text, integer),
   private.notify_post_commented(), private.notify_post_liked(), private.notify_comment_liked(),
   private.create_vote_ended_notifications(),

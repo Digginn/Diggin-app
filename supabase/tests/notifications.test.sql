@@ -130,7 +130,7 @@ select is((select array_agg(x->>'type' order by ordinality) from jsonb_array_ele
 select ok(not public.get_notifications()::text ~ '10400000-', '응답에 사용자 UUID가 없다');
 select is((select count(*) from jsonb_array_elements(public.get_notifications()) x where x ? 'event_key'), 0::bigint, '이벤트 키는 앱에 주지 않는다');
 
--- 알림을 받은 뒤 차단·신고한 사람의 알림은 목록과 새 알림 점에서 뺀다
+-- 알림을 받은 뒤 차단한 사람의 알림은 목록과 새 알림 점에서 뺀다. 신고는 그 댓글의 알림만 뺀다(RPT-002)
 reset role;
 select is((select count(*) from private.notifications where recipient_id = '10400000-0000-0000-0000-00000000000a'
   and actor_id = '10400000-0000-0000-0000-00000000000b'), 1::bigint, '댓글 알림에만 행동한 사람을 남긴다');
@@ -152,12 +152,25 @@ set local request.jwt.claims = '{"sub": "10400000-0000-0000-0000-00000000000a", 
 select ok(not public.has_unread_notifications(), '차단한 사람의 새 알림으로는 점이 켜지지 않는다');
 rollback to savepoint before_block;
 savepoint before_report;
-insert into private.reports(reporter_id, target_type, post_id, reported_user_id, reason)
- values ('10400000-0000-0000-0000-00000000000a', 'post', current_setting('test.post')::bigint, '10400000-0000-0000-0000-00000000000b', 'abuse');
+-- B가 댓글을 하나 더 달고, A는 그 댓글만 신고한다. 차단은 하지 않는다.
+insert into private.comments(post_id, author_id, content, creation_request_id)
+ values (current_setting('test.post')::bigint, '10400000-0000-0000-0000-00000000000b', '신고할 댓글', 'a0000000-0000-0000-0000-000000000005');
+insert into private.reports(reporter_id, target_type, comment_id, reported_user_id, reason)
+ select '10400000-0000-0000-0000-00000000000a', 'comment', c.id, c.author_id, 'abuse'
+ from private.comments c where c.creation_request_id = 'a0000000-0000-0000-0000-000000000005';
+insert into private.comments(post_id, author_id, content, creation_request_id)
+ values (current_setting('test.post')::bigint, '10400000-0000-0000-0000-00000000000b', '신고 뒤 새 댓글', 'a0000000-0000-0000-0000-000000000006');
 set local role authenticated;
 set local request.jwt.claims = '{"sub": "10400000-0000-0000-0000-00000000000a", "role": "authenticated"}';
-select is((select array_agg(x->>'type') from jsonb_array_elements(public.get_notifications()) x), array['vote_ended', 'post_liked'],
-  '신고한 사람의 알림도 목록에서 빠진다');
+select is((select count(*) from jsonb_array_elements(public.get_notifications()) x where x->>'type' = 'post_commented'), 2::bigint,
+  'BUG-265 댓글 하나를 신고해도 그 작성자의 다른 댓글과 신고 뒤 새 댓글 알림은 남고, 신고한 댓글의 알림만 빠진다');
+select is((select count(*) from jsonb_array_elements(public.get_app_notifications()) x
+  where x->>'body' like '%신고할 댓글%'), 0::bigint, '새 버전 알림함에서도 신고한 댓글의 알림은 빠진다');
+reset role;
+select is((select count(*) from private.notifications where recipient_id = '10400000-0000-0000-0000-00000000000a'
+  and event_key = 'comment:' || (select id from private.comments where creation_request_id = 'a0000000-0000-0000-0000-000000000006')), 1::bigint,
+  '신고만 한 작성자의 새 댓글도 알림을 만든다');
+rollback to savepoint before_report;
 rollback to savepoint before_report;
 set local role authenticated;
 set local request.jwt.claims = '{"sub": "10400000-0000-0000-0000-00000000000a", "role": "authenticated"}';
