@@ -158,7 +158,7 @@ export type AnalyticsConsentMember = {
   user_id: string;
   nickname: string;
   provider: string | null;
-  /** Apple 가입 회원은 null */
+  /** Apple 가입 회원(이메일 가리기)과 이메일을 받지 않는 카카오 가입 회원은 null */
   email: string | null;
 } & Record<keyof AnalyticsConsentItems, AnalyticsConsentStatus>;
 // 닉네임 또는 이메일 완전 일치. 없으면 null이다.

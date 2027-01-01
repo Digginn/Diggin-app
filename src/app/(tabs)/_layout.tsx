@@ -1,4 +1,4 @@
-import { Tabs, usePathname } from "expo-router";
+import { Tabs, usePathname, useRouter } from "expo-router";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 
@@ -16,6 +16,7 @@ export default function TabLayout() {
   const { start } = itemSave;
   const pathname = usePathname();
   const { session } = useAuth();
+  const router = useRouter();
 
   // SAVE-002 신규 회원은 가입 완료 안내를 거쳐 오므로 ALL 탭 진입 때 받는다.
   useEffect(() => {
@@ -41,7 +42,17 @@ export default function TabLayout() {
     <>
       <Tabs screenOptions={{ headerShown: false }} tabBar={(props) => <NavigationBar {...props} />}>
         <Tabs.Screen name="all" />
-        <Tabs.Screen name="folder" />
+        <Tabs.Screen
+          name="folder"
+          // AUTH-001 비회원은 탭을 바꾸지 않고 로그인 Modal만 띄운다. '다음에 할게요'면 진입 전 탭에 머문다(BUG-223).
+          listeners={{
+            tabPress: (event) => {
+              if (session) return;
+              event.preventDefault();
+              requireLogin(() => router.navigate("/(tabs)/folder"));
+            },
+          }}
+        />
         <Tabs.Screen name="diggle" />
         <Tabs.Screen name="my" />
       </Tabs>

@@ -760,6 +760,44 @@ test("이미 로그인한 사람의 자동 이동은 공유 링크를 보존하�
   );
 });
 
+test("비회원이 FOLDER 탭을 누르면 탭을 바꾸지 않고 로그인 Modal만 띄우고, 로그인하면 FOLDER로 간다(BUG-223)", () => {
+  const render = (session) => {
+    const gated = [];
+    const navigated = [];
+    const { default: TabLayout } = load("app/(tabs)/_layout.tsx", {
+      "react": { useEffect: () => {} },
+      "react-native": { AppState: { currentState: "active", addEventListener: () => ({}) } },
+      "expo-router": {
+        Tabs: Object.assign(() => null, { Screen: "Screen" }),
+        usePathname: () => "/all",
+        useRouter: () => ({ navigate: (href) => navigated.push(href) }),
+      },
+      "@/contexts/AuthContext": { useAuth: () => ({ session }) },
+      "@/hooks/useItemSave": { useItemSave: () => ({ start() {}, isBusy: false }) },
+      "@/hooks/useLoginGate": {
+        useLoginGate: () => ({ requireLogin: (action) => gated.push(action), loginModal: null }),
+      },
+      "@/lib/pendingShareLink": { takeShareLink: async () => null },
+      "@/components/ItemSaveFlow": { ItemSaveFlow: "ItemSaveFlow" },
+      "@/components/LinkDetectModal": { LinkDetectModal: "LinkDetectModal" },
+      "@/components/NavigationBar": { NavigationBar: "NavigationBar" },
+    });
+    const tabs = TabLayout().props.children[0];
+    const folder = tabs.props.children.find((screen) => screen.props.name === "folder");
+    let isPrevented = false;
+    folder.props.listeners.tabPress({ preventDefault: () => (isPrevented = true) });
+    return { gated, navigated, isPrevented };
+  };
+  const guest = render(null);
+  assert.equal(guest.isPrevented, true, "'다음에 할게요'면 진입 전 탭에 머문다");
+  assert.equal(guest.gated.length, 1);
+  guest.gated[0]();
+  assert.deepEqual(guest.navigated, ["/(tabs)/folder"]);
+  const member = render({ user: { id: "u1" } });
+  assert.equal(member.isPrevented, false);
+  assert.equal(member.gated.length, 0);
+});
+
 test("ALL 탭은 로그인한 뒤에만 맡긴 공유 링크를 꺼내 저장을 이어 간다", async () => {
   const run = async (session, pathname, appState = "active") => {
     const started = [];
@@ -780,6 +818,7 @@ test("ALL 탭은 로그인한 뒤에만 맡긴 공유 링크를 꺼내 저장을
       "expo-router": {
         Tabs: Object.assign(() => null, { Screen: "Screen" }),
         usePathname: () => pathname,
+        useRouter: () => ({ navigate() {} }),
       },
       "@/contexts/AuthContext": { useAuth: () => ({ session }) },
       "@/hooks/useItemSave": {

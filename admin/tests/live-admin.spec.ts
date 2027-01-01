@@ -718,3 +718,32 @@ test("이전 버전의 신고 상세 응답에 보관 정보가 없으면 변경
   await expect(card).toContainText("확인 불가");
   await expect(card.getByRole("button")).toBeDisabled();
 });
+
+test("분석 동의 철회 검색은 이메일이 없는 회원을 가입수단에 맞게 '확인 불가'로 표시한다(BUG-203)", async ({
+  page,
+}) => {
+  await signedIn(page);
+  await setup(page, async (body, route) => {
+    if (body.action !== "find_analytics_consent_member") return false;
+    const provider = body.query === "카카오회원" ? "kakao" : "apple";
+    await reply(route, {
+      user_id: "0870abcd-0000-0000-0000-0000000479cd",
+      nickname: body.query,
+      provider,
+      email: null,
+      usage_analysis: "agreed",
+      overseas_transfer: "agreed",
+    });
+    return true;
+  });
+  await page.goto("/#/analytics-consent");
+  const search = page.getByPlaceholder("닉네임 또는 이메일로 검색해 주세요.");
+  for (const [query, text] of [
+    ["카카오회원", "카카오 계정은 확인 불가"],
+    ["애플회원", "Apple 계정은 확인 불가"],
+  ]) {
+    await search.fill(query);
+    await page.getByRole("button", { name: "검색", exact: true }).click();
+    await expect(page.getByText(text)).toBeVisible();
+  }
+});
