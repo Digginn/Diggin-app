@@ -434,6 +434,7 @@ test("소장 해제는 되살아난 위시레벨과 함께 반영해 미선택 �
   const productKeys = { all: ["products"], detail: (id) => ["products", "detail", id] };
   for (const isOnline of [true, false]) {
     let isServerOwned = true;
+    let detailFetches = 0;
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const { useSetOwned } = load("src/screens/item-detail/mutations/useSetOwned.ts", {
       "@tanstack/react-query": {
@@ -451,6 +452,7 @@ test("소장 해제는 되살아난 위시레벨과 함께 반영해 미선택 �
     const detail = new QueryObserver(queryClient, {
       queryKey: productKeys.detail("7"),
       queryFn: async () => {
+        detailFetches += 1;
         if (!isOnline) throw new Error("offline");
         return isServerOwned
           ? { isOwned: true, values: { wishLevel: null } }
@@ -470,7 +472,16 @@ test("소장 해제는 되살아난 위시레벨과 함께 반영해 미선택 �
     const setData = query.setData.bind(query);
     query.setData = (data, options) => (seen.push(data), setData(data, options));
 
+    const fetchesBefore = detailFetches;
     await useSetOwned("7").mutate(false);
+    // 무효화로 인한 다시 불러오기가 끝날 때까지 기다린다.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    if (isOnline)
+      assert.equal(
+        detailFetches - fetchesBefore,
+        1,
+        "다시 불러온 상세를 무효화로 또 부르지 않는다",
+      );
     const unowned = seen.filter((data) => !data.isOwned);
     if (isOnline) {
       assert.ok(unowned.length > 0);
