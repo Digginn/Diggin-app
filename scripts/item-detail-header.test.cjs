@@ -412,21 +412,14 @@ test("소장 후 상품을 다시 불러오지 못해도 바구니는 바뀐 소
   unsubscribe();
 });
 
-test("? 옆 바구니로 소장·해제에 성공하면 Figma처럼 ?를 숨기고, 실패하면 남긴다", () => {
-  const { ItemDetailScreen, ownedRequests, ownedHelp, toasts } = setup({ id: "7" });
-  const toggle = () =>
-    nodes(ItemDetailScreen())
-      .find((node) => node.type === "OwnedToggle")
-      .props.onToggle();
+test("? 옆 바구니를 누르는 순간 Figma처럼 ?를 숨겨, 응답 전에 화면을 떠나도 다시 나오지 않는다", () => {
+  const { ItemDetailScreen, ownedRequests, ownedHelp } = setup({ id: "7" });
   ownedHelp.isVisible = true;
-  toggle();
-  ownedRequests[0].callbacks.onError();
-  ownedRequests[0].callbacks.onSettled();
-  assert.equal(ownedHelp.dismissed, 0);
-  toggle();
-  ownedRequests[1].callbacks.onSuccess();
-  assert.equal(ownedHelp.dismissed, 1, "해제한 뒤 ?가 다시 나오지 않는다(BUG-221)");
-  assert.deepEqual(toasts, ["TOAST_MESSAGES.SYS_001", "TOAST_MESSAGES.PDT_017"]);
+  nodes(ItemDetailScreen())
+    .find((node) => node.type === "OwnedToggle")
+    .props.onToggle();
+  assert.equal(ownedHelp.dismissed, 1, "성공 콜백을 기다리지 않는다(BUG-221)");
+  assert.equal(ownedRequests.length, 1);
 });
 
 test("소장 해제는 되살아난 위시레벨과 함께 반영해 미선택 상태를 거치지 않고, 다시 불러오지 못하면 해제만 반영한다", async () => {

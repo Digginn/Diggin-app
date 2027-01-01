@@ -144,12 +144,12 @@ export function ItemDetailScreen() {
     const nextOwned = !isOwned;
     // 소장하면 ?가 사라지므로 열린 툴팁도 닫는다. 해제했을 때 닫지 않은 툴팁이 다시 뜨지 않게 한다.
     setOwnedTooltipOpen(false);
+    // Figma OwnedToggle 프로토타입: 바구니를 누르는 순간 ?도 숨긴다(BUG-221).
+    // 응답 전에 화면을 떠나도 기록이 남도록 성공을 기다리지 않는다.
+    if (ownedHelp.isVisible) ownedHelp.dismiss();
     setOwned.mutate(nextOwned, {
-      onSuccess: () => {
-        // Figma OwnedToggle 프로토타입: 바구니를 누르면 ?도 숨긴다. 해제해도 ?가 다시 나오지 않는다(BUG-221).
-        if (ownedHelp.isVisible) ownedHelp.dismiss();
-        showToast(nextOwned ? TOAST_MESSAGES.PDT_017 : TOAST_MESSAGES.PDT_018, "success");
-      },
+      onSuccess: () =>
+        showToast(nextOwned ? TOAST_MESSAGES.PDT_017 : TOAST_MESSAGES.PDT_018, "success"),
       onError: () => showToast(TOAST_MESSAGES.SYS_001, "error"),
       onSettled: () => {
         isTogglingOwnedRef.current = false;
