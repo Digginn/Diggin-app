@@ -82,7 +82,14 @@ test("상단 알림 버튼은 알림 화면으로 이동한다", () => {
     "./hooks/useSelectionBack": { useSelectionBack: () => {} },
     "@/screens/all/components/SortLabel": { SortLabel: "SortLabel" },
     "@/screens/all/constants": { WISH_LEVEL_HINT: "hint" },
-    "@/hooks/useProductList": { useProductList: () => ({ isPending: false, data: undefined }) },
+    "@/hooks/useProductList": {
+      productListOptions: () => ({}),
+      useProductList: () => ({ isPending: false, data: undefined }),
+    },
+    "@/hooks/useFilterAfterLoad": {
+      useFilterAfterLoad: (initial) => [initial, async () => {}, () => {}],
+    },
+    "@tanstack/react-query": { useQueryClient: () => ({}) },
     "@/hooks/useProductCounts": { useProductCounts: () => ({ data: undefined }) },
     "./domain/selection": load("../src/screens/all/domain/selection.ts", {}),
     "./mutations/useDeleteProducts": { useDeleteProducts: () => ({ mutate: () => {} }) },

@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
@@ -15,12 +16,13 @@ import { ActionModal } from "@/components/modal";
 import { WishItemGrid } from "@/components/WishItemGrid";
 import { WishLevel } from "@/components/WishLevel";
 import { selectFolderSavedMessage, STATE_MESSAGES, TOAST_MESSAGES } from "@/constants/messages";
+import { useFilterAfterLoad } from "@/hooks/useFilterAfterLoad";
 import { useFirstVisitGuide } from "@/hooks/useFirstVisitGuide";
 import { useItemSave } from "@/hooks/useItemSave";
 import { useLinkDetectionPause } from "@/hooks/useLinkDetectionPause";
 import { useLoginGate } from "@/hooks/useLoginGate";
 import { useProductCounts } from "@/hooks/useProductCounts";
-import { useProductList } from "@/hooks/useProductList";
+import { productListOptions, useProductList } from "@/hooks/useProductList";
 import { useToast } from "@/hooks/useToast";
 import { trackEvent } from "@/lib/analytics";
 import { ItemLinkSheet } from "@/screens/save/components/ItemLinkSheet";
@@ -42,29 +44,27 @@ export function AllScreen() {
   const navigation = useNavigation();
   const showToast = useToast();
   const guide = useFirstVisitGuide("all");
-  const [sortOrder, setSortOrder] = useState<SortOrder>("latest");
-  const [wishLevel, setWishLevel] = useState<WishLevelKey | null>(null);
+  const queryClient = useQueryClient();
+  const loadFilter = useCallback(
+    (next: { sortOrder: SortOrder; wishLevel: WishLevelKey | null }) =>
+      queryClient.fetchInfiniteQuery(productListOptions(next.sortOrder, next.wishLevel)),
+    [queryClient],
+  );
+  // ALL-001 오프라인이면 정렬·필터를 바꾸지 않고 기존 목록을 둔다.
+  const [{ sortOrder, wishLevel }, changeFilter, setFilter] = useFilterAfterLoad(
+    { sortOrder: "latest" as SortOrder, wishLevel: null as WishLevelKey | null },
+    loadFilter,
+  );
   // SAVE-014 저장 직후에는 새 아이템이 정렬·필터에 가려지지 않게 기본으로 되돌리고 목록을 맨 위부터 다시 그린다.
   const { savedAt } = useLocalSearchParams<{ savedAt?: string }>();
   const [handledSavedAt, setHandledSavedAt] = useState(savedAt);
   if (savedAt !== handledSavedAt) {
     setHandledSavedAt(savedAt);
-    setSortOrder("latest");
-    setWishLevel(null);
+    setFilter({ sortOrder: "latest", wishLevel: null });
   }
 
   const { requireLogin, loginModal, isGuest } = useLoginGate();
   const list = useProductList(sortOrder, wishLevel, "", !isGuest);
-  // ALL-001 정렬·필터를 바꾼 조회가 실패하면 마지막으로 불러온 조건으로 되돌려 기존 목록을 다시 보여 준다.
-  const loadedFilter = useRef({ sortOrder, wishLevel });
-  useEffect(() => {
-    if (list.isSuccess && !list.isPlaceholderData) loadedFilter.current = { sortOrder, wishLevel };
-  }, [list.isSuccess, list.isPlaceholderData, sortOrder, wishLevel]);
-  useEffect(() => {
-    if (!list.isError || list.data) return;
-    setSortOrder(loadedFilter.current.sortOrder);
-    setWishLevel(loadedFilter.current.wishLevel);
-  }, [list.isError, list.data]);
   const counts = useProductCounts("", !isGuest);
   const deleteProducts = useDeleteProducts();
   const isDeletingRef = useRef(false);
@@ -236,10 +236,15 @@ export function AllScreen() {
                   levels={counts.data?.levels ?? EMPTY_LEVELS}
                   hint={WISH_LEVEL_HINT}
                   selected={wishLevel}
-                  onSelect={(level) => setWishLevel((prev) => (prev === level ? null : level))}
+                  onSelect={(level) =>
+                    void changeFilter({ sortOrder, wishLevel: wishLevel === level ? null : level })
+                  }
                 />
               </View>
-              <SortLabel value={sortOrder} onChange={setSortOrder} />
+              <SortLabel
+                value={sortOrder}
+                onChange={(next) => void changeFilter({ sortOrder: next, wishLevel })}
+              />
             </View>
           </View>
 

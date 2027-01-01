@@ -111,6 +111,7 @@ function loadFolderDetailRoute({
   items,
   counts,
   hooks,
+  fetchFails = false,
 }) {
   const calls = { destination: undefined, itemFolderIds: [], foldersEnabled: [], toasts: [] };
   const route = load("../src/app/folder-detail.tsx", {
@@ -125,7 +126,27 @@ function loadFolderDetailRoute({
     "react-native": { View: "View" },
     "@tanstack/react-query": {
       useMutation: () => ({ mutate: () => {}, isPending: false }),
-      useQueryClient: () => ({}),
+      useQueryClient: () => ({
+        fetchInfiniteQuery: async (options) => {
+          calls.fetchedFilters = [...(calls.fetchedFilters ?? []), options.filter];
+          if (fetchFails) throw new Error("network_offline");
+        },
+      }),
+    },
+    // 실제 훅 동작은 filter-after-load.test.cjs에서 본다. 여기서는 불러온 뒤 바꾸는지만 본다.
+    "@/hooks/useFilterAfterLoad": {
+      useFilterAfterLoad: (initial, load) => [
+        calls.filter ?? initial,
+        async (next) => {
+          try {
+            await load(next);
+            calls.filter = next;
+          } catch {
+            calls.toasts.push("SYS_001");
+          }
+        },
+        () => {},
+      ],
     },
     "@/api/folders": { folderKeys: { all: ["folders"] }, removeProductsFromFolder: () => {} },
     "@/api/products": { fetchExistingProductIds: () => {}, productKeys: { all: ["products"] } },
@@ -165,6 +186,9 @@ function loadFolderDetailRoute({
     },
     "@/screens/folder/mutations/useRenameFolder": { useRenameFolder: () => ({}) },
     "@/screens/folder/queries/useFolderItems": {
+      folderItemsOptions: (folderId, sort, wishLevel, query) => ({
+        filter: [folderId, sort, wishLevel, query],
+      }),
       useFolderItems: (folderId, sort, wishLevel) => {
         calls.itemFolderIds.push(folderId);
         calls.itemFilters = [...(calls.itemFilters ?? []), [sort, wishLevel]];
@@ -213,48 +237,24 @@ test("폴더 상세 경로는 누른 아이템 ID로 기존 상세 화면을 연
   assert.equal(calls.destination.params.from, "folder");
 });
 
-test("정렬·필터를 바꾼 조회가 실패하면 마지막으로 불러온 조건으로 되돌려 기존 목록을 다시 보여 준다", () => {
-  // 화면 하나를 다시 그릴 수 있는 최소 상태. 같은 순서의 훅이 같은 칸을 쓴다.
-  const cells = [];
-  let cursor = 0;
-  const hooks = {
-    beforeRender: () => {
-      cursor = 0;
-    },
-    useState: (initial) => {
-      const index = cursor++;
-      if (!(index in cells)) cells[index] = initial;
-      return [
-        cells[index],
-        (next) => {
-          cells[index] = typeof next === "function" ? next(cells[index]) : next;
-        },
-      ];
-    },
-    useRef: (initial) => {
-      const index = cursor++;
-      if (!(index in cells)) cells[index] = { current: initial };
-      return cells[index];
-    },
-  };
-  const loaded = { pages: [[{ id: "1", name: "저장한 상품", price: 10000 }]] };
-  const h = loadFolderDetailRoute({
-    params: { id: "12", name: "내 폴더" },
-    hooks,
-    // 최신 순은 불러와 있고, 오래된 순은 오프라인이라 불러오지 못한다.
-    items: (sort) =>
-      sort === "latest"
-        ? { isSuccess: true, isPlaceholderData: false, data: loaded, errorUpdatedAt: 0 }
-        : { isSuccess: false, isError: true, data: undefined, errorUpdatedAt: 1 },
-    counts: { data: { total: 1, levels: { high: 0, medium: 0, low: 0 } } },
-  });
-  h.screen.props.onToggleSort();
-  h.render();
-  const { screen } = h.render();
-  assert.deepEqual(h.calls.itemFilters.at(-1), ["latest", null], "BUG-233 정렬을 되돌린다");
-  assert.equal(screen.props.isOldestFirst, false);
-  assert.equal(screen.props.items.length, 1, "연결이 돌아오지 않아도 기존 목록이 보인다");
-  assert.ok(h.calls.toasts.includes("연결 상태를 확인한 후 다시 시도해 주세요."));
+test("폴더 상세 정렬·필터는 새 조건을 불러온 뒤에 바꾸고, 오프라인이면 그대로 두고 MSG-SYS-001만 띄운다(BUG-233)", async () => {
+  const params = { id: "12", name: "내 폴더" };
+  const counts = { data: { total: 1, levels: { high: 0, medium: 0, low: 0 } } };
+  const offline = loadFolderDetailRoute({ params, counts, fetchFails: true });
+  await offline.screen.props.onToggleSort();
+  assert.deepEqual(offline.calls.fetchedFilters, [["12", "oldest", null, ""]]);
+  assert.equal(offline.render().screen.props.isOldestFirst, false, "정렬이 바뀌지 않는다");
+  assert.deepEqual(
+    offline.calls.itemFilters.at(-1),
+    ["latest", null],
+    "기존 목록 조회를 그대로 쓴다",
+  );
+  assert.deepEqual(offline.calls.toasts, ["SYS_001"]);
+
+  const online = loadFolderDetailRoute({ params, counts });
+  await online.screen.props.onSelectWishLevel("high");
+  online.render();
+  assert.deepEqual(online.calls.itemFilters.at(-1), ["latest", "high"]);
 });
 
 test("폴더 상세 조회 실패는 기존 데이터를 유지하고 연결 확인 토스트만 표시한다", () => {
@@ -899,6 +899,9 @@ test("폴더 상세 삭제는 일부만 실패해도 선택 모드를 끝내고 
     "@/components/Loading": { Spinner: "Spinner" },
     "@/components/modal": { ActionModal: "ActionModal" },
     "@/hooks/useFolders": { useFolders: () => ({}) },
+    "@/hooks/useFilterAfterLoad": {
+      useFilterAfterLoad: (initial) => [initial, async () => {}, () => {}],
+    },
     "@/hooks/useToast": { useToast: () => (message) => toasts.push(message) },
     "@/constants/messages": {
       TOAST_MESSAGES: {
@@ -916,6 +919,7 @@ test("폴더 상세 삭제는 일부만 실패해도 선택 모드를 끝내고 
     "@/screens/folder/mutations/useDeleteFolder": { useDeleteFolder: () => ({}) },
     "@/screens/folder/mutations/useRenameFolder": { useRenameFolder: () => ({}) },
     "@/screens/folder/queries/useFolderItems": {
+      folderItemsOptions: () => ({}),
       useFolderItems: () => ({ data: undefined, isError: false }),
     },
     "@/screens/folder/queries/useFolderCounts": { useFolderCounts: () => ({ data: undefined }) },

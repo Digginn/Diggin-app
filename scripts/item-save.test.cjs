@@ -485,29 +485,57 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
     { id: "2", name: "둘째 아이템", price: 0 },
   ];
   let cancelFromBack;
-  const { AllScreen } = load("../src/screens/all/AllScreen.tsx", {
-    "react": {
-      useCallback: (callback) => callback,
-      useEffect: (effect) => void effect(),
-      useLayoutEffect: () => {},
-      // 삭제 중 표시(false로 시작)는 테스트가 직접 본다. 나머지는 다시 그려도 같은 ref를 돌려준다.
-      useRef: (initial) => {
-        if (initial === false) return deletingRef;
-        const index = refCursor++;
-        if (!(index in refs)) refs[index] = { current: initial };
-        return refs[index];
-      },
-      useState: (initial) => {
-        const index = cursor++;
-        if (!(index in state)) state[index] = initial;
-        return [
-          state[index],
-          (next) => {
-            state[index] = typeof next === "function" ? next(state[index]) : next;
-          },
-        ];
-      },
+  const reactMock = {
+    useCallback: (callback) => callback,
+    useEffect: (effect) => void effect(),
+    useLayoutEffect: () => {},
+    // 삭제 중 표시(false로 시작)는 테스트가 직접 본다. 나머지는 다시 그려도 같은 ref를 돌려준다.
+    useRef: (initial) => {
+      if (initial === false) return deletingRef;
+      const index = refCursor++;
+      if (!(index in refs)) refs[index] = { current: initial };
+      return refs[index];
     },
+    useState: (initial) => {
+      const index = cursor++;
+      if (!(index in state)) state[index] = initial;
+      return [
+        state[index],
+        (next) => {
+          state[index] = typeof next === "function" ? next(state[index]) : next;
+        },
+      ];
+    },
+  };
+  const toastMock = {
+    useToast:
+      () =>
+      (...args) =>
+        toasts.push(args),
+  };
+  const messagesMock = {
+    STATE_MESSAGES: {},
+    TOAST_MESSAGES: {
+      SELECT_ITEMS_UNAVAILABLE: "아이템을 찾을 수 없습니다.",
+      SYS_001: "연결 상태를 확인한 후 다시 시도해 주세요.",
+    },
+    selectFolderSavedMessage: (count) => `폴더 ${count}개에 추가했습니다.`,
+  };
+  const { AllScreen } = load("../src/screens/all/AllScreen.tsx", {
+    "react": reactMock,
+    "@tanstack/react-query": {
+      useQueryClient: () => ({
+        // 오프라인으로 처음 불러오지 못하는 정렬·필터 조합이면 실패한다.
+        fetchInfiniteQuery: async ({ filter }) => {
+          if (listErrors[filter]) throw new Error("network_offline");
+        },
+      }),
+    },
+    "@/hooks/useFilterAfterLoad": load("../src/hooks/useFilterAfterLoad.ts", {
+      "react": reactMock,
+      "@/constants/messages": messagesMock,
+      "@/hooks/useToast": toastMock,
+    }),
     "react-native": { Platform: { OS: "ios" }, Pressable: "Pressable", Text: "Text", View: "View" },
     "expo-router": {
       useLocalSearchParams: () => params,
@@ -525,14 +553,7 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
     "@/contexts/AuthContext": { useAuth: () => ({ session: { user: { id: "u" } } }) },
     "@/components/WishItemGrid": { WishItemGrid: "WishItemGrid" },
     "@/components/WishLevel": { WishLevel: "WishLevel" },
-    "@/constants/messages": {
-      STATE_MESSAGES: {},
-      TOAST_MESSAGES: {
-        SELECT_ITEMS_UNAVAILABLE: "아이템을 찾을 수 없습니다.",
-        SYS_001: "연결 상태를 확인한 후 다시 시도해 주세요.",
-      },
-      selectFolderSavedMessage: (count) => `폴더 ${count}개에 추가했습니다.`,
-    },
+    "@/constants/messages": messagesMock,
     "@/hooks/useFirstVisitGuide": { useFirstVisitGuide: () => ({ isVisible: isGuideVisible }) },
     "@/hooks/useItemSave": { useItemSave: () => ({ start: () => {} }) },
     "@/hooks/useLinkDetectionPause": { useLinkDetectionPause: () => {} },
@@ -543,11 +564,9 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
       }),
     },
     "@/hooks/useProductList": {
+      productListOptions: (sortOrder, wishLevel) => ({ filter: `${sortOrder}:${wishLevel}` }),
       useProductList: (sortOrder, wishLevel) => {
         listArgs.push([sortOrder, wishLevel]);
-        // 오프라인으로 처음 불러오지 못한 정렬·필터 조합이다.
-        if (listErrors[`${sortOrder}:${wishLevel}`])
-          return { isPending: false, isError: true, isSuccess: false, data: undefined };
         return {
           isPending: isListPending,
           isError: isListError,
@@ -557,12 +576,7 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
       },
     },
     "@/lib/analytics": { trackEvent: () => {} },
-    "@/hooks/useToast": {
-      useToast:
-        () =>
-        (...args) =>
-          toasts.push(args),
-    },
+    "@/hooks/useToast": toastMock,
     "@/screens/save/components/ItemLinkSheet": { ItemLinkSheet: "ItemLinkSheet" },
     "./components/AddItemsToFolderSheet": { AddItemsToFolderSheet: "AddItemsToFolderSheet" },
     "./components/SelectionActionBar": { SelectionActionBar: "SelectionActionBar" },
@@ -599,8 +613,12 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
   };
 
   let grid = render();
+  // 새 조건을 불러온 뒤에 바꾼다.
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
   header(grid, "SortLabel").props.onChange("oldest");
-  header(grid, "WishLevel").props.onSelect("high");
+  await settle();
+  header(render(), "WishLevel").props.onSelect("high");
+  await settle();
   render();
   assert.deepEqual(listArgs.at(-1), ["oldest", "high"]);
 
@@ -612,6 +630,7 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
   assert.equal(grid.key, ".$1", "저장마다 목록을 새로 그려 맨 위부터 보인다");
 
   header(grid, "SortLabel").props.onChange("oldest");
+  await settle();
   render();
   assert.deepEqual(listArgs.at(-1), ["oldest", null], "같은 저장 신호로는 다시 되돌리지 않는다");
 
@@ -632,11 +651,17 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
   render();
   assert.ok(fab(), "개수와 목록 조회가 모두 완료되면 FAB를 복원한다");
   listErrors["oldest:low"] = true;
+  toasts.length = 0;
   header(render(), "WishLevel").props.onSelect("low");
+  await settle();
   render();
-  render();
-  assert.deepEqual(listArgs.at(-1), ["oldest", null], "불러오지 못한 필터는 되돌린다(ALL-001)");
+  assert.deepEqual(
+    listArgs.at(-1),
+    ["oldest", null],
+    "불러오지 못한 필터로 바꾸지 않는다(ALL-001)",
+  );
   assert.ok(render(), "필터를 바꾼 조회가 실패해도 기존 목록이 보인다");
+  assert.deepEqual(toasts, [["연결 상태를 확인한 후 다시 시도해 주세요.", "error"]]);
 
   isListError = true;
   toasts.length = 0;
@@ -1058,7 +1083,12 @@ test("비회원 ALL은 개인 목록을 조회하지 않고 빈 상태를 보이
         return { isPending: true, isError: false };
       },
     },
+    "@tanstack/react-query": { useQueryClient: () => ({}) },
+    "@/hooks/useFilterAfterLoad": {
+      useFilterAfterLoad: (initial) => [initial, async () => {}, () => {}],
+    },
     "@/hooks/useProductList": {
+      productListOptions: () => ({}),
       useProductList: (_sort, _level, _query, isEnabled) => {
         enabled.push(isEnabled);
         return { isPending: true, isError: false };

@@ -38,13 +38,15 @@ function placeholderOf(file, args) {
         return {
           useQuery: (value) => (options = value),
           useInfiniteQuery: (value) => (options = value),
+          infiniteQueryOptions: (value) => value,
           useQueryClient: () => ({ getQueryCache: () => ({ get: (hash) => cache.get(hash) }) }),
         };
       if (name === "@/api/products") return API;
       return require(name);
     },
   });
-  Object.values(module.exports)[0](...args);
+  // 조회 옵션 함수가 함께 export돼 훅(use*)을 골라 부른다.
+  Object.entries(module.exports).find(([name]) => name.startsWith("use"))[1](...args);
   return options.placeholderData;
 }
 
@@ -80,13 +82,13 @@ test("검색어가 없는 ALL 목록은 이전 결과를 두지 않는다", () =
   );
 });
 
-test("ALL 정렬·필터만 바꾸면 이전 목록을 두되, 로그아웃으로 캐시에서 지운 이전 계정 목록은 두지 않는다", () => {
-  const placeholder = placeholderOf("../src/hooks/useProductList.ts", ["oldest", null, ""]);
-  const loaded = cached(["products", "list", "latest", null, ""]);
-  assert.equal(placeholder(previous, loaded), previous);
+test("로그아웃으로 캐시에서 지운 이전 계정의 검색 결과는 다음 검색에 남기지 않는다", () => {
+  const placeholder = placeholderOf("../src/hooks/useProductList.ts", ["latest", null, "가방"]);
+  const searched = cached(["products", "list", "latest", null, "가"]);
+  assert.equal(placeholder(previous, searched), previous);
   cache.clear();
   assert.equal(
-    placeholder(previous, loaded),
+    placeholder(previous, searched),
     undefined,
     "다른 계정으로 로그인해도 이전 계정 상품이 보이지 않는다",
   );

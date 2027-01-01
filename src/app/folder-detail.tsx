@@ -11,6 +11,7 @@ import { Spinner } from "@/components/Loading";
 import { MemberOnly } from "@/components/MemberOnly";
 import { ActionModal } from "@/components/modal";
 import { TOAST_MESSAGES } from "@/constants/messages";
+import { useFilterAfterLoad } from "@/hooks/useFilterAfterLoad";
 import { useFolders } from "@/hooks/useFolders";
 import { useToast } from "@/hooks/useToast";
 import { SelectionActionBar } from "@/screens/all/components/SelectionActionBar";
@@ -28,31 +29,36 @@ import { FolderDetailScreen } from "@/screens/folder/FolderDetailScreen";
 import { useDeleteFolder } from "@/screens/folder/mutations/useDeleteFolder";
 import { useRenameFolder } from "@/screens/folder/mutations/useRenameFolder";
 import { useFolderCounts } from "@/screens/folder/queries/useFolderCounts";
-import { useFolderItems } from "@/screens/folder/queries/useFolderItems";
+import { folderItemsOptions, useFolderItems } from "@/screens/folder/queries/useFolderItems";
 import type { WishLevelKey } from "@/types/wish-item";
 
 function FolderDetailContent({ folderId }: { folderId: string }) {
   const params = useLocalSearchParams<{ name?: string; owned?: string }>();
   const router = useRouter();
   const [name, setName] = useState(params.name ?? "");
-  const [isOldestFirst, setIsOldestFirst] = useState(false);
   const [query, setQuery] = useState("");
-  const [wishLevel, setWishLevel] = useState<WishLevelKey | null>(null);
+  const queryClient = useQueryClient();
+  const loadFilter = useCallback(
+    (next: { isOldestFirst: boolean; wishLevel: WishLevelKey | null }) =>
+      queryClient.fetchInfiniteQuery(
+        folderItemsOptions(
+          folderId,
+          next.isOldestFirst ? "oldest" : "latest",
+          next.wishLevel,
+          query,
+        ),
+      ),
+    [queryClient, folderId, query],
+  );
+  // FLD-004 오프라인이면 정렬·필터를 바꾸지 않고 기존 목록을 둔다(BUG-233).
+  const [{ isOldestFirst, wishLevel }, changeFilter] = useFilterAfterLoad(
+    { isOldestFirst: false, wishLevel: null as WishLevelKey | null },
+    loadFilter,
+  );
   const [isRenaming, setIsRenaming] = useState(false);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const showToast = useToast();
   const items = useFolderItems(folderId, isOldestFirst ? "oldest" : "latest", wishLevel, query);
-  // FLD-004 정렬·필터를 바꾼 조회가 실패하면 마지막으로 불러온 조건으로 되돌려 기존 목록을 다시 보여 준다(BUG-233).
-  const loadedFilter = useRef({ isOldestFirst, wishLevel });
-  useEffect(() => {
-    if (items.isSuccess && !items.isPlaceholderData)
-      loadedFilter.current = { isOldestFirst, wishLevel };
-  }, [items.isSuccess, items.isPlaceholderData, isOldestFirst, wishLevel]);
-  useEffect(() => {
-    if (!items.isError || items.data) return;
-    setIsOldestFirst(loadedFilter.current.isOldestFirst);
-    setWishLevel(loadedFilter.current.wishLevel);
-  }, [items.isError, items.data]);
   // 아이템 변경 뒤 다시 불러올 때는 표시하지 않고 직접 당긴 새로고침에만 표시한다.
   const [isRefreshing, setIsRefreshing] = useState(false);
   const counts = useFolderCounts(folderId);
@@ -61,7 +67,6 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
   const goBack = () => (router.canGoBack() ? router.back() : router.replace("/(tabs)/folder"));
 
   // FLD-012 선택 모드. ALL 선택 모드와 같은 취소·뒤로가기 규칙을 쓴다.
-  const queryClient = useQueryClient();
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string> | null>(null);
   const [confirming, setConfirming] = useState<"cancel" | "remove" | null>(null);
   const isRemovingRef = useRef(false);
@@ -153,10 +158,12 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
         }
         levels={counts.data?.levels}
         isOldestFirst={isOldestFirst}
-        onToggleSort={() => setIsOldestFirst((prev) => !prev)}
+        onToggleSort={() => void changeFilter({ isOldestFirst: !isOldestFirst, wishLevel })}
         onSubmitSearch={setQuery}
         wishLevel={wishLevel}
-        onSelectWishLevel={(level) => setWishLevel((prev) => (prev === level ? null : level))}
+        onSelectWishLevel={(level) =>
+          void changeFilter({ isOldestFirst, wishLevel: wishLevel === level ? null : level })
+        }
         onEndReached={() => {
           if (items.hasNextPage && !items.isFetchingNextPage) void items.fetchNextPage();
         }}
