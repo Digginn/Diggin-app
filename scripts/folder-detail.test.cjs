@@ -200,6 +200,7 @@ function loadFolderDetailRoute({
       useFolderCounts: () => counts ?? { data: undefined },
     },
     "expo-router": {
+      useNavigation: () => ({ isFocused: () => true }),
       useLocalSearchParams: () => params,
       useRouter: () => ({
         push: (value) => {
@@ -923,7 +924,11 @@ test("폴더 상세 삭제는 일부만 실패해도 선택 모드를 끝내고 
       useFolderItems: () => ({ data: undefined, isError: false }),
     },
     "@/screens/folder/queries/useFolderCounts": { useFolderCounts: () => ({ data: undefined }) },
-    "expo-router": { useLocalSearchParams: () => ({ id: "3" }), useRouter: () => ({}) },
+    "expo-router": {
+      useLocalSearchParams: () => ({ id: "3" }),
+      useNavigation: () => ({ isFocused: () => true }),
+      useRouter: () => ({}),
+    },
     "@/screens/folder/FolderDetailScreen": { FolderDetailScreen: "FolderDetailScreen" },
     "@/components/MemberOnly": { MemberOnly: "MemberOnly" },
   });

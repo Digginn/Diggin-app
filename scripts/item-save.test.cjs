@@ -463,6 +463,9 @@ test("폴더 선택하기는 폴더 목록이 없으면 다시 불러오고, 그
   assert.deepEqual(tree.find((node) => node.type === "FolderManageSheet").props.folders, folders);
 });
 
+// 테스트마다 화면이 보이는지 바꾼다.
+let isScreenFocused = true;
+
 test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", async (t) => {
   const state = [];
   let cursor = 0;
@@ -539,7 +542,7 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
     "react-native": { Platform: { OS: "ios" }, Pressable: "Pressable", Text: "Text", View: "View" },
     "expo-router": {
       useLocalSearchParams: () => params,
-      useNavigation: () => ({ setOptions: () => {} }),
+      useNavigation: () => ({ setOptions: () => {}, isFocused: () => isScreenFocused }),
       useRouter: () => ({ push: () => {} }),
     },
     "@/assets/images/appbar": { IconNotification: "IconNotification", IconSearch: "IconSearch" },
@@ -664,7 +667,15 @@ test("ALL 목록의 저장 복귀와 선택 모드 동작을 확인한다", asyn
   assert.deepEqual(toasts, [["연결 상태를 확인한 후 다시 시도해 주세요.", "error"]]);
 
   isListError = true;
+  isScreenFocused = false;
   toasts.length = 0;
+  render();
+  assert.deepEqual(
+    toasts,
+    [],
+    "상품 상세 아래에 깔린 ALL은 안내를 띄우지 않아 상세의 안내와 겹치지 않는다",
+  );
+  isScreenFocused = true;
   assert.ok(render(), "목록이 보이는 중에 다시 불러오지 못하면 목록을 둔다(BUG-227)");
   assert.equal(
     nodes(tree).some((node) => node.type === "ErrorState"),
@@ -1055,7 +1066,7 @@ test("비회원 ALL은 개인 목록을 조회하지 않고 빈 상태를 보이
     "react-native": { Platform: { OS: "ios" }, Pressable: "Pressable", Text: "Text", View: "View" },
     "expo-router": {
       useLocalSearchParams: () => ({}),
-      useNavigation: () => ({ setOptions: () => {} }),
+      useNavigation: () => ({ setOptions: () => {}, isFocused: () => isScreenFocused }),
       useRouter: () => ({ push: (route) => routes.push(route) }),
     },
     "@/assets/images/appbar": { IconNotification: "IconNotification", IconSearch: "IconSearch" },

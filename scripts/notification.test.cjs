@@ -134,7 +134,7 @@ test("상단 알림 버튼은 알림 화면으로 이동한다", () => {
   assert.deepEqual(events, ["/notifications", "/notifications", "/notifications"]);
 });
 
-function loadFolderRoute({ session, folders, toasts = [] }) {
+function loadFolderRoute({ session, folders, toasts = [], isFocused = true }) {
   return load(
     "../src/app/(tabs)/folder.tsx",
     {
@@ -143,7 +143,11 @@ function loadFolderRoute({ session, folders, toasts = [] }) {
         useCallback: (callback) => callback,
         useEffect: (effect) => void effect(),
       },
-      "expo-router": { useRouter: () => ({ push: () => {} }), useFocusEffect: () => {} },
+      "expo-router": {
+        useRouter: () => ({ push: () => {} }),
+        useFocusEffect: () => {},
+        useNavigation: () => ({ isFocused: () => isFocused }),
+      },
       "@/contexts/AuthContext": { useAuth: () => ({ session }) },
       "@/components/modal": { LoginRequiredModal: "LoginRequiredModal" },
       "@/constants/messages": { TOAST_MESSAGES: { SYS_001: "SYS_001" } },
@@ -181,6 +185,14 @@ test("FOLDER 탭은 처음 불러오기 실패만 오류 화면으로 보이고,
   assert.equal(loaded.props.isError, false);
   assert.deepEqual(loaded.props.folders, [folder]);
   assert.deepEqual(toasts, ["SYS_001"]);
+  const hiddenToasts = [];
+  loadFolderRoute({
+    session,
+    toasts: hiddenToasts,
+    isFocused: false,
+    folders: { data: [folder], isError: true },
+  })();
+  assert.deepEqual(hiddenToasts, [], "뒤에 깔린 탭은 안내를 띄우지 않는다");
   const first = findAll(
     loadFolderRoute({ session, folders: { data: undefined, isError: true } })(),
     "FolderScreen",

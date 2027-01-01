@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRouter, useLocalSearchParams } from "expo-router";
+import { useNavigation, useRouter, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 
@@ -141,9 +141,20 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
     }
   }
 
+  // 상품 상세 아래에 깔려 있을 때는 띄우지 않아 상세의 안내와 겹치지 않는다.
+  // 실패한 순간 보이는 화면인지로 본다. 돌아올 때 지난 실패를 다시 알리지 않는다.
+  const navigation = useNavigation();
   useEffect(() => {
-    if (items.isError || counts.isError) showToast(TOAST_MESSAGES.SYS_001, "error");
-  }, [items.isError, items.errorUpdatedAt, counts.isError, counts.errorUpdatedAt, showToast]);
+    if ((items.isError || counts.isError) && navigation.isFocused())
+      showToast(TOAST_MESSAGES.SYS_001, "error");
+  }, [
+    items.isError,
+    items.errorUpdatedAt,
+    counts.isError,
+    counts.errorUpdatedAt,
+    navigation,
+    showToast,
+  ]);
 
   return (
     <>

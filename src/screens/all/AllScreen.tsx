@@ -79,9 +79,11 @@ export function AllScreen() {
   const isLoadFailed = list.isError || counts.isError;
   const isError = !hasList && isLoadFailed;
   const isRefetchFailed = hasList && isLoadFailed;
+  // 상세 등 위 화면에서 바꾼 뒤 뒤에 깔린 ALL까지 다시 불러오다 실패해도 안내는 보이는 화면에서 한 번만 띄운다.
+  // 실패한 순간 보이는 화면인지로 본다. 돌아올 때 지난 실패를 다시 알리지 않는다.
   useEffect(() => {
-    if (isRefetchFailed) showToast(TOAST_MESSAGES.SYS_001, "error");
-  }, [isRefetchFailed, list.errorUpdatedAt, counts.errorUpdatedAt, showToast]);
+    if (isRefetchFailed && navigation.isFocused()) showToast(TOAST_MESSAGES.SYS_001, "error");
+  }, [isRefetchFailed, list.errorUpdatedAt, counts.errorUpdatedAt, navigation, showToast]);
   const isLoading = !isGuest && (counts.isPending || list.isPending);
 
   const [isSelectMode, setSelectMode] = useState(false);
