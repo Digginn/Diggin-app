@@ -1014,6 +1014,74 @@ test("오프라인에서 만료 토큰을 갱신하지 못해도 저장된 세�
   assert.equal(render().session, null);
 });
 
+test("세션을 복원하는 사이 로그아웃하고 다른 계정으로 로그인하면 늦게 끝난 복원이 새 세션을 덮지 않는다", async () => {
+  const stored = { access_token: "a", refresh_token: "r", user: { id: "u1" } };
+  let finishRead;
+  const storedRead = new Promise((resolve) => (finishRead = resolve));
+  const offline = { name: "AuthRetryableFetchError" };
+  let emit;
+  const state = [];
+  const refs = [];
+  let cursor = 0;
+  let refCursor = 0;
+  const { AuthProvider } = load("contexts/AuthContext.tsx", {
+    "@supabase/supabase-js": { isAuthRetryableFetchError: (error) => error === offline },
+    "@react-native-google-signin/google-signin": {
+      GoogleSignin: { configure() {}, signOut: async () => {} },
+    },
+    "react": {
+      ...React,
+      createContext: () => ({ Provider: "Provider" }),
+      useCallback: (callback) => callback,
+      useEffect: (effect) => effect(),
+      useRef: (initial) => {
+        const index = refCursor++;
+        if (!(index in refs)) refs[index] = { current: initial };
+        return refs[index];
+      },
+      useState: (initial) => {
+        const index = cursor++;
+        if (!(index in state)) state[index] = initial;
+        return [state[index], (next) => (state[index] = next)];
+      },
+    },
+    // 실제 SDK도 이 상황에서 세션을 저장소에 둔 채 null과 재시도 가능 오류를 돌려준다.
+    "@/lib/supabase": {
+      readStoredSession: () => storedRead,
+      supabase: {
+        auth: {
+          getSession: async () => ({ data: { session: null }, error: offline }),
+          onAuthStateChange: (listener) => {
+            emit = listener;
+            return { data: { subscription: { unsubscribe() {} } } };
+          },
+        },
+      },
+    },
+    "@/lib/queryClient": { queryClient: { clear() {} } },
+    "@/lib/sessionCheck": { checkSession() {} },
+    "@/lib/analytics": { syncAnalyticsConsent: async () => {} },
+    "@/api/accountAccess": { fetchAccountAccess: () => new Promise(() => {}) },
+    "react-native": { AppState: { addEventListener: () => ({ remove() {} }) } },
+    "@/lib/pushNotifications": { unregisterDevicePush: async () => {}, finishDeviceSignOut() {} },
+  });
+  const render = () => {
+    cursor = 0;
+    refCursor = 0;
+    return AuthProvider({ children: null }).props.value;
+  };
+  render();
+  emit("INITIAL_SESSION", null);
+  await new Promise((resolve) => setImmediate(resolve));
+  const other = { access_token: "b", refresh_token: "rb", user: { id: "u2" } };
+  emit("SIGNED_OUT", null);
+  emit("SIGNED_IN", other);
+  finishRead(stored);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(render().session, other, "A 계정 복원이 B 계정 세션을 덮으면 안 된다");
+  assert.equal(render().isRestoring, false);
+});
+
 test("직접 로그아웃은 만료로 보지 않고, 그 외 SIGNED_OUT만 인증 만료로 안내한다", async () => {
   const state = [];
   let cursor = 0;
@@ -1129,11 +1197,14 @@ test("직접 로그아웃은 만료로 보지 않고, 그 외 SIGNED_OUT만 인�
     [null, "u2", null],
     "로그인하면 회원의 분석 동의를 확인하고 로그아웃·만료하면 끈다",
   );
+  // 늦게 끝난 세션 복원은 만료 뒤 세션을 되살리지 않아, 로그인해 현재 세션을 만든다.
+  emit("SIGNED_IN", { id: "s3", user: { id: "u1" } });
   const checksBeforeActive = sessionChecks;
+  const consentChecks = analyticsUsers.length;
   onAppState("active");
-  assert.equal(
-    analyticsUsers.at(-1),
-    "u1",
+  assert.deepEqual(
+    analyticsUsers.slice(consentChecks),
+    ["u1"],
     "앱으로 돌아오면 현재 세션의 회원 동의를 다시 확인한다",
   );
   assert.equal(sessionChecks - checksBeforeActive, 1, "앱으로 돌아오면 세션도 다시 확인한다");
