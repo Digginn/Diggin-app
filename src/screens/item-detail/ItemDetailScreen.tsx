@@ -88,6 +88,13 @@ export function ItemDetailScreen() {
   const guide = useFirstVisitGuide("item-detail");
   // PDT-008 ? 툴팁을 닫기 전까지 바구니 옆에 ?를 두고, 닫으면 계정 기준으로 다시 보이지 않는다.
   const ownedHelp = useFirstVisitGuide("owned-tooltip");
+  // BUG-273 ? 표시 여부를 받기 전에 그리면 칩이 32에서 64로 늘어난다. 정해진 뒤에 보이고,
+  // 메모 화면 등에서 돌아와 다시 확인하는 동안에는 마지막 값을 써 칩이 깜빡이지 않는다.
+  const checkedOwnedHelp = ownedHelp.isVisible || !ownedHelp.isPending ? ownedHelp.isVisible : null;
+  const [lastOwnedHelp, setLastOwnedHelp] = useState<boolean | null>(null);
+  if (checkedOwnedHelp !== null && checkedOwnedHelp !== lastOwnedHelp)
+    setLastOwnedHelp(checkedOwnedHelp);
+  const hasOwnedHelp = checkedOwnedHelp ?? lastOwnedHelp;
   const [isOwnedTooltipOpen, setOwnedTooltipOpen] = useState(false);
   const showToast = useToast();
   const wishGuideRef = useRef<View>(null);
@@ -338,7 +345,9 @@ export function ItemDetailScreen() {
             </View>
             <OwnedToggle
               isOwned={isOwned}
-              hasHelp={ownedHelp.isVisible}
+              // 소장 칩은 ?가 없어 바로 그린다.
+              isHidden={hasOwnedHelp === null && !isOwned}
+              hasHelp={hasOwnedHelp ?? false}
               isTooltipOpen={isOwnedTooltipOpen}
               isDisabled={setOwned.isPending || saveFolders.isPending || isOpeningFolder}
               chipRef={ownedGuideRef}

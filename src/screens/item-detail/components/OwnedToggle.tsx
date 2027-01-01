@@ -18,6 +18,8 @@ type OwnedToggleProps = {
   hasHelp: boolean;
   isTooltipOpen: boolean;
   isDisabled?: boolean;
+  /** ? 표시 여부를 확인하기 전에는 자리만 두고 그리지 않는다(BUG-273). */
+  isHidden?: boolean;
   /** TUT-03 나의 소장템 안내가 칩 위치(Spotlight)와 ? 위치(포인터 점)를 잰다(PDT-012). */
   chipRef?: RefObject<View | null>;
   helpRef?: RefObject<View | null>;
@@ -47,6 +49,7 @@ export function OwnedToggle({
   hasHelp,
   isTooltipOpen,
   isDisabled = false,
+  isHidden = false,
   chipRef,
   helpRef,
   onToggle,
@@ -67,7 +70,8 @@ export function OwnedToggle({
   return (
     // Figma 위시레벨 칩과 소장 칩 사이 12(BUG-213). 바구니만 있으면 48 터치 영역 안쪽 8에 4를 더한다.
     <View
-      className={`h-12 flex-row items-center ${isHelpVisible ? "ml-3" : basketOnly ? "ml-1" : ""}`}
+      className={`h-12 flex-row items-center ${isHelpVisible ? "ml-3" : basketOnly ? "ml-1" : ""} ${isHidden ? "opacity-0" : ""}`}
+      pointerEvents={isHidden ? "none" : "auto"}
     >
       {/* 바구니와 ?가 바탕 하나를 같이 써야 둘 사이에 이음선이 생기지 않는다(BUG-207). */}
       <Animated.View

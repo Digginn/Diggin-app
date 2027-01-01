@@ -43,7 +43,7 @@ function setup(params = { id: "1" }, bottomInset = 0) {
   const ownedRequests = [];
   const productPatches = [];
   const toasts = [];
-  const ownedHelp = { isVisible: false, dismissed: 0 };
+  const ownedHelp = { isVisible: false, isPending: false, dismissed: 0 };
   const folderRefetches = [];
   const foldersQuery = {
     data: [],
@@ -111,7 +111,11 @@ function setup(params = { id: "1" }, bottomInset = 0) {
     "@/hooks/useFirstVisitGuide": {
       useFirstVisitGuide: (kind) =>
         kind === "owned-tooltip"
-          ? { isVisible: ownedHelp.isVisible, dismiss: () => ownedHelp.dismissed++ }
+          ? {
+              isVisible: ownedHelp.isVisible,
+              isPending: ownedHelp.isPending,
+              dismiss: () => ownedHelp.dismissed++,
+            }
           : { isVisible: false },
     },
     "@/hooks/useToast": { useToast: () => (message) => toasts.push(message) },
@@ -410,6 +414,18 @@ test("소장 후 상품을 다시 불러오지 못해도 바구니는 바뀐 소
   assert.equal(cached.values.wishLevel, null);
   assert.deepEqual(requests, [["7", true]]);
   unsubscribe();
+});
+
+test("? 표시 여부를 확인하기 전에는 칩을 그리지 않아 진입할 때 32에서 64로 늘어나지 않는다(BUG-273)", () => {
+  const { ItemDetailScreen, ownedHelp } = setup({ id: "7" });
+  const toggle = () => nodes(ItemDetailScreen()).find((node) => node.type === "OwnedToggle").props;
+  ownedHelp.isPending = true;
+  assert.equal(toggle().isHidden, true);
+  assert.equal(toggle().hasHelp, false);
+  ownedHelp.isPending = false;
+  ownedHelp.isVisible = true;
+  assert.equal(toggle().isHidden, false);
+  assert.equal(toggle().hasHelp, true, "처음부터 Help 상태로 그린다");
 });
 
 test("? 옆 바구니를 누르는 순간 Figma처럼 ?를 숨겨, 응답 전에 화면을 떠나도 다시 나오지 않는다", () => {
