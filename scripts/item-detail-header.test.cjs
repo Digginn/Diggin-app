@@ -42,7 +42,7 @@ function setup(params = { id: "1" }, bottomInset = 0, { isStateful = false } = {
   const events = [];
   const refs = [];
   let refCursor = 0;
-  const product = { isSuccess: true, source: "share" };
+  const product = { isSuccess: true, source: "share", isError: false, hasData: true };
   const ownedRequests = [];
   const productPatches = [];
   const toasts = [];
@@ -149,11 +149,15 @@ function setup(params = { id: "1" }, bottomInset = 0, { isStateful = false } = {
     "./queries/useProduct": {
       useProduct: () => ({
         isSuccess: product.isSuccess,
-        data: {
-          values: { thumbnailUrl: state.thumbnailUrl, brand: "" },
-          source: product.source,
-          isOwned: product.isOwned ?? false,
-        },
+        isError: product.isError,
+        error: product.error,
+        data: product.hasData
+          ? {
+              values: { thumbnailUrl: state.thumbnailUrl, brand: "" },
+              source: product.source,
+              isOwned: product.isOwned ?? false,
+            }
+          : undefined,
       }),
     },
     "./queries/useProductFolderIds": {
@@ -438,6 +442,19 @@ test("소장 후 상품을 다시 불러오지 못해도 바구니는 바뀐 소
   assert.equal(cached.values.wishLevel, null);
   assert.deepEqual(requests, [["7", true]]);
   unsubscribe();
+});
+
+test("이미 보이는 상세는 오프라인으로 다시 불러오지 못할 때만 그대로 두고, 그 밖의 오류와 처음 불러오기 실패는 오류 화면으로 바꾼다", () => {
+  const { ItemDetailScreen, product } = setup({ id: "7" });
+  const hasErrorState = () => nodes(ItemDetailScreen()).some((node) => node.type === "ErrorState");
+  product.isError = true;
+  product.error = new Error("network_offline");
+  assert.equal(hasErrorState(), false, "폴더 관리 시트와 선택 상태가 사라지면 안 된다(BUG-237)");
+  product.error = { code: "PGRST116", message: "상품 없음" };
+  assert.equal(hasErrorState(), true, "삭제·권한 오류는 가리지 않는다");
+  product.error = new Error("network_offline");
+  product.hasData = false;
+  assert.equal(hasErrorState(), true);
 });
 
 test("? 표시 여부를 확인하기 전에는 칩을 그리지 않아 진입할 때 32에서 64로 늘어나지 않는다(BUG-273)", () => {

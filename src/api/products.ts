@@ -162,14 +162,18 @@ export async function deleteProductMemo(id: string) {
 }
 
 export async function fetchProduct(id: string): Promise<ProductDetail> {
-  const { data, error } = await supabase
+  const { data, error, status } = await supabase
     .from("products")
     .select(
       "name, brand, price, url, image_url, image_checked_at, wish_level, restriction_labels, source, product_folders(folders(kind))",
     )
     .eq("id", Number(id))
     .single();
-  if (error) throw error;
+  if (error) {
+    // 상세는 오프라인일 때만 보이던 화면을 유지한다. 삭제·권한 오류는 오류 화면으로 바꾼다.
+    if (status === 0) throw new Error("network_offline", { cause: error });
+    throw error;
+  }
   const row = data as Omit<ProductRow, "id"> & {
     wish_level: WishLevelKey | null;
     restriction_labels: string[];

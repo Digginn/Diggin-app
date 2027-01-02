@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRouter, useLocalSearchParams } from "expo-router";
+import { useNavigation, useRouter, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 
@@ -11,6 +11,7 @@ import { Spinner } from "@/components/Loading";
 import { MemberOnly } from "@/components/MemberOnly";
 import { ActionModal } from "@/components/modal";
 import { TOAST_MESSAGES } from "@/constants/messages";
+import { useFilterAfterLoad } from "@/hooks/useFilterAfterLoad";
 import { useFolders } from "@/hooks/useFolders";
 import { useToast } from "@/hooks/useToast";
 import { SelectionActionBar } from "@/screens/all/components/SelectionActionBar";
@@ -28,7 +29,7 @@ import { FolderDetailScreen } from "@/screens/folder/FolderDetailScreen";
 import { useDeleteFolder } from "@/screens/folder/mutations/useDeleteFolder";
 import { useRenameFolder } from "@/screens/folder/mutations/useRenameFolder";
 import { useFolderCounts } from "@/screens/folder/queries/useFolderCounts";
-import { useFolderItems } from "@/screens/folder/queries/useFolderItems";
+import { folderItemsOptions, useFolderItems } from "@/screens/folder/queries/useFolderItems";
 import type { WishLevelKey } from "@/types/wish-item";
 
 const isOffline = (error: unknown) => (error as Error | null)?.message === "network_offline";
@@ -37,9 +38,25 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
   const params = useLocalSearchParams<{ name?: string; owned?: string }>();
   const router = useRouter();
   const [name, setName] = useState(params.name ?? "");
-  const [isOldestFirst, setIsOldestFirst] = useState(false);
   const [query, setQuery] = useState("");
-  const [wishLevel, setWishLevel] = useState<WishLevelKey | null>(null);
+  const queryClient = useQueryClient();
+  const loadFilter = useCallback(
+    (next: { isOldestFirst: boolean; wishLevel: WishLevelKey | null }) =>
+      queryClient.fetchInfiniteQuery(
+        folderItemsOptions(
+          folderId,
+          next.isOldestFirst ? "oldest" : "latest",
+          next.wishLevel,
+          query,
+        ),
+      ),
+    [queryClient, folderId, query],
+  );
+  // FLD-004 오프라인이면 정렬·필터를 바꾸지 않고 기존 목록을 둔다(BUG-233).
+  const [{ isOldestFirst, wishLevel }, changeFilter] = useFilterAfterLoad(
+    { isOldestFirst: false, wishLevel: null as WishLevelKey | null },
+    loadFilter,
+  );
   const [isRenaming, setIsRenaming] = useState(false);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const showToast = useToast();
@@ -52,7 +69,6 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
   const goBack = () => (router.canGoBack() ? router.back() : router.replace("/(tabs)/folder"));
 
   // FLD-012 선택 모드. ALL 선택 모드와 같은 취소·뒤로가기 규칙을 쓴다.
-  const queryClient = useQueryClient();
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string> | null>(null);
   const [confirming, setConfirming] = useState<"cancel" | "remove" | null>(null);
   const isRemovingRef = useRef(false);
@@ -136,9 +152,20 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
     }
   }
 
+  // 상품 상세 아래에 깔려 있을 때는 띄우지 않아 상세의 안내와 겹치지 않는다.
+  // 실패한 순간 보이는 화면인지로 본다. 돌아올 때 지난 실패를 다시 알리지 않는다.
+  const navigation = useNavigation();
   useEffect(() => {
-    if (items.isError || counts.isError) showToast(TOAST_MESSAGES.SYS_001, "error");
-  }, [items.isError, items.errorUpdatedAt, counts.isError, counts.errorUpdatedAt, showToast]);
+    if ((items.isError || counts.isError) && navigation.isFocused())
+      showToast(TOAST_MESSAGES.SYS_001, "error");
+  }, [
+    items.isError,
+    items.errorUpdatedAt,
+    counts.isError,
+    counts.errorUpdatedAt,
+    navigation,
+    showToast,
+  ]);
 
   return (
     <>
@@ -153,10 +180,12 @@ function FolderDetailContent({ folderId }: { folderId: string }) {
         }
         levels={counts.data?.levels}
         isOldestFirst={isOldestFirst}
-        onToggleSort={() => setIsOldestFirst((prev) => !prev)}
+        onToggleSort={() => void changeFilter({ isOldestFirst: !isOldestFirst, wishLevel })}
         onSubmitSearch={setQuery}
         wishLevel={wishLevel}
-        onSelectWishLevel={(level) => setWishLevel((prev) => (prev === level ? null : level))}
+        onSelectWishLevel={(level) =>
+          void changeFilter({ isOldestFirst, wishLevel: wishLevel === level ? null : level })
+        }
         onEndReached={() => {
           if (items.hasNextPage && !items.isFetchingNextPage) void items.fetchNextPage();
         }}

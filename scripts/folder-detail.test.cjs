@@ -110,6 +110,8 @@ function loadFolderDetailRoute({
   folders = { data: undefined, isError: false },
   items,
   counts,
+  hooks,
+  fetchFails = false,
 }) {
   const calls = { destination: undefined, itemFolderIds: [], foldersEnabled: [], toasts: [] };
   const route = load("../src/app/folder-detail.tsx", {
@@ -119,11 +121,32 @@ function loadFolderDetailRoute({
       useEffect: (effect) => effect(),
       useCallback: (callback) => callback,
       useRef: (initial) => ({ current: initial }),
+      ...hooks,
     },
     "react-native": { View: "View" },
     "@tanstack/react-query": {
       useMutation: () => ({ mutate: () => {}, isPending: false }),
-      useQueryClient: () => ({}),
+      useQueryClient: () => ({
+        fetchInfiniteQuery: async (options) => {
+          calls.fetchedFilters = [...(calls.fetchedFilters ?? []), options.filter];
+          if (fetchFails) throw new Error("network_offline");
+        },
+      }),
+    },
+    // 실제 훅 동작은 filter-after-load.test.cjs에서 본다. 여기서는 불러온 뒤 바꾸는지만 본다.
+    "@/hooks/useFilterAfterLoad": {
+      useFilterAfterLoad: (initial, load) => [
+        calls.filter ?? initial,
+        async (next) => {
+          try {
+            await load(next);
+            calls.filter = next;
+          } catch {
+            calls.toasts.push("SYS_001");
+          }
+        },
+        () => {},
+      ],
     },
     "@/api/folders": { folderKeys: { all: ["folders"] }, removeProductsFromFolder: () => {} },
     "@/api/products": { fetchExistingProductIds: () => {}, productKeys: { all: ["products"] } },
@@ -163,15 +186,21 @@ function loadFolderDetailRoute({
     },
     "@/screens/folder/mutations/useRenameFolder": { useRenameFolder: () => ({}) },
     "@/screens/folder/queries/useFolderItems": {
-      useFolderItems: (folderId) => {
+      folderItemsOptions: (folderId, sort, wishLevel, query) => ({
+        filter: [folderId, sort, wishLevel, query],
+      }),
+      useFolderItems: (folderId, sort, wishLevel) => {
         calls.itemFolderIds.push(folderId);
-        return items ?? { data: undefined, isError: false };
+        calls.itemFilters = [...(calls.itemFilters ?? []), [sort, wishLevel]];
+        const result = typeof items === "function" ? items(sort, wishLevel) : items;
+        return result ?? { data: undefined, isError: false };
       },
     },
     "@/screens/folder/queries/useFolderCounts": {
       useFolderCounts: () => counts ?? { data: undefined },
     },
     "expo-router": {
+      useNavigation: () => ({ isFocused: () => true }),
       useLocalSearchParams: () => params,
       useRouter: () => ({
         push: (value) => {
@@ -183,15 +212,19 @@ function loadFolderDetailRoute({
     "@/assets/images/folder/image-item-preview.png": 123,
     "@/components/MemberOnly": { MemberOnly: "MemberOnly" },
   });
-  const entry = route.default().props.children;
-  const rendered = entry.type(entry.props);
-  const screen =
-    typeof rendered.type === "function"
-      ? React.Children.toArray(rendered.type(rendered.props).props.children).find(
-          (node) => node.type === "FolderDetailScreen",
-        )
-      : undefined;
-  return { calls, rendered, screen };
+  const render = () => {
+    hooks?.beforeRender?.();
+    const entry = route.default().props.children;
+    const rendered = entry.type(entry.props);
+    const screen =
+      typeof rendered.type === "function"
+        ? React.Children.toArray(rendered.type(rendered.props).props.children).find(
+            (node) => node.type === "FolderDetailScreen",
+          )
+        : undefined;
+    return { rendered, screen };
+  };
+  return { calls, render, ...render() };
 }
 
 test("폴더 상세 경로는 누른 아이템 ID로 기존 상세 화면을 연다", () => {
@@ -203,6 +236,26 @@ test("폴더 상세 경로는 누른 아이템 ID로 기존 상세 화면을 연
   assert.equal(calls.destination.pathname, "/items/[id]");
   assert.equal(calls.destination.params.id, "selected-item");
   assert.equal(calls.destination.params.from, "folder");
+});
+
+test("폴더 상세 정렬·필터는 새 조건을 불러온 뒤에 바꾸고, 오프라인이면 그대로 두고 MSG-SYS-001만 띄운다(BUG-233)", async () => {
+  const params = { id: "12", name: "내 폴더" };
+  const counts = { data: { total: 1, levels: { high: 0, medium: 0, low: 0 } } };
+  const offline = loadFolderDetailRoute({ params, counts, fetchFails: true });
+  await offline.screen.props.onToggleSort();
+  assert.deepEqual(offline.calls.fetchedFilters, [["12", "oldest", null, ""]]);
+  assert.equal(offline.render().screen.props.isOldestFirst, false, "정렬이 바뀌지 않는다");
+  assert.deepEqual(
+    offline.calls.itemFilters.at(-1),
+    ["latest", null],
+    "기존 목록 조회를 그대로 쓴다",
+  );
+  assert.deepEqual(offline.calls.toasts, ["SYS_001"]);
+
+  const online = loadFolderDetailRoute({ params, counts });
+  await online.screen.props.onSelectWishLevel("high");
+  online.render();
+  assert.deepEqual(online.calls.itemFilters.at(-1), ["latest", "high"]);
 });
 
 test("폴더 상세 조회 실패는 기존 데이터를 유지하고 연결 확인 토스트만 표시한다", () => {
@@ -861,6 +914,9 @@ test("폴더 상세 삭제는 일부만 실패해도 선택 모드를 끝내고 
     "@/components/Loading": { Spinner: "Spinner" },
     "@/components/modal": { ActionModal: "ActionModal" },
     "@/hooks/useFolders": { useFolders: () => ({}) },
+    "@/hooks/useFilterAfterLoad": {
+      useFilterAfterLoad: (initial) => [initial, async () => {}, () => {}],
+    },
     "@/hooks/useToast": { useToast: () => (message) => toasts.push(message) },
     "@/constants/messages": {
       TOAST_MESSAGES: {
@@ -879,10 +935,15 @@ test("폴더 상세 삭제는 일부만 실패해도 선택 모드를 끝내고 
     "@/screens/folder/mutations/useDeleteFolder": { useDeleteFolder: () => ({}) },
     "@/screens/folder/mutations/useRenameFolder": { useRenameFolder: () => ({}) },
     "@/screens/folder/queries/useFolderItems": {
+      folderItemsOptions: () => ({}),
       useFolderItems: () => ({ data: undefined, isError: false }),
     },
     "@/screens/folder/queries/useFolderCounts": { useFolderCounts: () => ({ data: undefined }) },
-    "expo-router": { useLocalSearchParams: () => ({ id: "3" }), useRouter: () => ({}) },
+    "expo-router": {
+      useLocalSearchParams: () => ({ id: "3" }),
+      useNavigation: () => ({ isFocused: () => true }),
+      useRouter: () => ({}),
+    },
     "@/screens/folder/FolderDetailScreen": { FolderDetailScreen: "FolderDetailScreen" },
     "@/components/MemberOnly": { MemberOnly: "MemberOnly" },
   });

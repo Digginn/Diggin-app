@@ -1,4 +1,4 @@
-import type { Session } from "@supabase/supabase-js";
+import { isAuthRetryableFetchError, type Session } from "@supabase/supabase-js";
 import {
   createContext,
   useCallback,
@@ -16,7 +16,7 @@ import { GoogleSignin } from "@/lib/googleSignIn";
 import { finishDeviceSignOut, unregisterDevicePush } from "@/lib/pushNotifications";
 import { queryClient } from "@/lib/queryClient";
 import { checkSession } from "@/lib/sessionCheck";
-import { supabase } from "@/lib/supabase";
+import { readStoredSession, supabase } from "@/lib/supabase";
 
 type Auth = {
   session: Session | null;
@@ -56,15 +56,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
-    void supabase.auth.getSession().then(({ data }) => {
-      updateSession(data.session);
+    // 복원하는 사이 로그인·로그아웃하면 늦게 끝난 복원이 새 세션을 덮지 않게 한다. 시작 알림(INITIAL_SESSION)은 세지 않는다.
+    let authChanges = 0;
+    void supabase.auth.getSession().then(async ({ data, error }) => {
+      // 오프라인에서 만료된 토큰을 갱신하지 못하면 SDK는 저장된 세션을 두고 null만 돌려준다.
+      // 로그아웃이 아니므로 저장된 세션으로 로그인 상태를 유지하고, 연결되면 SDK가 갱신한다.
+      const restored =
+        data.session ?? (isAuthRetryableFetchError(error) ? await readStoredSession() : null);
+      if (authChanges === 0 && (restored || !sessionRef.current)) updateSession(restored);
       setIsRestoring(false);
       // 저장된 토큰이 아직 유효해도 다른 곳에서 끊긴 세션일 수 있다.
       if (data.session) void checkSession();
     });
     // 갱신 토큰이 만료·철회되면 SDK가 SIGNED_OUT을 보낸다. 네트워크 오류는 세션을 유지한다.
     const { data } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      if (event !== "INITIAL_SESSION") authChanges += 1;
       const previous = sessionRef.current;
+      // 오프라인에서 갱신하지 못한 INITIAL_SESSION 등은 세션 없이 온다. 로그아웃(SIGNED_OUT)만 세션을 지운다.
+      if (event !== "SIGNED_OUT" && !nextSession && previous) return;
       const currentRevision = ++revision.current;
       updateSession(nextSession);
       if (event !== "SIGNED_OUT") {

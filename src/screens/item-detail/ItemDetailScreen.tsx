@@ -255,7 +255,14 @@ export function ItemDetailScreen() {
   }
 
   // 삭제하면 목록을 새로 고치면서 이 상품도 다시 불러와 "없음" 오류가 나는데, 곧 나가는 화면이라 무시한다.
-  if (product.isError && !deleteProduct.isPending && !deleteProduct.isSuccess) {
+  // 이미 보이는 상세는 오프라인으로 다시 불러오지 못해도 시트·선택 상태와 함께 그대로 둔다(PDT-003, BUG-237).
+  const isOfflineRefetch = !!item && product.error?.message === "network_offline";
+  if (
+    product.isError &&
+    !isOfflineRefetch &&
+    !deleteProduct.isPending &&
+    !deleteProduct.isSuccess
+  ) {
     return (
       <View className="flex-1 bg-gray-0" style={{ paddingTop: insets.top }}>
         <AppBar.IconButton icon={IconBack} accessibilityLabel="뒤로 가기" onPress={goBack} />
@@ -498,7 +505,13 @@ export function ItemDetailScreen() {
           onClose={() => setFolderOpen(false)}
           onCreateFolder={(name) => createFolder.mutateAsync(name)}
           isCompleting={saveFolders.isPending}
-          errorMessage={saveFolders.isError ? TOAST_MESSAGES.SYS_002 : undefined}
+          errorMessage={
+            saveFolders.isError
+              ? saveFolders.error.message === "network_offline"
+                ? TOAST_MESSAGES.SYS_001
+                : TOAST_MESSAGES.SYS_002
+              : undefined
+          }
           onErrorDismiss={saveFolders.reset}
           onComplete={(ids) =>
             saveFolders.mutateAsync(ids).then(() => {

@@ -1,5 +1,6 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 
 import { IconSearch } from "@/assets/images/appbar";
@@ -15,12 +16,13 @@ import { ActionModal } from "@/components/modal";
 import { WishItemGrid } from "@/components/WishItemGrid";
 import { WishLevel } from "@/components/WishLevel";
 import { selectFolderSavedMessage, STATE_MESSAGES, TOAST_MESSAGES } from "@/constants/messages";
+import { useFilterAfterLoad } from "@/hooks/useFilterAfterLoad";
 import { useFirstVisitGuide } from "@/hooks/useFirstVisitGuide";
 import { useItemSave } from "@/hooks/useItemSave";
 import { useLinkDetectionPause } from "@/hooks/useLinkDetectionPause";
 import { useLoginGate } from "@/hooks/useLoginGate";
 import { useProductCounts } from "@/hooks/useProductCounts";
-import { useProductList } from "@/hooks/useProductList";
+import { productListOptions, useProductList } from "@/hooks/useProductList";
 import { useToast } from "@/hooks/useToast";
 import { trackEvent } from "@/lib/analytics";
 import { ItemLinkSheet } from "@/screens/save/components/ItemLinkSheet";
@@ -42,15 +44,23 @@ export function AllScreen() {
   const navigation = useNavigation();
   const showToast = useToast();
   const guide = useFirstVisitGuide("all");
-  const [sortOrder, setSortOrder] = useState<SortOrder>("latest");
-  const [wishLevel, setWishLevel] = useState<WishLevelKey | null>(null);
+  const queryClient = useQueryClient();
+  const loadFilter = useCallback(
+    (next: { sortOrder: SortOrder; wishLevel: WishLevelKey | null }) =>
+      queryClient.fetchInfiniteQuery(productListOptions(next.sortOrder, next.wishLevel)),
+    [queryClient],
+  );
+  // ALL-001 오프라인이면 정렬·필터를 바꾸지 않고 기존 목록을 둔다.
+  const [{ sortOrder, wishLevel }, changeFilter, setFilter] = useFilterAfterLoad(
+    { sortOrder: "latest" as SortOrder, wishLevel: null as WishLevelKey | null },
+    loadFilter,
+  );
   // SAVE-014 저장 직후에는 새 아이템이 정렬·필터에 가려지지 않게 기본으로 되돌리고 목록을 맨 위부터 다시 그린다.
   const { savedAt } = useLocalSearchParams<{ savedAt?: string }>();
   const [handledSavedAt, setHandledSavedAt] = useState(savedAt);
   if (savedAt !== handledSavedAt) {
     setHandledSavedAt(savedAt);
-    setSortOrder("latest");
-    setWishLevel(null);
+    setFilter({ sortOrder: "latest", wishLevel: null });
   }
 
   const { requireLogin, loginModal, isGuest } = useLoginGate();
@@ -64,7 +74,16 @@ export function AllScreen() {
   // 빈 화면 시안에는 상단 영역이 없다. 개수로 먼저 판단해야 상단이 잠깐 보였다 사라지지 않는다.
   // 필터 결과가 비었을 때는 필터를 풀 수 있게 상단을 남긴다.
   const isEmpty = isGuest || (wishLevel === null && totalCount === 0);
-  const isError = list.isError || counts.isError;
+  // ALL-001 목록이 보이는 중에 다시 불러오지 못하면 전체 화면 오류 대신 목록을 두고 MSG-SYS-001만 띄운다(BUG-227).
+  const hasList = list.data !== undefined && counts.data !== undefined;
+  const isLoadFailed = list.isError || counts.isError;
+  const isError = !hasList && isLoadFailed;
+  const isRefetchFailed = hasList && isLoadFailed;
+  // 상세 등 위 화면에서 바꾼 뒤 뒤에 깔린 ALL까지 다시 불러오다 실패해도 안내는 보이는 화면에서 한 번만 띄운다.
+  // 실패한 순간 보이는 화면인지로 본다. 돌아올 때 지난 실패를 다시 알리지 않는다.
+  useEffect(() => {
+    if (isRefetchFailed && navigation.isFocused()) showToast(TOAST_MESSAGES.SYS_001, "error");
+  }, [isRefetchFailed, list.errorUpdatedAt, counts.errorUpdatedAt, navigation, showToast]);
   const isLoading = !isGuest && (counts.isPending || list.isPending);
 
   const [isSelectMode, setSelectMode] = useState(false);
@@ -226,11 +245,19 @@ export function AllScreen() {
                     levels={counts.data?.levels ?? EMPTY_LEVELS}
                     hint={WISH_LEVEL_HINT}
                     selected={wishLevel}
-                    onSelect={(level) => setWishLevel((prev) => (prev === level ? null : level))}
+                    onSelect={(level) =>
+                      void changeFilter({
+                        sortOrder,
+                        wishLevel: wishLevel === level ? null : level,
+                      })
+                    }
                   />
                 </View>
               )}
-              <SortLabel value={sortOrder} onChange={setSortOrder} />
+              <SortLabel
+                value={sortOrder}
+                onChange={(next) => void changeFilter({ sortOrder: next, wishLevel })}
+              />
             </View>
           </View>
 

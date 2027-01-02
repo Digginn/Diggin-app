@@ -82,7 +82,14 @@ test("상단 알림 버튼은 알림 화면으로 이동한다", () => {
     "./hooks/useSelectionBack": { useSelectionBack: () => {} },
     "@/screens/all/components/SortLabel": { SortLabel: "SortLabel" },
     "@/screens/all/constants": { WISH_LEVEL_HINT: "hint" },
-    "@/hooks/useProductList": { useProductList: () => ({ isPending: false, data: undefined }) },
+    "@/hooks/useProductList": {
+      productListOptions: () => ({}),
+      useProductList: () => ({ isPending: false, data: undefined }),
+    },
+    "@/hooks/useFilterAfterLoad": {
+      useFilterAfterLoad: (initial) => [initial, async () => {}, () => {}],
+    },
+    "@tanstack/react-query": { useQueryClient: () => ({}) },
     "@/hooks/useProductCounts": { useProductCounts: () => ({ data: undefined }) },
     "./domain/selection": load("../src/screens/all/domain/selection.ts", {}),
     "./mutations/useDeleteProducts": { useDeleteProducts: () => ({ mutate: () => {} }) },
@@ -127,27 +134,70 @@ test("상단 알림 버튼은 알림 화면으로 이동한다", () => {
   assert.deepEqual(events, ["/notifications", "/notifications", "/notifications"]);
 });
 
-test("비회원 FOLDER 탭은 남은 조회 오류가 있어도 오류 화면 대신 빈 나의 소장템을 보여 준다", () => {
-  const { default: FolderRoute } = load(
+function loadFolderRoute({ session, folders, toasts = [], isFocused = true }) {
+  return load(
     "../src/app/(tabs)/folder.tsx",
     {
-      "react": { useState: (initial) => [initial, () => {}], useCallback: (callback) => callback },
-      "expo-router": { useRouter: () => ({ push: () => {} }), useFocusEffect: () => {} },
-      "@/contexts/AuthContext": { useAuth: () => ({ session: null }) },
+      "react": {
+        useState: (initial) => [initial, () => {}],
+        useCallback: (callback) => callback,
+        useEffect: (effect) => void effect(),
+      },
+      "expo-router": {
+        useRouter: () => ({ push: () => {} }),
+        useFocusEffect: () => {},
+        useNavigation: () => ({ isFocused: () => isFocused }),
+      },
+      "@/contexts/AuthContext": { useAuth: () => ({ session }) },
       "@/components/modal": { LoginRequiredModal: "LoginRequiredModal" },
-      "@/hooks/useFolders": { useFolders: () => ({ data: undefined, isError: true }) },
+      "@/constants/messages": { TOAST_MESSAGES: { SYS_001: "SYS_001" } },
+      "@/hooks/useFolders": { useFolders: () => folders },
       "@/hooks/useProductCounts": { useProductCounts: () => ({ data: undefined }) },
+      "@/hooks/useToast": { useToast: () => (message) => toasts.push(message) },
       "@/hooks/useCreateFolder": { useCreateFolder: () => ({}) },
       "@/screens/folder/FolderScreen": { FolderScreen: "FolderScreen" },
       "@/screens/folder/mutations/useDeleteFolder": { useDeleteFolder: () => ({}) },
       "@/screens/folder/mutations/useRenameFolder": { useRenameFolder: () => ({}) },
     },
     { __DEV__: false },
-  );
+  ).default;
+}
+
+test("비회원 FOLDER 탭은 남은 조회 오류가 있어도 오류 화면 대신 빈 나의 소장템을 보여 준다", () => {
+  const FolderRoute = loadFolderRoute({
+    session: null,
+    folders: { data: undefined, isError: true },
+  });
   const screen = findAll(FolderRoute(), "FolderScreen")[0];
   assert.equal(screen.props.isGuest, true);
   assert.equal(screen.props.isError, false);
   assert.equal(screen.props.folders, undefined);
+});
+
+test("FOLDER 탭은 처음 불러오기 실패만 오류 화면으로 보이고, 목록이 있으면 두고 MSG-SYS-001만 띄운다", () => {
+  const session = { user: { id: "u" } };
+  const toasts = [];
+  const folder = { id: "1", name: "폴더", isOwnedItems: false };
+  const loaded = findAll(
+    loadFolderRoute({ session, toasts, folders: { data: [folder], isError: true } })(),
+    "FolderScreen",
+  )[0];
+  assert.equal(loaded.props.isError, false);
+  assert.deepEqual(loaded.props.folders, [folder]);
+  assert.deepEqual(toasts, ["SYS_001"]);
+  const hiddenToasts = [];
+  loadFolderRoute({
+    session,
+    toasts: hiddenToasts,
+    isFocused: false,
+    folders: { data: [folder], isError: true },
+  })();
+  assert.deepEqual(hiddenToasts, [], "뒤에 깔린 탭은 안내를 띄우지 않는다");
+  const first = findAll(
+    loadFolderRoute({ session, folders: { data: undefined, isError: true } })(),
+    "FolderScreen",
+  )[0];
+  assert.equal(first.props.isError, true);
 });
 
 test("알림 없음 화면은 공용 AppBar와 전체 화면 중앙 안내를 표시한다", () => {
