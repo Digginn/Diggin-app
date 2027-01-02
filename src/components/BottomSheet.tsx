@@ -204,9 +204,7 @@ export function BottomSheet({
         {isGrabberVisible ? (
           <View
             accessibilityElementsHidden
-            className={
-              handleClassName ?? "mb-5 h-1 w-8 self-center rounded-full bg-gray-500 opacity-40"
-            }
+            className={handleClassName ?? "mb-5 h-1 w-9 self-center rounded-full bg-gray-200"}
             importantForAccessibility="no"
           />
         ) : null}

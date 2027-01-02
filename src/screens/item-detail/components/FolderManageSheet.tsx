@@ -105,7 +105,7 @@ export function FolderManageSheet({
       maxHeight={702}
       height={!isInline && isNewItem && visibleFolders.length >= 9 ? 702 : undefined}
       className="rounded-t-[20px]"
-      handleClassName="mb-4 h-1 w-9 self-center rounded-sm bg-gray-300"
+      handleClassName="mb-4 h-1 w-9 self-center rounded-sm bg-gray-200"
       scrimOpacity={0.36}
       isScrimClosable={!isBulk}
       isKeyboardAvoiding={false}
