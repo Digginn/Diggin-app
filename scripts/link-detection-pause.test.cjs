@@ -30,6 +30,8 @@ function loadDetectedLink(
     pasteboard = null,
     clipboardUrl = null,
     storage = {},
+    os = "ios",
+    appStateListeners = {},
   } = {},
 ) {
   const state = [];
@@ -47,13 +49,22 @@ function loadDetectedLink(
       useEffect: (callback) => effects.push(callback),
     },
     "react-native": {
-      AppState: { currentState: "active", addEventListener: () => ({ remove() {} }) },
+      Platform: { OS: os },
+      AppState: {
+        currentState: "active",
+        addEventListener: (event, listener) => {
+          appStateListeners[event] = listener;
+          return { remove() {} };
+        },
+      },
     },
     "expo-clipboard": {
       hasStringAsync: async () => true,
       getStringAsync: async () => {
-        reads.push(clipboardText);
-        return clipboardText;
+        // 함수면 읽을 때마다 다른 값을 돌려준다(포커스 전 빈 값 등).
+        const text = typeof clipboardText === "function" ? clipboardText() : clipboardText;
+        reads.push(text);
+        return text;
       },
       getUrlAsync: async () => clipboardUrl,
     },
@@ -350,4 +361,69 @@ test("BUG-103 붙여넣기 허용으로 확인된 기기는 모달 전에 읽어
   });
   await unknown.check();
   assert.equal(unknown.isDetected(), true, "허용인지 모르면 읽지 않고 모달부터 띄운다");
+});
+
+test("Android에서 감지 모달을 취소한 링크는 앱을 다시 켜도 묻지 않고, 새 링크는 묻는다(BUG-266)", async () => {
+  const pause = load("../src/hooks/useLinkDetectionPause.ts", { react: { useEffect: () => {} } });
+  const url = "https://zigzag.kr/catalog/products/21";
+  const storage = {};
+  const first = loadDetectedLink(pause, url, { os: "android", storage });
+  assert.equal(await first.check(), url);
+  first.render().handle(null);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  const relaunched = loadDetectedLink(pause, url, { os: "android", storage });
+  await relaunched.check();
+  assert.equal(
+    relaunched.isDetected(),
+    false,
+    "SAVE-017 취소한 링크는 재실행해도 다시 감지하지 않는다",
+  );
+  const another = loadDetectedLink(pause, "https://zigzag.kr/catalog/products/22", {
+    os: "android",
+    storage,
+  });
+  assert.equal(await another.check(), "https://zigzag.kr/catalog/products/22");
+});
+
+test("Android는 앱으로 돌아와 화면에 포커스가 온 뒤에 클립보드를 읽는다(BUG-225)", async () => {
+  const pause = load("../src/hooks/useLinkDetectionPause.ts", { react: { useEffect: () => {} } });
+  const reads = [];
+  const listeners = {};
+  const detector = loadDetectedLink(pause, "https://zigzag.kr/catalog/products/23", {
+    os: "android",
+    reads,
+    appStateListeners: listeners,
+  });
+  await detector.check();
+  detector.render().close();
+  reads.length = 0;
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+  listeners.change("background");
+  listeners.change("active");
+  await settle();
+  assert.deepEqual(reads, [], "포커스 전에는 읽어도 빈 값이라 읽지 않는다");
+  listeners.focus();
+  await settle();
+  assert.equal(reads.length, 1);
+  assert.equal(detector.isDetected(), true);
+});
+
+test("Android는 앱을 켤 때 포커스 전에 읽어 빈 값이면 첫 포커스 때 다시 읽어 감지한다", async () => {
+  const pause = load("../src/hooks/useLinkDetectionPause.ts", { react: { useEffect: () => {} } });
+  const url = "https://zigzag.kr/catalog/products/24";
+  let hasFocus = false;
+  const listeners = {};
+  const detector = loadDetectedLink(pause, () => (hasFocus ? url : ""), {
+    os: "android",
+    appStateListeners: listeners,
+  });
+  await detector.check();
+  assert.equal(detector.isDetected(), false);
+  hasFocus = true;
+  listeners.focus();
+  for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(detector.isDetected(), true, "빈 값을 붙여넣기 거부로 보고 멈추지 않는다");
 });
