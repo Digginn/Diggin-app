@@ -441,8 +441,8 @@ test("? 표시 여부를 확인하기 전에는 칩을 그리지 않아 진입�
   assert.equal(toggle().hasHelp, true, "처음부터 Help 상태로 그린다");
 });
 
-test("?가 있으면 바구니를 눌러도 첫 1회는 말풍선만 띄우고, 다음에 누르면 소장하며 그때 ?를 숨긴다(BUG-221)", () => {
-  const { ItemDetailScreen, ownedRequests, ownedHelp } = setup({ id: "7" }, 0, {
+test("?가 있으면 바구니를 눌러도 첫 1회는 말풍선만 띄우고, 다음에 누르면 소장하며 소장된 뒤 ?를 숨긴다(BUG-221)", () => {
+  const { ItemDetailScreen, ownedRequests, ownedHelp, product } = setup({ id: "7" }, 0, {
     isStateful: true,
   });
   ownedHelp.isVisible = true;
@@ -456,24 +456,25 @@ test("?가 있으면 바구니를 눌러도 첫 1회는 말풍선만 띄우고, 
   toggle().onPressHelp();
   assert.equal(ownedRequests.length, 1, "두 번째부터는 소장한다");
   assert.equal(ownedRequests[0].isOwned, true);
-  assert.equal(ownedHelp.dismissed, 1, "처음 소장으로 바꾸는 순간 ?를 숨긴다");
-});
-
-test("소장으로 바꾸는 순간 ?를 숨겨 응답 전에 화면을 떠나도 다시 나오지 않고, 해제할 때는 숨기지 않는다", () => {
-  const { ItemDetailScreen, ownedRequests, ownedHelp, product } = setup({ id: "7" });
-  ownedHelp.isVisible = true;
-  const toggle = () =>
-    nodes(ItemDetailScreen())
-      .find((node) => node.type === "OwnedToggle")
-      .props.onToggle();
-  toggle();
-  assert.equal(ownedHelp.dismissed, 1, "성공 콜백을 기다리지 않는다(BUG-221)");
-  assert.equal(ownedRequests.length, 1);
-  ownedRequests[0].callbacks.onSettled();
   product.isOwned = true;
   toggle();
-  assert.equal(ownedRequests[1].isOwned, false);
-  assert.equal(ownedHelp.dismissed, 1, "State=Owned로 바꿀 때만 숨긴다");
+  assert.equal(ownedHelp.dismissed, 1, "칩이 처음 소장으로 바뀐 순간 ?를 숨긴다");
+});
+
+test("?는 칩이 실제로 소장으로 바뀌어야 숨기고, 소장이 실패하면 남기며, 다른 화면에서 소장해도 숨긴다(BUG-221)", () => {
+  const { ItemDetailScreen, ownedRequests, ownedHelp, product } = setup({ id: "7" });
+  ownedHelp.isVisible = true;
+  const render = () => nodes(ItemDetailScreen()).find((node) => node.type === "OwnedToggle").props;
+  render().onToggle();
+  assert.equal(ownedHelp.dismissed, 0, "누르기만 해서는 숨기지 않는다");
+  ownedRequests[0].callbacks.onError();
+  ownedRequests[0].callbacks.onSettled();
+  render();
+  assert.equal(ownedHelp.dismissed, 0, "소장이 실패하면 칩이 소장으로 바뀌지 않아 ?를 남긴다");
+  // 소장에 성공했거나, 수정 화면에서 소장했거나, 응답 전에 나갔다 돌아와 소장으로 보일 때
+  product.isOwned = true;
+  render();
+  assert.equal(ownedHelp.dismissed, 1);
 });
 
 test("소장 해제는 되살아난 위시레벨과 함께 반영해 미선택 상태를 거치지 않고, 다시 불러오지 못하면 해제만 반영한다", async () => {

@@ -152,9 +152,6 @@ export function ItemDetailScreen() {
     const nextOwned = !isOwned;
     // 소장하면 ?가 사라지므로 열린 툴팁도 닫는다. 해제했을 때 닫지 않은 툴팁이 다시 뜨지 않게 한다.
     setOwnedTooltipOpen(false);
-    // 디자인 확정(BUG-221): ?는 처음 소장(Owned)으로 바꾸는 순간부터 숨긴다. 말풍선을 닫아도 남는다.
-    // 응답 전에 화면을 떠나도 기록이 남도록 성공을 기다리지 않는다.
-    if (nextOwned && ownedHelp.isVisible) ownedHelp.dismiss();
     setOwned.mutate(nextOwned, {
       onSuccess: () =>
         showToast(nextOwned ? TOAST_MESSAGES.PDT_017 : TOAST_MESSAGES.PDT_018, "success"),
@@ -164,6 +161,11 @@ export function ItemDetailScreen() {
       },
     });
   }
+  // 디자인 확정(BUG-221): ?는 칩이 처음 소장(Owned)이 된 순간부터 숨긴다. 말풍선을 닫아도 남는다.
+  // 소장이 실패하면 남기고, 수정 화면에서 소장했거나 응답 전에 화면을 떠났어도 다음에 소장으로 보이면 숨긴다.
+  useEffect(() => {
+    if (isOwned && ownedHelp.isVisible) ownedHelp.dismiss();
+  }, [isOwned, ownedHelp]);
   /** 디자인 확정(BUG-221): ?가 있는 동안 어디를 눌러도 이번 진입의 첫 1회는 말풍선부터 띄운다. */
   function pressOwnedHelp() {
     if (hasShownOwnedTooltip) return toggleOwned();

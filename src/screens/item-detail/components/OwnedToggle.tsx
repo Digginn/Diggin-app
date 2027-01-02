@@ -58,7 +58,6 @@ export function OwnedToggle({
   onCloseTooltip,
 }: OwnedToggleProps) {
   const isHelpVisible = !isOwned && hasHelp;
-  const basketOnly = !isOwned && !hasHelp;
   // 소장·해제할 때만 움직인다. ? 표시 여부를 늦게 받아 칩이 늘어날 때는 바로 그린다(BUG-273).
   const [shownOwned, setShownOwned] = useState(isOwned);
   const isTransitioning = shownOwned !== isOwned;
@@ -69,9 +68,9 @@ export function OwnedToggle({
   }, [isOwned, isTransitioning]);
   const layout = isTransitioning ? (isOwned ? OWN_LAYOUT : UNOWN_LAYOUT) : undefined;
   return (
-    // Figma 위시레벨 칩과 소장 칩 사이 12(BUG-213). 바구니만 있으면 48 터치 영역 안쪽 8에 4를 더한다.
+    // Figma 위시레벨 칩과 소장 칩 사이 12(BUG-213). 미소장은 칩 양옆 터치 영역 8에 4를 더한다.
     <View
-      className={`h-12 flex-row items-center ${isHelpVisible ? "ml-3" : basketOnly ? "ml-1" : ""} ${isHidden ? "opacity-0" : ""}`}
+      className={`h-12 flex-row items-center ${isOwned ? "" : "ml-1"} ${isHidden ? "opacity-0" : ""}`}
       pointerEvents={isHidden ? "none" : "auto"}
     >
       {/* 바구니와 ?가 바탕 하나를 같이 써야 둘 사이에 이음선이 생기지 않는다(BUG-207). */}
@@ -80,8 +79,8 @@ export function OwnedToggle({
         layout={layout}
         style={{
           position: "absolute",
-          left: basketOnly ? 8 : 0,
-          right: basketOnly ? 8 : 0,
+          left: isOwned ? 0 : 8,
+          right: isOwned ? 0 : 8,
           // Figma OwnedToggle 모든 상태의 칩 높이 32(REQ-039).
           top: 8,
           height: 32,
@@ -94,11 +93,15 @@ export function OwnedToggle({
         accessibilityLabel="나의 소장템"
         accessibilityState={{ checked: isOwned, disabled: isDisabled }}
         disabled={isDisabled}
-        // 디자인 확정: ?가 있으면 OwnedToggle 전체(80×48)가 한 터치 영역이다. 칩 양옆 8까지 받는다.
+        // 디자인 확정: ?가 있으면 OwnedToggle 전체(80×48)가 한 터치 영역이다.
+        // Android는 부모 밖 hitSlop을 받지 않아, 칩 양옆 8을 터치 영역 안의 여백으로 둔다.
         onPress={isHelpVisible ? onPressHelp : onToggle}
-        hitSlop={isHelpVisible ? { left: 8 } : undefined}
         className={
-          isOwned || isHelpVisible ? "h-12 justify-center" : "size-12 items-center justify-center"
+          isOwned
+            ? "h-12 justify-center"
+            : isHelpVisible
+              ? "h-12 justify-center pl-2"
+              : "size-12 items-center justify-center"
         }
       >
         {/* 상태마다 같은 칩을 다시 그려야 넓어지고 좁아지는 움직임이 이어진다. */}
@@ -137,8 +140,7 @@ export function OwnedToggle({
           accessibilityLabel="나의 소장템 안내"
           disabled={isDisabled}
           onPress={onPressHelp}
-          hitSlop={{ right: 8 }}
-          className="h-12 justify-center"
+          className="h-12 justify-center pr-2"
         >
           <View className="h-8 justify-center pr-2">
             <View ref={helpRef} collapsable={false}>
@@ -147,9 +149,9 @@ export function OwnedToggle({
           </View>
         </Pressable>
       ) : null}
-      {/* Figma QA-UI-BUG 204:1753: 말풍선은 칩 왼쪽 13, 터치 영역 위 10. 꼬리 끝이 터치 영역 위에 닿는다(BUG-271). */}
+      {/* Figma QA-UI-BUG 204:1753: 말풍선은 칩 왼쪽 13(터치 영역 여백 8 더해 21), 터치 영역 위 10. 꼬리 끝이 터치 영역 위에 닿는다(BUG-271). */}
       {isHelpVisible && isTooltipOpen ? (
-        <View className="absolute bottom-[58px] left-[13px]">
+        <View className="absolute bottom-[58px] left-[21px]">
           <Tooltip
             arrowPosition="bottom"
             maxWidthClassName="max-w-[340px]"
