@@ -32,7 +32,7 @@ export function PostItemInfoSheet({
       <View className="w-full items-start gap-4 px-margin">
         <View className="w-full flex-row items-start gap-[14px]">
           <StyledImage
-            className="size-[72px] rounded-lg bg-gray-200"
+            className="size-[72px] rounded bg-gray-200"
             contentFit="cover"
             autoplay={false}
             source={imageUrl ?? undefined}
