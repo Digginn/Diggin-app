@@ -67,7 +67,6 @@ export function AccountWithdrawalSurvey({
       scrimOpacity={0.36}
       isScrimClosable={false}
       className="px-margin"
-      handleClassName="mb-5 h-1 w-8 self-center rounded-full bg-gray-500 opacity-40"
       overlay={
         toastMessage ? (
           <View pointerEvents="none" className="absolute inset-x-6 bottom-[100px] items-center">

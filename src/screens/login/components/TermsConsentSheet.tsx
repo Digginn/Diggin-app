@@ -89,7 +89,7 @@ export function TermsConsentSheet({
       isScrimClosable={!isSigningIn}
       isCloseConfirmed={isSigningIn}
       overlay={loadingMessage ? <LoadingOverlay message={loadingMessage} /> : undefined}
-      handleClassName="mb-5 h-1 w-9 self-center rounded-sm bg-gray-300"
+      handleClassName="mb-5 h-1 w-9 self-center rounded-sm bg-gray-200"
     >
       <View className="px-margin pb-1">
         <Text className="mt-2 text-gray-900 font-label-20">이용약관 동의</Text>

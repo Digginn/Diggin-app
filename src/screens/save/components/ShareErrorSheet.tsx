@@ -42,7 +42,7 @@ export function ShareErrorSheet({ reason, onClose }: ShareErrorSheetProps) {
     >
       <View
         accessibilityElementsHidden
-        className="h-1 w-8 rounded-full bg-gray-500"
+        className="h-1 w-9 rounded-full bg-gray-200"
         importantForAccessibility="no"
       />
 
