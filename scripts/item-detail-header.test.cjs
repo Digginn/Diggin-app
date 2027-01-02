@@ -47,6 +47,8 @@ function setup(params = { id: "1" }, bottomInset = 0, { isStateful = false } = {
   const productPatches = [];
   const toasts = [];
   const ownedHelp = { isVisible: false, isPending: false, dismissed: 0 };
+  // 소장템 말풍선을 본 기록(owned-tooltip-seen). isVisible은 아직 안 봤다는 뜻이다.
+  const ownedTooltipUnseen = { isVisible: false, dismissed: 0 };
   const folderRefetches = [];
   const foldersQuery = {
     data: [],
@@ -127,7 +129,15 @@ function setup(params = { id: "1" }, bottomInset = 0, { isStateful = false } = {
               isPending: ownedHelp.isPending,
               dismiss: () => ownedHelp.dismissed++,
             }
-          : { isVisible: false },
+          : kind === "owned-tooltip-seen"
+            ? {
+                isVisible: ownedTooltipUnseen.isVisible,
+                dismiss: () => {
+                  ownedTooltipUnseen.dismissed++;
+                  ownedTooltipUnseen.isVisible = false;
+                },
+              }
+            : { isVisible: false },
     },
     "@/hooks/useToast": { useToast: () => (message) => toasts.push(message) },
     "@/hooks/useFolders": { useFolders: () => foldersQuery },
@@ -208,6 +218,7 @@ function setup(params = { id: "1" }, bottomInset = 0, { isStateful = false } = {
     product,
     ownedRequests,
     ownedHelp,
+    ownedTooltipUnseen,
     productPatches,
     toasts,
     folderRefetches,
@@ -441,11 +452,16 @@ test("? 표시 여부를 확인하기 전에는 칩을 그리지 않아 진입�
   assert.equal(toggle().hasHelp, true, "처음부터 Help 상태로 그린다");
 });
 
-test("?가 있으면 바구니를 눌러도 첫 1회는 말풍선만 띄우고, 본 뒤에는 바구니는 소장·?는 말풍선 다시 보기로 따로 동작한다(BUG-221)", () => {
-  const { ItemDetailScreen, ownedRequests, ownedHelp, product } = setup({ id: "7" }, 0, {
-    isStateful: true,
-  });
+test("?가 있으면 계정에서 말풍선을 처음 볼 때까지 바구니도 말풍선을 띄우고, 본 뒤에는 바구니는 소장·?는 말풍선 다시 보기로 따로 동작한다(BUG-221)", () => {
+  const { ItemDetailScreen, ownedRequests, ownedHelp, ownedTooltipUnseen, product } = setup(
+    { id: "7" },
+    0,
+    {
+      isStateful: true,
+    },
+  );
   ownedHelp.isVisible = true;
+  ownedTooltipUnseen.isVisible = true;
   const toggle = () => nodes(ItemDetailScreen()).find((node) => node.type === "OwnedToggle").props;
   toggle().onToggle();
   assert.equal(
@@ -454,6 +470,7 @@ test("?가 있으면 바구니를 눌러도 첫 1회는 말풍선만 띄우고, 
     "디자인 확정: 첫 1회는 바구니를 눌러도 말풍선을 띄운다",
   );
   assert.equal(ownedRequests.length, 0);
+  assert.equal(ownedTooltipUnseen.dismissed, 1, "말풍선을 본 기록을 계정에 남긴다");
   toggle().onCloseTooltip();
   assert.equal(toggle().isTooltipOpen, false);
   assert.equal(ownedHelp.dismissed, 0, "말풍선을 닫아도 ?는 남는다");
@@ -581,4 +598,15 @@ test("Android 시스템 뒤로가기는 상세에 이전 화면이 없을 때만
   assert.equal(navigation.calls.length, 1);
   navigation.blur();
   assert.equal(navigation.systemBack, undefined);
+});
+
+test("계정에서 이미 말풍선을 봤다면 다른 상품 상세에서도 첫 터치에 바구니가 바로 소장한다(BUG-221)", () => {
+  const { ItemDetailScreen, ownedRequests, ownedHelp, ownedTooltipUnseen } = setup({ id: "8" });
+  ownedHelp.isVisible = true;
+  ownedTooltipUnseen.isVisible = false;
+  const toggle = () => nodes(ItemDetailScreen()).find((node) => node.type === "OwnedToggle").props;
+  toggle().onToggle();
+  assert.equal(toggle().isTooltipOpen, false);
+  assert.equal(ownedRequests.length, 1);
+  assert.equal(ownedRequests[0].isOwned, true);
 });

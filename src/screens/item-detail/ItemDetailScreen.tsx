@@ -96,7 +96,8 @@ export function ItemDetailScreen() {
     setLastOwnedHelp(checkedOwnedHelp);
   const hasOwnedHelp = checkedOwnedHelp ?? lastOwnedHelp;
   const [isOwnedTooltipOpen, setOwnedTooltipOpen] = useState(false);
-  const [hasShownOwnedTooltip, setShownOwnedTooltip] = useState(false);
+  // BUG-221 말풍선을 봤는지는 계정 기준으로 남긴다. 기록이 없으면 첫 터치에 말풍선부터 띄운다.
+  const ownedTooltipUnseen = useFirstVisitGuide("owned-tooltip-seen");
   const showToast = useToast();
   const wishGuideRef = useRef<View>(null);
   const voteGuideRef = useRef<View>(null);
@@ -167,15 +168,15 @@ export function ItemDetailScreen() {
     if (isOwned && ownedHelp.isVisible) ownedHelp.dismiss();
   }, [isOwned, ownedHelp]);
   function openOwnedTooltip() {
-    setShownOwnedTooltip(true);
+    if (ownedTooltipUnseen.isVisible) ownedTooltipUnseen.dismiss();
     setOwnedTooltipOpen(true);
   }
   /**
-   * 디자인 확정(BUG-221): ?가 있는 동안 이번 진입의 첫 1회는 바구니를 눌러도 말풍선부터 띄운다.
+   * 디자인 확정(BUG-221): ?가 있는 동안 계정에서 처음 1회는 바구니를 눌러도 말풍선부터 띄운다.
    * 한 번 본 뒤에는 바구니는 소장 전환, ?는 말풍선 다시 보기로 따로 동작한다.
    */
   function pressOwnedBasket() {
-    if (!isOwned && hasOwnedHelp && !hasShownOwnedTooltip) return openOwnedTooltip();
+    if (!isOwned && hasOwnedHelp && ownedTooltipUnseen.isVisible) return openOwnedTooltip();
     toggleOwned();
   }
   const imageSourceUrl = product.data?.needsImage ? item?.sourceUrl : undefined;
