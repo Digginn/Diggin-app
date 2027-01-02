@@ -23,9 +23,9 @@ type OwnedToggleProps = {
   /** TUT-03 나의 소장템 안내가 칩 위치(Spotlight)와 ? 위치(포인터 점)를 잰다(PDT-012). */
   chipRef?: RefObject<View | null>;
   helpRef?: RefObject<View | null>;
+  /** 바구니. ?가 있는 동안 첫 1회는 말풍선을 띄울지 화면이 정한다. */
   onToggle: () => void;
-  /** ?가 있는 동안에는 바구니·? 어디를 눌러도 부른다. 첫 1회 말풍선을 띄울지는 화면이 정한다. */
-  onPressHelp: () => void;
+  onOpenTooltip: () => void;
   onCloseTooltip: () => void;
 };
 
@@ -54,7 +54,7 @@ export function OwnedToggle({
   chipRef,
   helpRef,
   onToggle,
-  onPressHelp,
+  onOpenTooltip,
   onCloseTooltip,
 }: OwnedToggleProps) {
   const isHelpVisible = !isOwned && hasHelp;
@@ -93,9 +93,9 @@ export function OwnedToggle({
         accessibilityLabel="나의 소장템"
         accessibilityState={{ checked: isOwned, disabled: isDisabled }}
         disabled={isDisabled}
-        // 디자인 확정: ?가 있으면 OwnedToggle 전체(80×48)가 한 터치 영역이다.
-        // Android는 부모 밖 hitSlop을 받지 않아, 칩 양옆 8을 터치 영역 안의 여백으로 둔다.
-        onPress={isHelpVisible ? onPressHelp : onToggle}
+        // 디자인 확정: ?가 있으면 바구니·?가 칩 양옆 8까지 나눠 받아 OwnedToggle 전체(80×48)를 덮는다.
+        // Android는 부모 밖 hitSlop을 받지 않아 양옆 8을 터치 영역 안의 여백으로 둔다.
+        onPress={onToggle}
         className={
           isOwned
             ? "h-12 justify-center"
@@ -139,7 +139,7 @@ export function OwnedToggle({
           accessibilityRole="button"
           accessibilityLabel="나의 소장템 안내"
           disabled={isDisabled}
-          onPress={onPressHelp}
+          onPress={onOpenTooltip}
           className="h-12 justify-center pr-2"
         >
           <View className="h-8 justify-center pr-2">

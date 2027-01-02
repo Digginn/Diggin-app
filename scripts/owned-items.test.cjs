@@ -111,15 +111,18 @@ test("소장·해제할 때만 흰 배경이 Figma Ease out으로 움직이고, 
       const settled = React.Children.toArray(OwnedToggle({ isOwned, hasHelp }).props.children)[0];
       assert.equal(settled.props.layout, undefined, "? 표시 여부만 바뀌면 바로 그린다(BUG-273)");
 
-      // 디자인 확정(BUG-221): ?가 있으면 바구니·? 모두 같은 동작이고 양옆 8까지 눌린다(80×48).
+      // 디자인 확정(BUG-221): ?가 있으면 바구니·?가 양옆 8까지 나눠 받아 80×48을 덮는다.
       // Android는 부모 밖 hitSlop을 받지 않아 터치 영역 안의 여백이어야 한다.
       const onToggle = () => {};
-      const onPressHelp = () => {};
-      const presses = nodes(OwnedToggle({ isOwned, hasHelp, onToggle, onPressHelp }), "Pressable");
-      const isHelpVisible = !isOwned && hasHelp;
-      assert.ok(
-        presses.every((press) => press.props.onPress === (isHelpVisible ? onPressHelp : onToggle)),
+      const onOpenTooltip = () => {};
+      const presses = nodes(
+        OwnedToggle({ isOwned, hasHelp, onToggle, onOpenTooltip }),
+        "Pressable",
       );
+      const isHelpVisible = !isOwned && hasHelp;
+      // 첫 말풍선 전후 동작은 화면이 정한다. 바구니는 늘 onToggle, ?는 말풍선 열기다.
+      assert.equal(presses[0].props.onPress, onToggle);
+      if (isHelpVisible) assert.equal(presses[1].props.onPress, onOpenTooltip);
       if (isHelpVisible) {
         assert.ok(presses[0].props.className.includes("pl-2"));
         assert.ok(presses[1].props.className.includes("pr-2"));

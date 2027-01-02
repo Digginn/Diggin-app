@@ -441,20 +441,28 @@ test("? 표시 여부를 확인하기 전에는 칩을 그리지 않아 진입�
   assert.equal(toggle().hasHelp, true, "처음부터 Help 상태로 그린다");
 });
 
-test("?가 있으면 바구니를 눌러도 첫 1회는 말풍선만 띄우고, 다음에 누르면 소장하며 소장된 뒤 ?를 숨긴다(BUG-221)", () => {
+test("?가 있으면 바구니를 눌러도 첫 1회는 말풍선만 띄우고, 본 뒤에는 바구니는 소장·?는 말풍선 다시 보기로 따로 동작한다(BUG-221)", () => {
   const { ItemDetailScreen, ownedRequests, ownedHelp, product } = setup({ id: "7" }, 0, {
     isStateful: true,
   });
   ownedHelp.isVisible = true;
   const toggle = () => nodes(ItemDetailScreen()).find((node) => node.type === "OwnedToggle").props;
-  toggle().onPressHelp();
-  assert.equal(toggle().isTooltipOpen, true, "디자인 확정: 첫 1회는 반드시 말풍선을 띄운다");
+  toggle().onToggle();
+  assert.equal(
+    toggle().isTooltipOpen,
+    true,
+    "디자인 확정: 첫 1회는 바구니를 눌러도 말풍선을 띄운다",
+  );
   assert.equal(ownedRequests.length, 0);
   toggle().onCloseTooltip();
   assert.equal(toggle().isTooltipOpen, false);
   assert.equal(ownedHelp.dismissed, 0, "말풍선을 닫아도 ?는 남는다");
-  toggle().onPressHelp();
-  assert.equal(ownedRequests.length, 1, "두 번째부터는 소장한다");
+  toggle().onOpenTooltip();
+  assert.equal(toggle().isTooltipOpen, true, "말풍선을 본 뒤 ?를 누르면 다시 볼 수 있다");
+  assert.equal(ownedRequests.length, 0);
+  toggle().onCloseTooltip();
+  toggle().onToggle();
+  assert.equal(ownedRequests.length, 1, "말풍선을 본 뒤 바구니는 소장한다");
   assert.equal(ownedRequests[0].isOwned, true);
   product.isOwned = true;
   toggle();
@@ -462,9 +470,13 @@ test("?가 있으면 바구니를 눌러도 첫 1회는 말풍선만 띄우고, 
 });
 
 test("?는 칩이 실제로 소장으로 바뀌어야 숨기고, 소장이 실패하면 남기며, 다른 화면에서 소장해도 숨긴다(BUG-221)", () => {
-  const { ItemDetailScreen, ownedRequests, ownedHelp, product } = setup({ id: "7" });
+  const { ItemDetailScreen, ownedRequests, ownedHelp, product } = setup({ id: "7" }, 0, {
+    isStateful: true,
+  });
   ownedHelp.isVisible = true;
   const render = () => nodes(ItemDetailScreen()).find((node) => node.type === "OwnedToggle").props;
+  // 말풍선을 이미 본 상태에서 바구니를 누른다.
+  render().onOpenTooltip();
   render().onToggle();
   assert.equal(ownedHelp.dismissed, 0, "누르기만 해서는 숨기지 않는다");
   ownedRequests[0].callbacks.onError();

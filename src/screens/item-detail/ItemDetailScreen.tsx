@@ -166,11 +166,17 @@ export function ItemDetailScreen() {
   useEffect(() => {
     if (isOwned && ownedHelp.isVisible) ownedHelp.dismiss();
   }, [isOwned, ownedHelp]);
-  /** 디자인 확정(BUG-221): ?가 있는 동안 어디를 눌러도 이번 진입의 첫 1회는 말풍선부터 띄운다. */
-  function pressOwnedHelp() {
-    if (hasShownOwnedTooltip) return toggleOwned();
+  function openOwnedTooltip() {
     setShownOwnedTooltip(true);
     setOwnedTooltipOpen(true);
+  }
+  /**
+   * 디자인 확정(BUG-221): ?가 있는 동안 이번 진입의 첫 1회는 바구니를 눌러도 말풍선부터 띄운다.
+   * 한 번 본 뒤에는 바구니는 소장 전환, ?는 말풍선 다시 보기로 따로 동작한다.
+   */
+  function pressOwnedBasket() {
+    if (!isOwned && hasOwnedHelp && !hasShownOwnedTooltip) return openOwnedTooltip();
+    toggleOwned();
   }
   const imageSourceUrl = product.data?.needsImage ? item?.sourceUrl : undefined;
   useEffect(() => {
@@ -361,8 +367,8 @@ export function ItemDetailScreen() {
               isDisabled={setOwned.isPending || saveFolders.isPending || isOpeningFolder}
               chipRef={ownedGuideRef}
               helpRef={ownedHelpGuideRef}
-              onToggle={toggleOwned}
-              onPressHelp={pressOwnedHelp}
+              onToggle={pressOwnedBasket}
+              onOpenTooltip={openOwnedTooltip}
               onCloseTooltip={() => setOwnedTooltipOpen(false)}
             />
           </View>
