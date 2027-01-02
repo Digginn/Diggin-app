@@ -88,7 +88,16 @@ export function ItemDetailScreen() {
   const guide = useFirstVisitGuide("item-detail");
   // PDT-008 ? 툴팁을 닫기 전까지 바구니 옆에 ?를 두고, 닫으면 계정 기준으로 다시 보이지 않는다.
   const ownedHelp = useFirstVisitGuide("owned-tooltip");
+  // BUG-273 ? 표시 여부를 받기 전에 그리면 칩이 32에서 64로 늘어난다. 정해진 뒤에 보이고,
+  // 메모 화면 등에서 돌아와 다시 확인하는 동안에는 마지막 값을 써 칩이 깜빡이지 않는다.
+  const checkedOwnedHelp = ownedHelp.isVisible || !ownedHelp.isPending ? ownedHelp.isVisible : null;
+  const [lastOwnedHelp, setLastOwnedHelp] = useState<boolean | null>(null);
+  if (checkedOwnedHelp !== null && checkedOwnedHelp !== lastOwnedHelp)
+    setLastOwnedHelp(checkedOwnedHelp);
+  const hasOwnedHelp = checkedOwnedHelp ?? lastOwnedHelp;
   const [isOwnedTooltipOpen, setOwnedTooltipOpen] = useState(false);
+  // BUG-221 말풍선을 봤는지는 계정 기준으로 남긴다. 기록이 없으면 첫 터치에 말풍선부터 띄운다.
+  const ownedTooltipUnseen = useFirstVisitGuide("owned-tooltip-seen");
   const showToast = useToast();
   const wishGuideRef = useRef<View>(null);
   const voteGuideRef = useRef<View>(null);
@@ -152,6 +161,23 @@ export function ItemDetailScreen() {
         isTogglingOwnedRef.current = false;
       },
     });
+  }
+  // 디자인 확정(BUG-221): ?는 칩이 처음 소장(Owned)이 된 순간부터 숨긴다. 말풍선을 닫아도 남는다.
+  // 소장이 실패하면 남기고, 수정 화면에서 소장했거나 응답 전에 화면을 떠났어도 다음에 소장으로 보이면 숨긴다.
+  useEffect(() => {
+    if (isOwned && ownedHelp.isVisible) ownedHelp.dismiss();
+  }, [isOwned, ownedHelp]);
+  function openOwnedTooltip() {
+    if (ownedTooltipUnseen.isVisible) ownedTooltipUnseen.dismiss();
+    setOwnedTooltipOpen(true);
+  }
+  /**
+   * 디자인 확정(BUG-221): ?가 있는 동안 계정에서 처음 1회는 바구니를 눌러도 말풍선부터 띄운다.
+   * 한 번 본 뒤에는 바구니는 소장 전환, ?는 말풍선 다시 보기로 따로 동작한다.
+   */
+  function pressOwnedBasket() {
+    if (!isOwned && hasOwnedHelp && ownedTooltipUnseen.isVisible) return openOwnedTooltip();
+    toggleOwned();
   }
   const imageSourceUrl = product.data?.needsImage ? item?.sourceUrl : undefined;
   useEffect(() => {
@@ -311,7 +337,7 @@ export function ItemDetailScreen() {
           </View>
 
           {/* PDT-001 나의 소장템 상품은 위시레벨이 없어 표시하지 않는다. PDT-008 오른쪽에 바구니를 둔다. */}
-          <View className="absolute bottom-3 left-[17px] h-12 flex-row items-center">
+          <View className="absolute bottom-3 left-4 h-12 flex-row items-center">
             <View ref={wishGuideRef} collapsable={false} className="h-12 justify-center">
               {isOwned ? null : (
                 <WishLevel
@@ -335,17 +361,16 @@ export function ItemDetailScreen() {
             </View>
             <OwnedToggle
               isOwned={isOwned}
-              hasHelp={ownedHelp.isVisible}
+              // 소장 칩은 ?가 없어 바로 그린다.
+              isHidden={hasOwnedHelp === null && !isOwned}
+              hasHelp={hasOwnedHelp ?? false}
               isTooltipOpen={isOwnedTooltipOpen}
               isDisabled={setOwned.isPending || saveFolders.isPending || isOpeningFolder}
               chipRef={ownedGuideRef}
               helpRef={ownedHelpGuideRef}
-              onToggle={toggleOwned}
-              onOpenTooltip={() => setOwnedTooltipOpen(true)}
-              onCloseTooltip={() => {
-                setOwnedTooltipOpen(false);
-                ownedHelp.dismiss();
-              }}
+              onToggle={pressOwnedBasket}
+              onOpenTooltip={openOwnedTooltip}
+              onCloseTooltip={() => setOwnedTooltipOpen(false)}
             />
           </View>
         </View>

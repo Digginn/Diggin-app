@@ -1,7 +1,8 @@
 create table private.first_visit_guides (
   id bigint generated always as identity primary key,
   user_id uuid not null references public.profiles (id) on delete cascade,
-  guide_kind text not null check (guide_kind in ('all', 'folder', 'item-detail', 'folder-detail', 'owned-tooltip')),
+  -- owned-tooltip: 소장템 ?를 숨긴 기록(처음 소장할 때), owned-tooltip-seen: 소장템 말풍선을 본 기록(PDT-008, BUG-221)
+  guide_kind text not null check (guide_kind in ('all', 'folder', 'item-detail', 'folder-detail', 'owned-tooltip', 'owned-tooltip-seen')),
   dismissed_at timestamptz not null default now(),
   unique (user_id, guide_kind)
 );
@@ -45,7 +46,7 @@ begin
   if target_user_id is distinct from viewer_id then
     raise exception 'not_authorized' using errcode = '42501';
   end if;
-  if target_guide_kind is null or target_guide_kind not in ('all', 'folder', 'item-detail', 'folder-detail', 'owned-tooltip') then
+  if target_guide_kind is null or target_guide_kind not in ('all', 'folder', 'item-detail', 'folder-detail', 'owned-tooltip', 'owned-tooltip-seen') then
     raise exception 'invalid_guide_kind' using errcode = '22023';
   end if;
   insert into private.first_visit_guides (user_id, guide_kind)

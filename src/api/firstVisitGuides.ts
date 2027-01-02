@@ -1,12 +1,8 @@
 import { supabase } from "@/lib/supabase";
 
-/** owned-tooltip은 상품 상세 나의 소장템 ? 툴팁을 닫은 기록이다(PDT-008). */
+/** owned-tooltip은 나의 소장템 ?를 숨긴 기록(처음 소장할 때), owned-tooltip-seen은 소장템 말풍선을 본 기록이다(PDT-008). */
 export type FirstVisitGuideKind =
-  | "all"
-  | "folder"
-  | "folder-detail"
-  | "item-detail"
-  | "owned-tooltip";
+  "all" | "folder" | "folder-detail" | "item-detail" | "owned-tooltip" | "owned-tooltip-seen";
 
 export async function fetchDismissedFirstVisitGuides(userId: string) {
   const { data, error } = await supabase.rpc("get_first_visit_guides", {

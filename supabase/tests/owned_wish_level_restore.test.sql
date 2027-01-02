@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(13);
+select plan(14);
 
 insert into auth.users (id, email) values ('27900000-0000-0000-0000-000000000001', 'owned@test.dev');
 
@@ -83,6 +83,13 @@ select public.dismiss_first_visit_guide(
 select ok(
   'owned-tooltip' = any(public.get_first_visit_guides('27900000-0000-0000-0000-000000000001')),
   '나의 소장템 툴팁을 닫은 기록을 계정에 남긴다'
+);
+-- BUG-221 말풍선을 본 기록은 계정 기준으로 남긴다
+select public.dismiss_first_visit_guide(
+  '27900000-0000-0000-0000-000000000001', 'owned-tooltip-seen');
+select ok(
+  'owned-tooltip-seen' = any(public.get_first_visit_guides('27900000-0000-0000-0000-000000000001')),
+  '나의 소장템 말풍선을 본 기록을 계정에 남긴다'
 );
 
 select * from finish();
