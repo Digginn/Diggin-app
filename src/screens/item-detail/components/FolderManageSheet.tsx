@@ -6,7 +6,6 @@ import AddIcon from "@/assets/images/folder/icon-folder-add.svg";
 import SelectedIcon from "@/assets/images/folder/icon-folder-selected.svg";
 import { BottomSheet } from "@/components/BottomSheet";
 import { Button } from "@/components/Button";
-import { ActionModal } from "@/components/modal";
 import { FolderNameModal } from "@/screens/folder/components/FolderNameModal";
 import { FolderToast } from "@/screens/folder/components/FolderToast";
 import { FOLDER_MESSAGES } from "@/screens/folder/constants/folderMessages";
@@ -64,7 +63,6 @@ export function FolderManageSheet({
   const [selectedIds, setSelectedIds] = useState(selectedFolderIds);
   const [isCreating, setIsCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
-  const [pendingOwnedFolderId, setPendingOwnedFolderId] = useState<string | null>(null);
   const listRef = useRef<ScrollView>(null);
   // isCompleting은 다시 그린 뒤에야 버튼을 막아, 그 사이 들어온 연타는 여기서 막는다.
   const isSubmittingRef = useRef(false);
@@ -75,10 +73,8 @@ export function FolderManageSheet({
     ? selectedIds.filter((id) => folders.some((folder) => folder.id === id))
     : selectedIds;
   const isCompleteDisabled = isCompleting || (isBulk && completeIds.length === 0);
-  const orderedFolders = [
-    ...folders.filter((folder) => folder.isOwnedItems),
-    ...folders.filter((folder) => !folder.isOwnedItems),
-  ];
+  // 소장은 상품 상세 바구니에서만 바꾼다. 행만 숨기고 선택은 그대로 보내 소장 상태를 유지한다.
+  const visibleFolders = folders.filter((folder) => !folder.isOwnedItems);
 
   async function complete() {
     if (isCompleteDisabled || isSubmittingRef.current) return;
@@ -93,7 +89,7 @@ export function FolderManageSheet({
   }
 
   function close() {
-    // 시트 밖에서 보낸 요청(소장템 유지 여부 Modal 등)도 isCompleting으로 막는다.
+    // 시트 밖에서 보낸 요청도 isCompleting으로 막는다.
     if (!isSubmittingRef.current && !isCompleting) onClose();
   }
 
@@ -107,7 +103,7 @@ export function FolderManageSheet({
       onRequestClose={close}
       isCloseConfirmed={isCompleting}
       maxHeight={702}
-      height={!isInline && isNewItem && folders.length >= 9 ? 702 : undefined}
+      height={!isInline && isNewItem && visibleFolders.length >= 9 ? 702 : undefined}
       className="rounded-t-[20px]"
       handleClassName="mb-4 h-1 w-9 self-center rounded-sm bg-gray-300"
       scrimOpacity={0.36}
@@ -150,33 +146,7 @@ export function FolderManageSheet({
               }
             }}
           />
-        ) : (
-          <ActionModal
-            visible={pendingOwnedFolderId !== null}
-            type="2Btn"
-            title="기존 폴더에서도 삭제할까요?"
-            description={"나의 소장템에 추가한 후,\n기존 폴더의 아이템을 유지할지 선택해 주세요."}
-            secondaryAction={{
-              label: "유지하기",
-              onPress: () => setPendingOwnedFolderId(null),
-            }}
-            primaryAction={{
-              label: "삭제하기",
-              onPress: () => {
-                setSelectedIds((previous) =>
-                  previous.filter((id) =>
-                    folders.some((folder) => folder.id === id && folder.isOwnedItems),
-                  ),
-                );
-                setPendingOwnedFolderId(null);
-              },
-            }}
-            onRequestClose={() => {
-              setSelectedIds((previous) => previous.filter((id) => id !== pendingOwnedFolderId));
-              setPendingOwnedFolderId(null);
-            }}
-          />
-        ))
+        ) : undefined)
       }
     >
       {/* 높이를 정하지 않아 폴더 수만큼 자라고, maxHeight 에 닿으면 목록이 줄며 스크롤된다.
@@ -198,8 +168,8 @@ export function FolderManageSheet({
           contentContainerClassName="gap-2"
           showsVerticalScrollIndicator={false}
         >
-          {orderedFolders.length === 0 && folderListFallback}
-          {orderedFolders.map((folder) => {
+          {visibleFolders.length === 0 && folderListFallback}
+          {visibleFolders.map((folder) => {
             const isSelected = selectedIds.includes(folder.id);
             const isDisabled = isCompleting;
             return (
@@ -214,25 +184,13 @@ export function FolderManageSheet({
                     "h-12 flex-row items-center justify-between rounded pl-4 pr-1.5 active:opacity-75",
                     isSelected && "bg-gray-100",
                   )}
-                  onPress={() => {
+                  onPress={() =>
                     setSelectedIds((previous) =>
                       isSelected
                         ? previous.filter((id) => id !== folder.id)
                         : [...previous, folder.id],
-                    );
-                    // 담겨 있는 일반 폴더가 있을 때만 그 폴더에서 뺄지 묻는다.
-                    const hasCustomFolder = selectedIds.some((id) =>
-                      folders.some((other) => other.id === id && !other.isOwnedItems),
-                    );
-                    if (
-                      !isBulk &&
-                      !isNewItem &&
-                      folder.isOwnedItems &&
-                      !isSelected &&
-                      hasCustomFolder
                     )
-                      setPendingOwnedFolderId(folder.id);
-                  }}
+                  }
                 >
                   <Text numberOfLines={1} className="flex-1 text-gray-900 font-b2">
                     {folder.name}

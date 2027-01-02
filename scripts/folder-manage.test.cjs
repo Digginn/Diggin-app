@@ -12,7 +12,7 @@ function nodes(node) {
   return [node, ...React.Children.toArray(node.props.children).flatMap(nodes)];
 }
 
-test("폴더 관리와 추가 모드에서 소장템 선택을 각각 처리한다", async () => {
+test("폴더 관리 시트는 소장템 행 없이 기존 소장 상태를 유지하고 추가 모드는 선택한 폴더만 보낸다", async () => {
   const state = [];
   let cursor = 0;
   const completed = [];
@@ -39,7 +39,6 @@ test("폴더 관리와 추가 모드에서 소장템 선택을 각각 처리한�
     },
     "@/components/BottomSheet": { BottomSheet: "BottomSheet" },
     "@/components/Button": { Button: "Button" },
-    "@/components/modal": { ActionModal: "ActionModal" },
     "@/screens/folder/components/FolderNameModal": { FolderNameModal: "FolderNameModal" },
     "@/screens/folder/components/FolderToast": { FolderToast: "FolderToast" },
     "@/screens/folder/constants/folderMessages": { FOLDER_MESSAGES: {} },
@@ -83,35 +82,15 @@ test("폴더 관리와 추가 모드에서 소장템 선택을 각각 처리한�
     });
   };
   const row = (name) => nodes(render()).find((node) => node.props.accessibilityLabel === name);
-  const modal = () => render().props.overlay.props;
   const finish = () =>
     nodes(render())
       .find((node) => node.type === "Button")
       .props.onPress();
-  assert.equal(modal().visible, false);
-  row("나의 소장템").props.onPress();
-  assert.equal(modal().visible, true);
-  assert.equal(completed.length, 0);
-  modal().secondaryAction.onPress();
-  finish();
-  assert.deepEqual(completed.pop(), ["pants", "owned"]);
-  row("나의 소장템").props.onPress();
-  assert.equal(modal().visible, false, "선택 해제 시 모달 없음");
-  row("나의 소장템").props.onPress();
-  modal().onRequestClose();
-  assert.equal(row("나의 소장템").props.accessibilityState.checked, false);
-  assert.equal(row("바지").props.accessibilityState.checked, true);
-  row("나의 소장템").props.onPress();
-  modal().primaryAction.onPress();
-  assert.equal(row("바지").props.accessibilityState.checked, false);
-  finish();
-  assert.deepEqual(completed.pop(), ["owned"]);
-
-  // 담긴 일반 폴더가 없으면 뺄 폴더가 없으니 묻지 않는다.
-  state.length = 0;
-  initialSelected = [];
-  row("나의 소장템").props.onPress();
-  assert.equal(modal().visible, false);
+  // 소장은 상품 상세 바구니에서만 바꾸고, 시트에서 완료해도 소장 상태는 그대로 보낸다.
+  initialSelected = ["owned", "pants"];
+  assert.equal(row("나의 소장템"), undefined);
+  assert.equal(render().props.overlay, undefined);
+  row("바지").props.onPress();
   finish();
   assert.deepEqual(completed.pop(), ["owned"]);
 
@@ -122,10 +101,8 @@ test("폴더 관리와 추가 모드에서 소장템 선택을 각각 처리한�
   assert.equal(render().props.isScrimClosable, false);
   assert.equal(nodes(render()).find((node) => node.type === "Button").props.isDisabled, true);
   row("바지").props.onPress();
-  row("나의 소장템").props.onPress();
-  assert.equal(modal().visible, false);
   finish();
-  assert.deepEqual(completed.pop(), ["pants", "owned"]);
+  assert.deepEqual(completed.pop(), ["pants"]);
 
   row("새 폴더 만들기").props.onPress();
   const createDialog = render().props.overlay.props;
@@ -146,5 +123,5 @@ test("폴더 관리와 추가 모드에서 소장템 선택을 각각 처리한�
     1,
   );
   await finish();
-  assert.deepEqual(completed.pop(), ["owned", "new"], "삭제된 폴더는 재시도에서 제외된다");
+  assert.deepEqual(completed.pop(), ["new"], "삭제된 폴더는 재시도에서 제외된다");
 });
