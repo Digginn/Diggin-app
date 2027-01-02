@@ -30,7 +30,8 @@ const tooltipIcons = {
 const arrowClassNames: Record<TooltipArrowPosition, string> = {
   top: "absolute -top-2.5 right-[25px]",
   left: "absolute left-[-10px] top-3",
-  bottom: "absolute -bottom-2.5 left-[11px]",
+  // Figma Polygon 틀(16)이 말풍선 왼쪽 11에 있고 삼각형(13.86)은 그 가운데에 그려진다.
+  bottom: "absolute -bottom-2.5 left-[12px]",
 };
 const arrowRotations: Partial<Record<TooltipArrowPosition, string>> = {
   left: "-90deg",

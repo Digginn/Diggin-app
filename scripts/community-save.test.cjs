@@ -452,7 +452,10 @@ function folderHarness() {
     cursor = 0;
     return FolderManageSheet({
       isNewItem: true,
-      folders: [{ id: "1", name: "소장템", isOwnedItems: true }],
+      folders: [
+        { id: "1", name: "소장템", isOwnedItems: true },
+        { id: "3", name: "바지" },
+      ],
       selectedFolderIds: [],
       onClose() {},
       onComplete() {},
@@ -461,23 +464,19 @@ function folderHarness() {
   };
 }
 
-test("새 상품의 소장템 선택에는 기존 폴더 삭제 안내가 없고 9개부터 높이를 고정한다", () => {
+test("새 상품 폴더 선택은 소장템 행 없이 일반 폴더 9개부터 높이를 고정한다", () => {
   const render = folderHarness();
-  nodes(render(), "Pressable")
-    .find((row) => row.props.accessibilityLabel === "소장템")
-    .props.onPress();
-  assert.equal(render().props.overlay.props.visible, false);
-  assert.equal(
-    nodes(render(), "Pressable").find((row) => row.props.accessibilityLabel === "소장템").props
-      .accessibilityState.checked,
-    true,
-  );
+  const labels = (tree) => nodes(tree, "Pressable").map((row) => row.props.accessibilityLabel);
+  assert.equal(labels(render()).includes("소장템"), false);
+  assert.equal(render().props.overlay, undefined);
+  const custom = (length) => Array.from({ length }, (_, id) => ({ id: String(id), name: "폴더" }));
   assert.equal(render().props.height, undefined);
   assert.equal(
-    render({ folders: Array.from({ length: 9 }, (_, id) => ({ id: String(id), name: "폴더" })) })
-      .props.height,
-    702,
+    render({ folders: [{ id: "o", name: "소장템", isOwnedItems: true }, ...custom(8)] }).props
+      .height,
+    undefined,
   );
+  assert.equal(render({ folders: custom(9) }).props.height, 702);
 });
 
 test("폴더 생성 실패 안내와 기존 선택을 유지하고 재시도 성공한 폴더를 자동 선택한다", async () => {
@@ -491,7 +490,7 @@ test("폴더 생성 실패 안내와 기존 선택을 유지하고 재시도 성
     getCreateErrorMessage: () => "50개 제한",
   };
   nodes(render(props), "Pressable")
-    .find((row) => row.props.accessibilityLabel === "소장템")
+    .find((row) => row.props.accessibilityLabel === "바지")
     .props.onPress();
   nodes(render(props), "Pressable")
     .find((row) => row.props.accessibilityLabel === "새 폴더 만들기")
@@ -516,7 +515,7 @@ test("폴더 생성 실패 안내와 기존 선택을 유지하고 재시도 성
     }),
     "Button",
   )[0].props.onPress();
-  assert.deepEqual(Array.from(selected), ["1", "2"]);
+  assert.deepEqual(Array.from(selected), ["3", "2"]);
 });
 
 test("저장 중 연타·닫기를 막고 실패해도 폴더 선택을 유지해 재시도한다", async () => {
@@ -534,7 +533,7 @@ test("저장 중 연타·닫기를 막고 실패해도 폴더 선택을 유지�
     onClose: () => closed++,
   };
   nodes(render(props), "Pressable")
-    .find((row) => row.props.accessibilityLabel === "소장템")
+    .find((row) => row.props.accessibilityLabel === "바지")
     .props.onPress();
   const finish = () => nodes(render(props), "Button")[0].props.onPress();
   const pending = finish();
@@ -545,7 +544,7 @@ test("저장 중 연타·닫기를 막고 실패해도 폴더 선택을 유지�
   reject(Error("offline"));
   await pending;
   assert.equal(
-    nodes(render(props), "Pressable").find((row) => row.props.accessibilityLabel === "소장템").props
+    nodes(render(props), "Pressable").find((row) => row.props.accessibilityLabel === "바지").props
       .accessibilityState.checked,
     true,
   );

@@ -23,7 +23,12 @@ export function FolderItemsDeleteModal({
   onCancel,
 }: FolderItemsDeleteModalProps) {
   const [isEverywhere, setIsEverywhere] = useState(false);
-  // 체크 상태는 선택 모드마다 새로 그려(key) 초기화한다.
+  // 오프라인 실패 뒤 선택을 바꿔 다시 열 수 있어(ISS-181) 열 때마다 체크를 푼다.
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    if (visible) setIsEverywhere(false);
+  }
   const cancel = () => {
     if (!isDeleting) onCancel();
   };

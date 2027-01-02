@@ -1,15 +1,25 @@
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useState, type RefObject } from "react";
-import { Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import {
+  findNodeHandle,
+  Modal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, Mask, Rect } from "react-native-svg";
 
 import LinkIcon from "@/assets/images/first-visit/icon-link.svg";
 import ShareIcon from "@/assets/images/first-visit/icon-share.svg";
-import PointerDot from "@/assets/images/first-visit/image-pointer-dot.svg";
 import type { FirstVisitGuideKind } from "@/hooks/useFirstVisitGuide";
 import { useNativeModalVisible } from "@/hooks/useNativeModalVisible";
 import { colors } from "@/theme";
+
+import { DigginTutorialWindow } from "../../modules/diggin-tutorial-window";
 
 type Target = "owned" | "fab" | "wish" | "vote" | "card" | "basket" | "basketHelp";
 
@@ -63,9 +73,19 @@ function CoachPointer({
               "linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,1))",
           }}
         />
-        <View style={{ position: "absolute", left: -11, top: length - 21 }}>
-          <PointerDot />
-        </View>
+        {/* SVG 필터 그림자는 앱에서 그려지지 않아 View 그림자로 둔다(Figma Dot #FFFFFF 60%, Blur 10, Spread 3). */}
+        <View
+          style={{
+            position: "absolute",
+            left: 2,
+            top: length - 8,
+            width: 8,
+            height: 8,
+            borderRadius: 4,
+            backgroundColor: colors.gray[0],
+            boxShadow: "0px 0px 10px 3px rgba(255, 255, 255, 0.6)",
+          }}
+        />
       </View>
     </View>
   );
@@ -107,6 +127,15 @@ export function FirstVisitGuide({
   targets?: GuideTargets;
   onClose: () => void;
 }) {
+  const modalRef = useRef<Modal>(null);
+  function configureNavigationBar() {
+    const tag = findNodeHandle(modalRef.current);
+    if (tag == null) return;
+    void DigginTutorialWindow?.applyNavigationBar(tag).catch((error) => {
+      if (__DEV__ && modalRef.current) console.warn("튜토리얼 내비게이션 바 설정 실패", error);
+    });
+  }
+
   // 로딩 창이 사라지는 렌더에서 바로 띄우면 그 창이 아직 닫히는 중으로 잡히지 않아 iOS가 무시한다.
   // 한 프레임 뒤에 띄워 닫힘을 먼저 기다리게 한다.
   const [isReady, setReady] = useState(false);
@@ -122,6 +151,9 @@ export function FirstVisitGuide({
     return () => clearTimeout(timer);
   }, [isNativeVisible]);
   const { width, height } = useWindowDimensions();
+  const [modalSize, setModalSize] = useState<{ width: number; height: number } | null>(null);
+  const dimWidth = modalSize?.width ?? "100%";
+  const dimHeight = modalSize?.height ?? "100%";
   const insets = useSafeAreaInsets();
   const [bounds, setBounds] = useState<Partial<Record<Target, Bounds>>>({});
 
@@ -190,13 +222,14 @@ export function FirstVisitGuide({
       };
     }
     if (target === "wish") {
+      // Figma TUT-03 칩(32)보다 위아래 4 큰 40, 모서리 Full(REQ-094).
       return {
         ...rect,
         x: rect.x - 4,
-        y: rect.y + 6,
+        y: rect.y + 4,
         width: rect.width + 8,
-        height: 36,
-        radius: 18,
+        height: 40,
+        radius: 20,
       };
     }
     return {
@@ -215,6 +248,8 @@ export function FirstVisitGuide({
           Android 안내 창은 뜨는 순간 화면의 설정을 복사하므로 한 프레임 뒤에 뜨는 창보다 먼저 바꾼다. */}
       <StatusBar style="dark" />
       <Modal
+        ref={modalRef}
+        onShow={Platform.OS === "android" ? configureNavigationBar : undefined}
         visible={isNativeVisible}
         transparent
         statusBarTranslucent
@@ -224,27 +259,43 @@ export function FirstVisitGuide({
           if (canClose) onClose();
         }}
       >
-        <View className="flex-1" accessibilityViewIsModal>
-          {/* 측정한 크기가 실제 창보다 작으면 오른쪽에 Dim 빈틈이 생겨(BUG-199) 창 전체를 비율로 덮는다. */}
-          <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
+        <View
+          className="flex-1"
+          accessibilityViewIsModal
+          onLayout={
+            Platform.OS === "android"
+              ? ({ nativeEvent: { layout } }) => {
+                  if (layout.width > 0 && layout.height > 0) {
+                    // Svg는 숫자 크기를 정수 dp로 자르므로 마지막 물리 픽셀까지 덮는다.
+                    setModalSize({
+                      width: Math.ceil(layout.width),
+                      height: Math.ceil(layout.height),
+                    });
+                  }
+                }
+              : undefined
+          }
+        >
+          {/* Android SVG의 백분율은 부분 갱신 때 캔버스의 잘린 영역을 기준으로 계산될 수 있다. */}
+          <Svg width={dimWidth} height={dimHeight} style={StyleSheet.absoluteFill}>
             <Defs>
               <Mask
                 id="first-visit-spotlight"
                 maskUnits="userSpaceOnUse"
                 x={0}
                 y={0}
-                width="100%"
-                height="100%"
+                width={dimWidth}
+                height={dimHeight}
               >
-                <Rect width="100%" height="100%" fill="white" />
+                <Rect width={dimWidth} height={dimHeight} fill="white" />
                 {holes.map((rect, index) => (
                   <Rect key={index} {...rect} rx={rect.radius} fill="black" />
                 ))}
               </Mask>
             </Defs>
             <Rect
-              width="100%"
-              height="100%"
+              width={dimWidth}
+              height={dimHeight}
               fill={colors.gray[1000]}
               opacity={0.72}
               mask="url(#first-visit-spotlight)"

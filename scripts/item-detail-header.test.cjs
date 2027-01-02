@@ -32,7 +32,10 @@ function nodes(node) {
   return [node, ...React.Children.toArray(node.props.children).flatMap(nodes)];
 }
 
-function setup(params = { id: "1" }, bottomInset = 0) {
+function setup(params = { id: "1" }, bottomInset = 0, { isStateful = false } = {}) {
+  // isStateful이면 다시 그려도 useState 값이 이어진다. 기본은 늘 처음 값이다.
+  const cells = [];
+  let stateCursor = 0;
   const moreSvg = (props) => React.createElement("MoreSvg", props);
   const state = { thumbnailUrl: "https://shop.test/dark.jpg", backDark: true, moreDark: true };
   const sampled = [];
@@ -43,6 +46,9 @@ function setup(params = { id: "1" }, bottomInset = 0) {
   const ownedRequests = [];
   const productPatches = [];
   const toasts = [];
+  const ownedHelp = { isVisible: false, isPending: false, dismissed: 0 };
+  // 소장템 말풍선을 본 기록(owned-tooltip-seen). isVisible은 아직 안 봤다는 뜻이다.
+  const ownedTooltipUnseen = { isVisible: false, dismissed: 0 };
   const folderRefetches = [];
   const foldersQuery = {
     data: [],
@@ -66,7 +72,15 @@ function setup(params = { id: "1" }, bottomInset = 0) {
         if (!(index in refs)) refs[index] = { current: initial };
         return refs[index];
       },
-      useState: (initial) => [initial, () => {}],
+      useState: (initial) => {
+        if (!isStateful) return [initial, () => {}];
+        const index = stateCursor++;
+        if (!(index in cells)) cells[index] = initial;
+        return [
+          cells[index],
+          (next) => (cells[index] = typeof next === "function" ? next(cells[index]) : next),
+        ];
+      },
     },
     "react-native": {
       Platform: { OS: "android" },
@@ -107,7 +121,24 @@ function setup(params = { id: "1" }, bottomInset = 0) {
       IconKebab: ({ className, ...props }) =>
         moreSvg({ ...props, color: className === "text-gray-0" ? "#FFFFFF" : "#1E1E1E" }),
     },
-    "@/hooks/useFirstVisitGuide": { useFirstVisitGuide: () => ({ isVisible: false }) },
+    "@/hooks/useFirstVisitGuide": {
+      useFirstVisitGuide: (kind) =>
+        kind === "owned-tooltip"
+          ? {
+              isVisible: ownedHelp.isVisible,
+              isPending: ownedHelp.isPending,
+              dismiss: () => ownedHelp.dismissed++,
+            }
+          : kind === "owned-tooltip-seen"
+            ? {
+                isVisible: ownedTooltipUnseen.isVisible,
+                dismiss: () => {
+                  ownedTooltipUnseen.dismissed++;
+                  ownedTooltipUnseen.isVisible = false;
+                },
+              }
+            : { isVisible: false },
+    },
     "@/hooks/useToast": { useToast: () => (message) => toasts.push(message) },
     "@/hooks/useFolders": { useFolders: () => foldersQuery },
     "@/hooks/useCreateFolder": { useCreateFolder: () => ({}) },
@@ -121,7 +152,11 @@ function setup(params = { id: "1" }, bottomInset = 0) {
         isError: product.isError,
         error: product.error,
         data: product.hasData
-          ? { values: { thumbnailUrl: state.thumbnailUrl, brand: "" }, source: product.source }
+          ? {
+              values: { thumbnailUrl: state.thumbnailUrl, brand: "" },
+              source: product.source,
+              isOwned: product.isOwned ?? false,
+            }
           : undefined,
       }),
     },
@@ -174,6 +209,7 @@ function setup(params = { id: "1" }, bottomInset = 0) {
   const { ItemDetailScreen } = load("src/screens/item-detail/ItemDetailScreen.tsx", mocks);
   const render = () => {
     refCursor = 0;
+    stateCursor = 0;
     return ItemDetailScreen();
   };
   return {
@@ -185,6 +221,8 @@ function setup(params = { id: "1" }, bottomInset = 0) {
     events,
     product,
     ownedRequests,
+    ownedHelp,
+    ownedTooltipUnseen,
     productPatches,
     toasts,
     folderRefetches,
@@ -419,6 +457,139 @@ test("이미 보이는 상세는 오프라인으로 다시 불러오지 못할 �
   assert.equal(hasErrorState(), true);
 });
 
+test("? 표시 여부를 확인하기 전에는 칩을 그리지 않아 진입할 때 32에서 64로 늘어나지 않는다(BUG-273)", () => {
+  const { ItemDetailScreen, ownedHelp } = setup({ id: "7" });
+  const toggle = () => nodes(ItemDetailScreen()).find((node) => node.type === "OwnedToggle").props;
+  ownedHelp.isPending = true;
+  assert.equal(toggle().isHidden, true);
+  assert.equal(toggle().hasHelp, false);
+  ownedHelp.isPending = false;
+  ownedHelp.isVisible = true;
+  assert.equal(toggle().isHidden, false);
+  assert.equal(toggle().hasHelp, true, "처음부터 Help 상태로 그린다");
+});
+
+test("?가 있으면 계정에서 말풍선을 처음 볼 때까지 바구니도 말풍선을 띄우고, 본 뒤에는 바구니는 소장·?는 말풍선 다시 보기로 따로 동작한다(BUG-221)", () => {
+  const { ItemDetailScreen, ownedRequests, ownedHelp, ownedTooltipUnseen, product } = setup(
+    { id: "7" },
+    0,
+    {
+      isStateful: true,
+    },
+  );
+  ownedHelp.isVisible = true;
+  ownedTooltipUnseen.isVisible = true;
+  const toggle = () => nodes(ItemDetailScreen()).find((node) => node.type === "OwnedToggle").props;
+  toggle().onToggle();
+  assert.equal(
+    toggle().isTooltipOpen,
+    true,
+    "디자인 확정: 첫 1회는 바구니를 눌러도 말풍선을 띄운다",
+  );
+  assert.equal(ownedRequests.length, 0);
+  assert.equal(ownedTooltipUnseen.dismissed, 1, "말풍선을 본 기록을 계정에 남긴다");
+  toggle().onCloseTooltip();
+  assert.equal(toggle().isTooltipOpen, false);
+  assert.equal(ownedHelp.dismissed, 0, "말풍선을 닫아도 ?는 남는다");
+  toggle().onOpenTooltip();
+  assert.equal(toggle().isTooltipOpen, true, "말풍선을 본 뒤 ?를 누르면 다시 볼 수 있다");
+  assert.equal(ownedRequests.length, 0);
+  toggle().onCloseTooltip();
+  toggle().onToggle();
+  assert.equal(ownedRequests.length, 1, "말풍선을 본 뒤 바구니는 소장한다");
+  assert.equal(ownedRequests[0].isOwned, true);
+  product.isOwned = true;
+  toggle();
+  assert.equal(ownedHelp.dismissed, 1, "칩이 처음 소장으로 바뀐 순간 ?를 숨긴다");
+});
+
+test("?는 칩이 실제로 소장으로 바뀌어야 숨기고, 소장이 실패하면 남기며, 다른 화면에서 소장해도 숨긴다(BUG-221)", () => {
+  const { ItemDetailScreen, ownedRequests, ownedHelp, product } = setup({ id: "7" }, 0, {
+    isStateful: true,
+  });
+  ownedHelp.isVisible = true;
+  const render = () => nodes(ItemDetailScreen()).find((node) => node.type === "OwnedToggle").props;
+  // 말풍선을 이미 본 상태에서 바구니를 누른다.
+  render().onOpenTooltip();
+  render().onToggle();
+  assert.equal(ownedHelp.dismissed, 0, "누르기만 해서는 숨기지 않는다");
+  ownedRequests[0].callbacks.onError();
+  ownedRequests[0].callbacks.onSettled();
+  render();
+  assert.equal(ownedHelp.dismissed, 0, "소장이 실패하면 칩이 소장으로 바뀌지 않아 ?를 남긴다");
+  // 소장에 성공했거나, 수정 화면에서 소장했거나, 응답 전에 나갔다 돌아와 소장으로 보일 때
+  product.isOwned = true;
+  render();
+  assert.equal(ownedHelp.dismissed, 1);
+});
+
+test("소장 해제는 되살아난 위시레벨과 함께 반영해 미선택 상태를 거치지 않고, 다시 불러오지 못하면 해제만 반영한다", async () => {
+  const { MutationObserver, QueryClient, QueryObserver } = require("@tanstack/react-query");
+  const productKeys = { all: ["products"], detail: (id) => ["products", "detail", id] };
+  for (const isOnline of [true, false]) {
+    let isServerOwned = true;
+    let detailFetches = 0;
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { useSetOwned } = load("src/screens/item-detail/mutations/useSetOwned.ts", {
+      "@tanstack/react-query": {
+        useMutation: (options) => new MutationObserver(queryClient, options),
+        useQueryClient: () => queryClient,
+      },
+      "@/api/folders": {
+        folderKeys: { all: ["folders"] },
+        setOwned: async (_, isOwned) => {
+          isServerOwned = isOwned;
+        },
+      },
+      "@/api/products": { productKeys },
+    });
+    const detail = new QueryObserver(queryClient, {
+      queryKey: productKeys.detail("7"),
+      queryFn: async () => {
+        detailFetches += 1;
+        if (!isOnline) throw new Error("offline");
+        return isServerOwned
+          ? { isOwned: true, values: { wishLevel: null } }
+          : { isOwned: false, values: { wishLevel: "high" } };
+      },
+      enabled: false,
+    });
+    const unsubscribe = detail.subscribe(() => {});
+    queryClient.setQueryData(productKeys.detail("7"), {
+      isOwned: true,
+      values: { wishLevel: null },
+    });
+    detail.setOptions({ ...detail.options, enabled: true });
+    // 화면 알림은 묶여서 오므로 캐시에 쓰인 값을 모두 기록한다.
+    const seen = [];
+    const query = queryClient.getQueryCache().find({ queryKey: productKeys.detail("7") });
+    const setData = query.setData.bind(query);
+    query.setData = (data, options) => (seen.push(data), setData(data, options));
+
+    const fetchesBefore = detailFetches;
+    await useSetOwned("7").mutate(false);
+    // 무효화로 인한 다시 불러오기가 끝날 때까지 기다린다.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    if (isOnline)
+      assert.equal(
+        detailFetches - fetchesBefore,
+        1,
+        "다시 불러온 상세를 무효화로 또 부르지 않는다",
+      );
+    const unowned = seen.filter((data) => !data.isOwned);
+    if (isOnline) {
+      assert.ok(unowned.length > 0);
+      assert.ok(
+        unowned.every((data) => data.values.wishLevel === "high"),
+        "해제된 순간부터 소장 전 위시레벨이 보여야 한다(BUG-205)",
+      );
+    } else {
+      assert.equal(queryClient.getQueryData(productKeys.detail("7")).isOwned, false);
+    }
+    unsubscribe();
+  }
+});
+
 test("공유·딥링크로 바로 연 상세에서 뒤로 가면 ALL로 이동하고, 이전 화면이 있으면 그대로 돌아간다", () => {
   const { ItemDetailScreen, navigation } = setup({ id: "7", from: "already_saved" });
   const back = () =>
@@ -444,4 +615,15 @@ test("Android 시스템 뒤로가기는 상세에 이전 화면이 없을 때만
   assert.equal(navigation.calls.length, 1);
   navigation.blur();
   assert.equal(navigation.systemBack, undefined);
+});
+
+test("계정에서 이미 말풍선을 봤다면 다른 상품 상세에서도 첫 터치에 바구니가 바로 소장한다(BUG-221)", () => {
+  const { ItemDetailScreen, ownedRequests, ownedHelp, ownedTooltipUnseen } = setup({ id: "8" });
+  ownedHelp.isVisible = true;
+  ownedTooltipUnseen.isVisible = false;
+  const toggle = () => nodes(ItemDetailScreen()).find((node) => node.type === "OwnedToggle").props;
+  toggle().onToggle();
+  assert.equal(toggle().isTooltipOpen, false);
+  assert.equal(ownedRequests.length, 1);
+  assert.equal(ownedRequests[0].isOwned, true);
 });

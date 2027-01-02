@@ -13,6 +13,8 @@ import { colors } from "@/theme";
 import { WISH_LEVEL_DOT_CLASSNAMES, WISH_LEVEL_LABELS, type WishLevelKey } from "@/types/wish-item";
 
 const HINT_BUTTON_SIZE = 48;
+// LevelList py-2.5
+const LIST_PADDING_Y = 10;
 
 const SCRIM_COLORS = ["rgba(255, 255, 255, 0.88)", "rgba(255, 255, 255, 0)"] as const;
 
@@ -169,9 +171,13 @@ export function WishLevel({
     });
   }
 
+  // Figma PDT-02: 상세에서 위로 펼친 목록은 보이는 칩과 8 떨어진다. 목록 위아래 여백 10을 빼 2 내린다.
+  const listBottom = screenHeight - chipLayout.y - (openDirection === "up" ? 2 : 0);
   const listPosition = isUp
-    ? { bottom: screenHeight - chipLayout.y, left: chipLayout.x }
+    ? { bottom: listBottom, left: chipLayout.x }
     : { top: chipLayout.y + chipLayout.height, left: chipLayout.x };
+  // Figma PDT-03: ?(48)는 첫 레벨 칩 바로 위에 붙고, 말풍선은 ? 터치 영역과 10 떨어진다.
+  const hintTop = screenHeight - listBottom - listHeight + LIST_PADDING_Y - HINT_BUTTON_SIZE;
 
   return (
     <View
@@ -237,10 +243,7 @@ export function WishLevel({
               accessibilityLabel="위시 레벨 설명"
               accessibilityRole="button"
               className="absolute size-12 items-center justify-center active:opacity-75"
-              style={{
-                top: chipLayout.y - listHeight - HINT_BUTTON_SIZE,
-                left: chipLayout.x - 5,
-              }}
+              style={{ top: hintTop, left: chipLayout.x - 5 }}
               onPress={() => setHintOpen((prev) => !prev)}
             >
               <HintIcon className="size-6" />
@@ -249,7 +252,7 @@ export function WishLevel({
               <View
                 className="absolute"
                 style={{
-                  bottom: screenHeight - (chipLayout.y - listHeight - HINT_BUTTON_SIZE) + 11,
+                  bottom: screenHeight - hintTop + 10,
                   left: chipLayout.x,
                 }}
               >

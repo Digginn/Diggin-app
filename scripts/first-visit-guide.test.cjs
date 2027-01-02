@@ -81,7 +81,9 @@ function guideHarness({ records = new Map(), storageFailure = false } = {}) {
     records,
     reads,
     writes,
-    render: (kind = "all", enabled = true) => useFirstVisitGuide(kind, enabled),
+    render: function GuideHarness(kind = "all", enabled = true) {
+      return useFirstVisitGuide(kind, enabled);
+    },
     focus: () => focus(),
     deferRead: (fn) => {
       pendingRead = fn;
@@ -212,10 +214,13 @@ for (const os of ["android", "ios"]) {
     let cursor = 0;
     const timers = [];
     let closeCount = 0;
+    const modalRef = { current: null };
+    const configuredTags = [];
     const { FirstVisitGuide } = load(
       "../src/components/FirstVisitGuide.tsx",
       {
         "react": {
+          useRef: () => modalRef,
           useEffect: (callback) => callback(),
           useState: (initial) => {
             const index = cursor++;
@@ -229,6 +234,7 @@ for (const os of ["android", "ios"]) {
           },
         },
         "react-native": {
+          findNodeHandle: (instance) => instance?.tag ?? null,
           Modal: "Modal",
           View: "View",
           Text: "Text",
@@ -241,6 +247,13 @@ for (const os of ["android", "ios"]) {
         "@/hooks/useNativeModalVisible": { useNativeModalVisible: (visible) => visible },
         "expo-image": { Image: "Image" },
         "expo-status-bar": { StatusBar: "StatusBar" },
+        "../../modules/diggin-tutorial-window": {
+          DigginTutorialWindow: {
+            applyNavigationBar: async (tag) => {
+              configuredTags.push(tag);
+            },
+          },
+        },
         "react-native-svg": {
           __esModule: true,
           default: "Svg",
@@ -295,8 +308,12 @@ for (const os of ["android", "ios"]) {
             ),
           ];
     const holes = find(tree, "Rect").filter((node) => node.props.fill === "black");
-    assert.equal(holes[0].props.y, 416);
-    assert.equal(holes[0].props.height, 36);
+    // REQ-094 위시레벨 구멍은 Figma처럼 칩(32)보다 위아래 4 큰 40, 모서리 Full이다.
+    assert.deepEqual(
+      [holes[0].props.x, holes[0].props.y, holes[0].props.width, holes[0].props.height],
+      [13, 414, 92, 40],
+    );
+    assert.equal(holes[0].props.rx, 20);
     assert.equal(holes[1].props.y, 620);
     assert.equal(holes[1].props.width, 375);
     assert.equal(holes[1].props.height, 42);
@@ -313,8 +330,40 @@ for (const os of ["android", "ios"]) {
     assert.equal(find(tree, "Svg")[0].props.width, "100%");
     assert.equal(find(tree, "Svg")[0].props.height, "100%");
     assert.equal(find(tree, "Mask")[0].props.maskUnits, "userSpaceOnUse");
+    const root = find(tree, "View").find((view) => view.props.accessibilityViewIsModal);
+    if (os === "android") {
+      for (const [width, height] of [
+        [377.4, 810.2],
+        [815.6, 379.3],
+      ]) {
+        root.props.onLayout({ nativeEvent: { layout: { width, height } } });
+        tree = render();
+        const layers = [
+          find(tree, "Svg")[0],
+          find(tree, "Mask")[0],
+          ...find(tree, "Rect").filter((node) => node.props.fill === "white" || node.props.mask),
+        ];
+        for (const layer of layers) {
+          assert.deepEqual(
+            [layer.props.width, layer.props.height],
+            [Math.ceil(width), Math.ceil(height)],
+          );
+        }
+      }
+    } else {
+      assert.equal(root.props.onLayout, undefined);
+    }
     // BUG-211 상태표시줄 아이콘도 Dim 아래처럼 어둡게 둔다.
     assert.equal(find(tree, "StatusBar")[0].props.style, "dark");
+    const guideModal = find(tree, "Modal")[0];
+    assert.deepEqual(configuredTags, []);
+    guideModal.props.onShow?.();
+    assert.deepEqual(configuredTags, []);
+    for (const tag of [41, 73]) {
+      guideModal.props.ref.current = { tag };
+      guideModal.props.onShow?.();
+    }
+    assert.deepEqual(configuredTags, os === "android" ? [41, 73] : []);
     // ISS-161 닫기(X) 없이 1.5초 뒤 화면 아무 곳이나 누르면 닫힌다.
     const closeLayer = () => find(tree, "Pressable").at(-1);
     assert.equal(find(tree, "CloseIcon").length, 0);
