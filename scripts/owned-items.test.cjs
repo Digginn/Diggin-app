@@ -110,6 +110,19 @@ test("소장·해제할 때만 흰 배경이 Figma Ease out으로 움직이고, 
       shownOwned = isOwned;
       const settled = React.Children.toArray(OwnedToggle({ isOwned, hasHelp }).props.children)[0];
       assert.equal(settled.props.layout, undefined, "? 표시 여부만 바뀌면 바로 그린다(BUG-273)");
+
+      // 디자인 확정(BUG-221): ?가 있으면 바구니·? 모두 같은 동작이고 양옆 8까지 눌린다(80×48).
+      const onToggle = () => {};
+      const onPressHelp = () => {};
+      const presses = nodes(OwnedToggle({ isOwned, hasHelp, onToggle, onPressHelp }), "Pressable");
+      const isHelpVisible = !isOwned && hasHelp;
+      assert.ok(
+        presses.every((press) => press.props.onPress === (isHelpVisible ? onPressHelp : onToggle)),
+      );
+      if (isHelpVisible) {
+        assert.equal(presses[0].props.hitSlop.left, 8);
+        assert.equal(presses[1].props.hitSlop.right, 8);
+      }
     }
   }
 });

@@ -96,6 +96,7 @@ export function ItemDetailScreen() {
     setLastOwnedHelp(checkedOwnedHelp);
   const hasOwnedHelp = checkedOwnedHelp ?? lastOwnedHelp;
   const [isOwnedTooltipOpen, setOwnedTooltipOpen] = useState(false);
+  const [hasShownOwnedTooltip, setShownOwnedTooltip] = useState(false);
   const showToast = useToast();
   const wishGuideRef = useRef<View>(null);
   const voteGuideRef = useRef<View>(null);
@@ -151,9 +152,9 @@ export function ItemDetailScreen() {
     const nextOwned = !isOwned;
     // 소장하면 ?가 사라지므로 열린 툴팁도 닫는다. 해제했을 때 닫지 않은 툴팁이 다시 뜨지 않게 한다.
     setOwnedTooltipOpen(false);
-    // Figma OwnedToggle 프로토타입: 바구니를 누르는 순간 ?도 숨긴다(BUG-221).
+    // 디자인 확정(BUG-221): ?는 처음 소장(Owned)으로 바꾸는 순간부터 숨긴다. 말풍선을 닫아도 남는다.
     // 응답 전에 화면을 떠나도 기록이 남도록 성공을 기다리지 않는다.
-    if (ownedHelp.isVisible) ownedHelp.dismiss();
+    if (nextOwned && ownedHelp.isVisible) ownedHelp.dismiss();
     setOwned.mutate(nextOwned, {
       onSuccess: () =>
         showToast(nextOwned ? TOAST_MESSAGES.PDT_017 : TOAST_MESSAGES.PDT_018, "success"),
@@ -162,6 +163,12 @@ export function ItemDetailScreen() {
         isTogglingOwnedRef.current = false;
       },
     });
+  }
+  /** 디자인 확정(BUG-221): ?가 있는 동안 어디를 눌러도 이번 진입의 첫 1회는 말풍선부터 띄운다. */
+  function pressOwnedHelp() {
+    if (hasShownOwnedTooltip) return toggleOwned();
+    setShownOwnedTooltip(true);
+    setOwnedTooltipOpen(true);
   }
   const imageSourceUrl = product.data?.needsImage ? item?.sourceUrl : undefined;
   useEffect(() => {
@@ -353,11 +360,8 @@ export function ItemDetailScreen() {
               chipRef={ownedGuideRef}
               helpRef={ownedHelpGuideRef}
               onToggle={toggleOwned}
-              onOpenTooltip={() => setOwnedTooltipOpen(true)}
-              onCloseTooltip={() => {
-                setOwnedTooltipOpen(false);
-                ownedHelp.dismiss();
-              }}
+              onPressHelp={pressOwnedHelp}
+              onCloseTooltip={() => setOwnedTooltipOpen(false)}
             />
           </View>
         </View>

@@ -32,7 +32,10 @@ function nodes(node) {
   return [node, ...React.Children.toArray(node.props.children).flatMap(nodes)];
 }
 
-function setup(params = { id: "1" }, bottomInset = 0) {
+function setup(params = { id: "1" }, bottomInset = 0, { isStateful = false } = {}) {
+  // isStateful이면 다시 그려도 useState 값이 이어진다. 기본은 늘 처음 값이다.
+  const cells = [];
+  let stateCursor = 0;
   const moreSvg = (props) => React.createElement("MoreSvg", props);
   const state = { thumbnailUrl: "https://shop.test/dark.jpg", backDark: true, moreDark: true };
   const sampled = [];
@@ -67,7 +70,15 @@ function setup(params = { id: "1" }, bottomInset = 0) {
         if (!(index in refs)) refs[index] = { current: initial };
         return refs[index];
       },
-      useState: (initial) => [initial, () => {}],
+      useState: (initial) => {
+        if (!isStateful) return [initial, () => {}];
+        const index = stateCursor++;
+        if (!(index in cells)) cells[index] = initial;
+        return [
+          cells[index],
+          (next) => (cells[index] = typeof next === "function" ? next(cells[index]) : next),
+        ];
+      },
     },
     "react-native": {
       Platform: { OS: "android" },
@@ -131,6 +142,7 @@ function setup(params = { id: "1" }, bottomInset = 0) {
         data: {
           values: { thumbnailUrl: state.thumbnailUrl, brand: "" },
           source: product.source,
+          isOwned: product.isOwned ?? false,
         },
       }),
     },
@@ -183,6 +195,7 @@ function setup(params = { id: "1" }, bottomInset = 0) {
   const { ItemDetailScreen } = load("src/screens/item-detail/ItemDetailScreen.tsx", mocks);
   const render = () => {
     refCursor = 0;
+    stateCursor = 0;
     return ItemDetailScreen();
   };
   return {
@@ -428,14 +441,39 @@ test("? 표시 여부를 확인하기 전에는 칩을 그리지 않아 진입�
   assert.equal(toggle().hasHelp, true, "처음부터 Help 상태로 그린다");
 });
 
-test("? 옆 바구니를 누르는 순간 Figma처럼 ?를 숨겨, 응답 전에 화면을 떠나도 다시 나오지 않는다", () => {
-  const { ItemDetailScreen, ownedRequests, ownedHelp } = setup({ id: "7" });
+test("?가 있으면 바구니를 눌러도 첫 1회는 말풍선만 띄우고, 다음에 누르면 소장하며 그때 ?를 숨긴다(BUG-221)", () => {
+  const { ItemDetailScreen, ownedRequests, ownedHelp } = setup({ id: "7" }, 0, {
+    isStateful: true,
+  });
   ownedHelp.isVisible = true;
-  nodes(ItemDetailScreen())
-    .find((node) => node.type === "OwnedToggle")
-    .props.onToggle();
+  const toggle = () => nodes(ItemDetailScreen()).find((node) => node.type === "OwnedToggle").props;
+  toggle().onPressHelp();
+  assert.equal(toggle().isTooltipOpen, true, "디자인 확정: 첫 1회는 반드시 말풍선을 띄운다");
+  assert.equal(ownedRequests.length, 0);
+  toggle().onCloseTooltip();
+  assert.equal(toggle().isTooltipOpen, false);
+  assert.equal(ownedHelp.dismissed, 0, "말풍선을 닫아도 ?는 남는다");
+  toggle().onPressHelp();
+  assert.equal(ownedRequests.length, 1, "두 번째부터는 소장한다");
+  assert.equal(ownedRequests[0].isOwned, true);
+  assert.equal(ownedHelp.dismissed, 1, "처음 소장으로 바꾸는 순간 ?를 숨긴다");
+});
+
+test("소장으로 바꾸는 순간 ?를 숨겨 응답 전에 화면을 떠나도 다시 나오지 않고, 해제할 때는 숨기지 않는다", () => {
+  const { ItemDetailScreen, ownedRequests, ownedHelp, product } = setup({ id: "7" });
+  ownedHelp.isVisible = true;
+  const toggle = () =>
+    nodes(ItemDetailScreen())
+      .find((node) => node.type === "OwnedToggle")
+      .props.onToggle();
+  toggle();
   assert.equal(ownedHelp.dismissed, 1, "성공 콜백을 기다리지 않는다(BUG-221)");
   assert.equal(ownedRequests.length, 1);
+  ownedRequests[0].callbacks.onSettled();
+  product.isOwned = true;
+  toggle();
+  assert.equal(ownedRequests[1].isOwned, false);
+  assert.equal(ownedHelp.dismissed, 1, "State=Owned로 바꿀 때만 숨긴다");
 });
 
 test("소장 해제는 되살아난 위시레벨과 함께 반영해 미선택 상태를 거치지 않고, 다시 불러오지 못하면 해제만 반영한다", async () => {

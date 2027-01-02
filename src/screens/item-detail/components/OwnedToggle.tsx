@@ -24,7 +24,8 @@ type OwnedToggleProps = {
   chipRef?: RefObject<View | null>;
   helpRef?: RefObject<View | null>;
   onToggle: () => void;
-  onOpenTooltip: () => void;
+  /** ?가 있는 동안에는 바구니·? 어디를 눌러도 부른다. 첫 1회 말풍선을 띄울지는 화면이 정한다. */
+  onPressHelp: () => void;
   onCloseTooltip: () => void;
 };
 
@@ -53,7 +54,7 @@ export function OwnedToggle({
   chipRef,
   helpRef,
   onToggle,
-  onOpenTooltip,
+  onPressHelp,
   onCloseTooltip,
 }: OwnedToggleProps) {
   const isHelpVisible = !isOwned && hasHelp;
@@ -93,7 +94,9 @@ export function OwnedToggle({
         accessibilityLabel="나의 소장템"
         accessibilityState={{ checked: isOwned, disabled: isDisabled }}
         disabled={isDisabled}
-        onPress={onToggle}
+        // 디자인 확정: ?가 있으면 OwnedToggle 전체(80×48)가 한 터치 영역이다. 칩 양옆 8까지 받는다.
+        onPress={isHelpVisible ? onPressHelp : onToggle}
+        hitSlop={isHelpVisible ? { left: 8 } : undefined}
         className={
           isOwned || isHelpVisible ? "h-12 justify-center" : "size-12 items-center justify-center"
         }
@@ -133,7 +136,8 @@ export function OwnedToggle({
           accessibilityRole="button"
           accessibilityLabel="나의 소장템 안내"
           disabled={isDisabled}
-          onPress={onOpenTooltip}
+          onPress={onPressHelp}
+          hitSlop={{ right: 8 }}
           className="h-12 justify-center"
         >
           <View className="h-8 justify-center pr-2">
